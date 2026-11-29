@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "Starfarer: module strip above the grid, Fleet tab, signal result banners, signals no longer pause ships, cleaner map";
+const LATEST_UPDATE = "Starfarer v2: ships fly out, harvest until full, fly home; Drill module, recall, live hold";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {
