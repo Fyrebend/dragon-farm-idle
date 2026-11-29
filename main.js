@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "Expedition prototype: hold up to 100 keys per zone (Key Vault raises it); big key piles trimmed";
+const LATEST_UPDATE = "New prototype: Dragon Keeper, an idle RPG where your dragons fight through stages (link at the top)";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {
