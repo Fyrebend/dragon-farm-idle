@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "Starfarer v2.7: ship stats strip above the star map (tap a stat for its meaning) and the legend now sits inside the map.";
+const LATEST_UPDATE = "Starfarer v2.7.1: the Shipyard module strip scrolls with a sideways swipe again; pull a module down to drag it onto the grid.";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {

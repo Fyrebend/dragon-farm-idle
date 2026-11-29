@@ -8,6 +8,7 @@
   :root { --bg:#0a0d16; --panel:#121828; --panel-2:#1a2236; --line:#26304a; --text:#e6ecf7; --dim:#8a97b2;
     --metal:#c9a26b; --exotic:#b08cff; --data:#62e0d0; --good:#62d394; --bad:#ff7a5c; --gold:#f2c75c; --r:14px; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { overscroll-behavior-x:none; }
   body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background:radial-gradient(ellipse at top, #121a30, #0a0d16 60%) fixed; color:var(--text); font-size:15px; }
   main { max-width:780px; margin:0 auto; padding:0 12px 90px; }
   button { font:inherit; color:var(--text); background:var(--panel-2); border:1px solid var(--line); border-radius:10px; padding:8px 11px; cursor:pointer; }
@@ -34,7 +35,8 @@
   .ghost { position:fixed; pointer-events:none; z-index:40; font-size:1.8rem; transform:translate(-50%, -60%); filter:drop-shadow(0 4px 8px rgba(0,0,0,.6)); }
   .cell.target { outline:2px dashed var(--good); outline-offset:-2px; }
   .cell.dragging { opacity:.35; }
-  .cell.full, .chip { touch-action:none; }
+  .cell.full { touch-action:none; }
+  .chip { touch-action:pan-x; }   /* sideways swipe scrolls the strip; pulling down starts a drag */
   .mapwrap { position:relative; }
   #trips { position:absolute; top:6px; left:6px; right:6px; display:flex; flex-direction:column; gap:4px; pointer-events:none; }
   .trip { pointer-events:auto; background:rgba(12,17,30,.88); border:1px solid var(--line); border-radius:10px; padding:5px 8px 6px; backdrop-filter:blur(3px); }
@@ -83,7 +85,7 @@
   .zinfo { margin-top:10px; } .zinfo h4 { margin:0; font-size:1rem; }
   .loot { display:flex; gap:10px; flex-wrap:wrap; font-size:.85rem; margin-top:6px; }
   /* shipyard */
-  .strip { display:flex; gap:6px; overflow-x:auto; padding-bottom:6px; margin-bottom:8px; scrollbar-width:thin; }
+  .strip { overscroll-behavior-x:contain;  display:flex; gap:6px; overflow-x:auto; padding-bottom:6px; margin-bottom:8px; scrollbar-width:thin; }
   .chip { flex:0 0 auto; min-width:92px; background:var(--panel-2); border:1px solid var(--line); border-radius:10px; padding:6px 8px; font-size:.7rem; color:var(--dim); cursor:pointer; text-align:center; }
   .chip .ic { font-size:1.2rem; } .chip b { color:var(--text); font-size:.75rem; display:block; }
   .chip.sel { border-color:var(--gold); box-shadow:0 0 0 1px var(--gold) inset; }
@@ -171,12 +173,12 @@
   </section>
   <section class="page" id="page-fleet"><div id="hull"></div></section>
   <section class="page" id="page-lab"><div id="research"></div></section>
-  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v2.7</span><button id="reset">Restart prototype</button></footer>
+  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v2.7.1</span><button id="reset">Restart prototype</button></footer>
 </main>
 <div class="sheet-bg" id="sheet-bg"><div class="sheet" id="sheet"></div></div>
 <div class="toast" id="toast"></div>
 
-<script src="starfarer-core.js?v=256"></script>
+<script src="starfarer-core.js?v=257"></script>
 <script>
 const SAVE_KEY = "dragonFarmIdle_sfproto";
 const $ = id => document.getElementById(id);
@@ -340,6 +342,7 @@ window.addEventListener("pointermove", e => {
   if (!drag) return;
   const ship = shipOf(yardShip);
   if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 8) {
+    if (drag.from === "inv" && e.pointerType !== "mouse" && Math.abs(e.clientX - drag.x) > Math.abs(e.clientY - drag.y)) { drag = null; return; }   // sideways = scrolling the strip
     const id = drag.from === "grid" ? ship.grid[drag.i] : drag.id;
     if (!id || ship.run) { drag = null; return; }
     drag.moved = true; drag.id = id;
@@ -488,7 +491,7 @@ function render(force) {
     setHTML("stats", [["Speed", st.speed.toFixed(1)], ["Range", Math.floor(st.range)], ["Cargo", Math.round(st.cargo)], ["Scan", st.scan.toFixed(1)], ["Shield", st.shield.toFixed(1)], ["Lab", st.lab.toFixed(1)], ["Drill", st.drill.toFixed(1)]]
       .map(([k, v]) => `<span>${k} <b>${v}</b></span>`).join(""));
     $("yard-note").textContent = ship.run ? `${ship.name} is out on a run. You can refit it when it docks.`
-      : "Tap a slot to build, remove or replace. Drag modules to move or swap them, or drag one from the shop onto a slot. ✦ = neighbour bonus.";
+      : "Tap a slot to build, remove or replace. Drag modules to move or swap them, or pull one down from the shop onto a slot. ✦ = neighbour bonus.";
     setHTML("modinfo", selMod ? `<b style="color:var(--text)">${SF.modules[selMod].icon} ${SF.modules[selMod].name}:</b> ${SF.modules[selMod].desc}. ${(s.inv[selMod] || 0) > 0 ? "Drag it onto a slot, or tap a slot." : "Drag it onto a slot to buy and place it."}` : "Tap a module above to see what it does, or drag it onto the grid.");
     setHTML("inv", Object.keys(SF.modules).filter(id => moduleUnlocked(s, id)).map(id => {
       const M = SF.modules[id], have = s.inv[id] || 0;
