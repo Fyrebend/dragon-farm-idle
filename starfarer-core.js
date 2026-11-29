@@ -33,7 +33,8 @@ const SF = {
   },
   signalChance: 0.65, signalWindow: 15, signalMinRun: 45,   // signals only on trips of 45 s or more, and the ship keeps flying while you decide
   // ----- Rare finds: at most one per trip. Rolls a blueprint fragment, a star chart or a relic -----
-  rare: { base: 0.10, perScan: 0.05, perDist: 0.05, max: 0.55, weights: { bp: 62, chart: 30, relic: 8 } },
+  // every unit harvested gets its own tiny roll: bigger holds = more rolls, scanners raise the odds of each roll
+  rare: { unit: 0.0005, perScan: 0.6, perDist: 0.15, weights: { bp: 62, chart: 30, relic: 8 } },
   tierMult: [1, 1.5, 2.2],           // Mk I / II / III strength
   tierFrags: { 2: 3, 3: 5 },         // fragments needed to unlock Mk II / Mk III
   tierMinDist: { 2: 2, 3: 4 },       // closest zone that can drop fragments for that tier (no farming the starter field)
@@ -150,9 +151,9 @@ function specialOdds(s, ship, z) {   // chance each unit is the zone's special m
   return Math.min(0.9, T.odds + (T.oddsStep != null ? T.oddsStep : SF.oddsStep) * (z.d - 1) + 0.03 * st.scan + (z.bonusOdds || 0) + (relic(s, "lens") && z.type === "nebula" ? 0.05 : 0));
 }
 function labData(s, st, z) { return st.lab * 0.04 * (z.type === "anomaly" ? 3 : 1) * (relic(s, "prism") ? 1.25 : 1); }
-function rareChance(s, st, z) {   // chance of one rare find over a full trip
+function rareChance(s, st, z) {   // chance per unit harvested
   const R = SF.rare;
-  return Math.min(R.max, (R.base + R.perScan * st.scan + R.perDist * (z.d - 1)) * (z.chart ? 1.6 : 1) * (relic(s, "tornmap") ? 1.1 : 1));
+  return R.unit * (1 + R.perScan * st.scan) * (1 + R.perDist * (z.d - 1)) * (z.chart ? 1.6 : 1) * (relic(s, "tornmap") ? 1.1 : 1);
 }
 function dangerSlow(s, ship, z) { const st = shipStats(s, ship), T = SF.zoneTypes[z.type]; return Math.max(0, T.danger - st.shield); }
 function runTime(s, ship, z) { return 2 * flyTime(s, ship, z) + shipStats(s, ship).cargo / harvestRate(s, ship, z); }
@@ -172,7 +173,7 @@ function launch(s, ship, z, rng) {
   if (ship.run || !canReach(s, ship, z)) return false;
   rng = rng || Math.random;
   const fly = flyTime(s, ship, z), harvest = shipStats(s, ship).cargo / harvestRate(s, ship, z);
-  ship.run = { zone: z.id, phase: "out", t: 0, fly, load: { metal: 0, exotic: 0, data: 0 }, find: null, filled: 0, used: 0,
+  ship.run = { zone: z.id, phase: "out", t: 0, fly, load: { metal: 0, exotic: 0, data: 0 }, finds: [], filled: 0, used: 0,
     signalAt: harvest >= 20 && rng() < SF.signalChance ? harvest * (0.15 + rng() * 0.4) : null, signal: null, signalDone: false, mult: { rate: 1 } };
   ship.sigResult = null;
   return true;
@@ -226,7 +227,8 @@ function answerSignal(s, ship, go, rng) {
   return { result: ok ? "win" : "lose", text };
 }
 // What a rare find turns into. Blueprint rolls with nothing left to give at this zone find nothing (so finds stay rare).
-function rollFind(s, ship, z, rng) {
+function rollFind(s, ship, z, rng, aboard) {
+  aboard = aboard || [];
   const W = SF.rare.weights, wr = W.relic + 1.5 * (z.d - 1) + shipStats(s, ship).scan, tot = W.bp + W.chart + wr;
   let r = rng() * tot;
   if ((r -= W.bp) < 0) {
@@ -235,8 +237,8 @@ function rollFind(s, ship, z, rng) {
     const b = opts[Math.floor(rng() * opts.length)];
     return { kind: "bp", base: b, tier: bpTier(s, b) + 1 };
   }
-  if ((r -= W.chart) < 0) return s.chart ? null : { kind: "chart" };
-  const left = Object.keys(SF.relics).filter(k => !relic(s, k));
+  if ((r -= W.chart) < 0) return s.chart || aboard.some(f => f.kind === "chart") ? null : { kind: "chart" };
+  const left = Object.keys(SF.relics).filter(k => !relic(s, k) && !aboard.some(f => f.id === k));
   return left.length ? { kind: "relic", id: left[Math.floor(rng() * left.length)] } : null;
 }
 function applyFind(s, f, rng) {   // returns a short description for the return popup
@@ -267,13 +269,13 @@ function finishRun(s, ship, rng) {
   const run = ship.run, z = s.zones[run.zone], st = shipStats(s, ship);
   const got = { metal: Math.round(run.load.metal), exotic: Math.round(run.load.exotic), data: Math.round(run.load.data) };
   for (const k of ["metal", "exotic", "data"]) s[k] += got[k];
-  const find = run.find ? applyFind(s, run.find, rng) : null;
+  const finds = (run.finds || (run.find ? [run.find] : [])).map(f => applyFind(s, f, rng)).filter(Boolean);
   if (z.chart && s.chart && s.chart.zone === z.id && --s.chart.runs <= 0) { z.known = false; z.expired = true; s.chart = null; }
   const found = [];
   const hidden = s.zones.filter(q => !q.known && q.d <= z.d + 1);
   if (hidden.length && rng() < (0.35 + 0.2 * st.scan) * (relic(s, "compass") ? 1.15 : 1)) { const q = hidden[Math.floor(rng() * hidden.length)]; q.known = true; found.push(q.name); }
   z.visited = true;
-  ship.last = { zone: z.name, got, found, find };
+  ship.last = { zone: z.name, got, found, finds };
   ship.run = null;
   s.justReturned = (s.justReturned || []).concat([ship.name]);
   if (ship.repeat && z.known) launch(s, ship, z, rng);
@@ -291,14 +293,14 @@ function stepSF(s, dt, rng) {
       if (run.pause > 0) { run.pause -= dt; continue; }
       // harvesting happens in ticks: every unit pulled aboard is rolled (e.g. 95% metal, 5% exotic)
       run.acc = (run.acc || 0) + harvestRate(s, ship, z) * run.mult.rate * dt;
-      const p = specialOdds(s, ship, z), dataChance = labData(s, st, z), rareP = rareChance(s, st, z) / Math.max(1, cap);
+      const p = specialOdds(s, ship, z), dataChance = labData(s, st, z), rareP = rareChance(s, st, z);
       while (run.acc >= 1 && loadTotal(run) < cap) {
         run.acc -= 1; if (run.used != null) run.used++;
         const special = rng() < p;
         if (special) { if (T.special === "data") { run.load.data++; run.filled++; } else run.load.exotic++; run.lastDrop = { kind: T.special, at: s.time }; }
         else { run.load.metal += oreGrade(z); if (!run.lastDrop || s.time - run.lastDrop.at > 0.8) run.lastDrop = { kind: "metal", at: s.time }; }
         if (rng() < dataChance) { run.load.data++; run.lastDrop = { kind: "data", at: s.time }; }   // labs pick up data alongside
-        if (!run.find && !run.rolledFind && rng() < rareP) { run.rolledFind = true; run.find = rollFind(s, ship, z, rng); if (run.find) run.lastDrop = { kind: "rare", at: s.time }; }
+        if (rng() < rareP) { run.finds = run.finds || []; const f = rollFind(s, ship, z, rng, run.finds); if (f) { run.finds.push(f); run.lastDrop = { kind: "rare", at: s.time, find: f.kind }; } }
       }
       if (!run.signalDone && !run.signal && run.signalAt != null && run.t >= run.signalAt) { run.signal = makeSignal(s, ship, rng); s.newSignal = ship.name; }
       if (loadTotal(run) >= cap - 1e-6) { if (run.signal) answerSignal(s, ship, false, rng); run.phase = "back"; run.t = 0; run.backT = run.fly; }

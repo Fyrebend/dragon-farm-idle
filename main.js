@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "Starfarer v2.10: loadouts. Save a ship layout in the Shipyard and switch between builds; applying uses your best tier and can buy what is missing.";
+const LATEST_UPDATE = "Starfarer v2.11: every unit harvested rolls a small rare-find chance (bigger holds = more rolls, scanners raise the odds); a big haul can bring back more than one find.";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {

@@ -161,7 +161,7 @@
     <li><b>Refit</b> ships in the Shipyard while they are docked: tap a slot to build, remove or replace, or drag modules to move and swap them. Placement matters: modules next to the right partners work better (marked ✦).</li>
     <li>Dangerous zones slow harvesting unless you bring enough shields. Scanners improve rare odds and find new zones.</li>
     <li><b>Loadouts</b> (Shipyard) save a ship's layout so you can switch between, say, a mining build and a research build. Applying one uses your best tier of each module and can buy whatever is missing.</li>
-    <li><b>Rare finds</b> (at most one per trip) are 🧩 blueprint fragments, 🗺 star charts or 🏺 relics. Blueprints unlock stronger Mk II and Mk III modules (Mk II from distance 2+ zones, Mk III from 4+). Star charts reveal a rich hot zone for a few trips. Relics are permanent bonuses (see the Fleet tab).</li>
+    <li><b>Rare finds</b> can turn up with any unit you harvest (bigger holds mean more chances, scanners improve the odds). They are 🧩 blueprint fragments, 🗺 star charts or 🏺 relics. Blueprints unlock stronger Mk II and Mk III modules (Mk II from distance 2+ zones, Mk III from 4+). Star charts reveal a rich hot zone for a few trips. Relics are permanent bonuses (see the Fleet tab).</li>
     <li>This prototype uses short runs (about 1–4 minutes) so you can feel the loop quickly.</li>
   </ul></div>
 
@@ -188,12 +188,12 @@
   </section>
   <section class="page" id="page-fleet"><div id="hull"></div></section>
   <section class="page" id="page-lab"><div id="research"></div></section>
-  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v2.10</span><button id="reset">Restart prototype</button></footer>
+  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v2.11</span><button id="reset">Restart prototype</button></footer>
 </main>
 <div class="sheet-bg" id="sheet-bg"><div class="sheet" id="sheet"></div></div>
 <div class="toast" id="toast"></div>
 
-<script src="starfarer-core.js?v=262"></script>
+<script src="starfarer-core.js?v=263"></script>
 <script>
 const SAVE_KEY = "dragonFarmIdle_sfproto";
 const $ = id => document.getElementById(id);
@@ -280,7 +280,7 @@ function drawPop() {
     const L = pop.last, g = L.got;
     openSheet(`<h4>🚀 ${sh.name} is home</h4><div class="sub">Haul from ${L.zone}</div>
       <div class="bigloot"><span style="color:var(--metal)">⛏ +${fmt(g.metal)}</span><span style="color:var(--exotic)">✨ +${fmt(g.exotic)}</span><span style="color:var(--data)">🧬 +${fmt(g.data)}</span></div>
-      ${L.find ? `<div class="result win" style="margin-top:0"><small>Rare find</small>${L.find.icon} ${L.find.text}</div>` : ""}
+      ${(L.finds || []).map(f => `<div class="result win" style="margin-top:6px"><small>Rare find</small>${f.icon} ${f.text}</div>`).join("")}
       ${L.found.length ? `<div class="result win">🔭 Discovered ${L.found.join(", ")}</div>` : ""}
       ${sh.run ? "" : `<button class="opt" data-sh="again" data-ship="${pop.ship}" style="border-color:var(--good);margin-top:10px"><span class="ic">🔁</span><span class="tx">Send again: ${L.zone}</span></button>`}
       <button class="opt" data-sh="close"><span class="ic">👍</span><span class="tx">OK</span></button>`, "return");
@@ -459,8 +459,9 @@ function render(force) {
   // returns + signals
   while (s.justReturned && s.justReturned.length) {
     const nm = s.justReturned.shift(), si = s.ships.findIndex(x => x.name === nm), sh = s.ships[si], g = sh.last.got;
-    if (!sh.repeat || (sh.last.find && sh.last.find.big)) { showPop({ type: "return", ship: si, last: JSON.parse(JSON.stringify(sh.last)) }); continue; }
-    toast(`${nm} returned: +${g.metal} ⛏ +${g.exotic} ✨ +${g.data} 🧬${sh.last.find ? " · " + sh.last.find.icon + " " + sh.last.find.text : ""}${sh.last.found.length ? " · discovered " + sh.last.found.join(", ") : ""}`);
+    const fs = sh.last.finds || [];
+    if (!sh.repeat || fs.some(f => f.big)) { showPop({ type: "return", ship: si, last: JSON.parse(JSON.stringify(sh.last)) }); continue; }
+    toast(`${nm} returned: +${g.metal} ⛏ +${g.exotic} ✨ +${g.data} 🧬${fs.map(f => " · " + f.icon + " " + f.text).join("")}${sh.last.found.length ? " · discovered " + sh.last.found.join(", ") : ""}`);
   }
   if (s.newSignal) {
     if (navigator.vibrate) navigator.vibrate(60); const si = s.ships.findIndex(x => x.name === s.newSignal); s.newSignal = null; force = true;
@@ -482,7 +483,7 @@ function render(force) {
     let pct, name, tm;
     if (run.phase === "out") { pct = run.t / run.fly; name = `1/3 · Flying to ${z.name}`; tm = fmtT(run.fly - run.t); }
     else if (run.phase === "harvest") { pct = loadTotal(run) / cap; name = `2/3 · Harvesting ${z.name}`; tm = `${Math.floor(loadTotal(run))}/${Math.round(cap)}`;
-      if (run.lastDrop && s.time - run.lastDrop.at < (run.lastDrop.kind === "rare" ? 2.5 : 0.6)) tm = `${run.lastDrop.kind === "rare" ? ({ bp: "🧩", chart: "🗺", relic: "🏺" }[run.find && run.find.kind] || "💎") + " rare find!" : { metal: "⛏", exotic: "✨", data: "🧬" }[run.lastDrop.kind]} ` + tm; }
+      if (run.lastDrop && s.time - run.lastDrop.at < (run.lastDrop.kind === "rare" ? 2.5 : 0.6)) tm = `${run.lastDrop.kind === "rare" ? ({ bp: "🧩", chart: "🗺", relic: "🏺" }[run.lastDrop.find] || "💎") + " rare find!" : { metal: "⛏", exotic: "✨", data: "🧬" }[run.lastDrop.kind]} ` + tm; }
     else { const bt = run.backT || run.fly; pct = run.t / bt; name = `3/3 · Returning home`; tm = fmtT(bt - run.t); }
     if (run.signal) name = `📶 ${sh.name}: signal! Tap to answer (${fmtT(run.signal.left)})`;
     else if (s.ships.length > 1) name = `${sh.name} · ` + name;
