@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "Starfarer v2.7.1: the Shipyard module strip scrolls with a sideways swipe again; pull a module down to drag it onto the grid.";
+const LATEST_UPDATE = "Starfarer v2.8: rare finds are now blueprint fragments (Mk II and III modules), star charts (rich hot zones) and relics (permanent bonuses, see Fleet).";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {

@@ -31,6 +31,26 @@ const SF = {
     signals: { name: "Signal analysis",  cost: 160, desc: "+15% success on every signal gamble" },
   },
   signalChance: 0.65, signalWindow: 15, signalMinRun: 45,   // signals only on trips of 45 s or more, and the ship keeps flying while you decide
+  // ----- Rare finds: at most one per trip. Rolls a blueprint fragment, a star chart or a relic -----
+  rare: { base: 0.10, perScan: 0.05, perDist: 0.05, max: 0.55, weights: { bp: 62, chart: 30, relic: 8 } },
+  tierMult: [1, 1.5, 2.2],           // Mk I / II / III strength
+  tierFrags: { 2: 3, 3: 5 },         // fragments needed to unlock Mk II / Mk III
+  tierMinDist: { 2: 2, 3: 4 },       // closest zone that can drop fragments for that tier (no farming the starter field)
+  chartRuns: 5,
+  relics: {
+    drillbit:  { name: "Ancient Drill Bit", icon: "🔩", desc: "+10% harvest speed at asteroid fields" },
+    lens:      { name: "Nebula Lens",       icon: "🔮", desc: "+5% exotic odds in nebulae" },
+    navigator: { name: "Old Navigator",     icon: "🧭", desc: "Flights 10% shorter" },
+    coil:      { name: "Ion Coil",          icon: "🌀", desc: "+5% harvest speed everywhere" },
+    compass:   { name: "Void Compass",      icon: "🛰", desc: "+15% chance to discover new zones" },
+    idol:      { name: "Lucky Idol",        icon: "🗿", desc: "+5% success on signal gambles" },
+    crate:     { name: "Bottomless Crate",  icon: "🎁", desc: "+10% cargo space" },
+    prism:     { name: "Data Prism",        icon: "💠", desc: "Labs collect 25% more data" },
+    plating:   { name: "Old Plating",       icon: "🪖", desc: "+0.5 shield on every ship" },
+    core:      { name: "Star Core",         icon: "🌟", desc: "Reactors boost neighbours 35% instead of 30%" },
+    tornmap:   { name: "Torn Map",          icon: "📜", desc: "Rare finds 10% more often" },
+    ember:     { name: "Rad Ember",         icon: "🔥", desc: "+10% harvest speed in radiation belts" },
+  },
 };
 SF.zoneNames = ["Kestrel", "Ophir", "Vanta", "Mire", "Halcyon", "Tethys", "Corvid", "Zenith", "Umbra", "Lyra", "Pyxis", "Draco", "Nadir", "Cinder", "Aster", "Orrery"];
 SF.shipNames = ["Wayfarer", "Lantern"];
@@ -55,7 +75,7 @@ function makeSector(seed) {
 }
 
 function newSF() {
-  const s = { metal: 30, exotic: 0, data: 0, time: 0, seed: 1 + Math.floor(Math.random() * 1e6), ships: [], inv: {}, research: {}, failStreak: 0, log: [] };
+  const s = { metal: 30, exotic: 0, data: 0, time: 0, seed: 1 + Math.floor(Math.random() * 1e6), ships: [], inv: {}, research: {}, failStreak: 0, log: [], bp: {}, relics: {}, chart: null };
   s.zones = makeSector(s.seed);
   s.ships.push(newShip(0));
   // starter layout: engine + fuel side by side, a scanner, two cargo bays together
@@ -66,6 +86,27 @@ function newSF() {
 function newShip(i) { const size = SF.hulls[0].size; return { name: SF.shipNames[i] || "Ship " + (i + 1), hull: 0, grid: Array(size * size).fill(null), run: null, repeat: false, last: null }; }
 function gridSize(ship) { return SF.hulls[ship.hull].size; }
 
+// ----- Module tiers: grid/storage entries are "drill" (Mk I), "drill:2" (Mk II), "drill:3" (Mk III) -----
+function baseOf(m) { return m ? m.split(":")[0] : m; }
+function tierOf(m) { return m && m.includes(":") ? +m.split(":")[1] : 1; }
+function modKey(base, tier) { return tier > 1 ? base + ":" + tier : base; }
+function modDef(m) { return SF.modules[baseOf(m)]; }
+function bpTier(s, base) { return (s.bp[base] && s.bp[base].tier) || 1; }   // best tier you can build
+function tierCost(base, tier) {
+  const c = SF.modules[base].cost;
+  if (tier === 1) return Object.assign({}, c);
+  if (tier === 2) return { metal: c.metal * 3, exotic: (c.exotic || 0) * 3 + 15 };
+  return { metal: c.metal * 8, exotic: (c.exotic || 0) * 8 + 60, data: 40 };
+}
+function upgradeCost(base, tier) {   // pay the difference to lift a placed module one tier
+  const a = tierCost(base, tier), b = tierCost(base, tier + 1), out = {};
+  for (const k in b) { const d = b[k] - (a[k] || 0); if (d > 0) out[k] = d; }
+  return out;
+}
+function storedCount(s, base) { return [1, 2, 3].reduce((n, t) => n + (s.inv[modKey(base, t)] || 0), 0); }
+function bestStored(s, base) { for (let t = 3; t >= 1; t--) if ((s.inv[modKey(base, t)] || 0) > 0) return modKey(base, t); return null; }
+function relic(s, id) { return !!(s.relics && s.relics[id]); }
+
 // ----- Ship stats from the grid (adjacency matters) -----
 function neighbors(ship, i) {
   const n = gridSize(ship), x = i % n, y = Math.floor(i / n), out = [];
@@ -74,11 +115,12 @@ function neighbors(ship, i) {
 }
 function shipStats(s, ship) {
   const st = { speed: 1, range: 1, cargo: 0, scan: 0, shield: 0, lab: 0, drill: 0 };
-  ship.grid.forEach((m, i) => {
-    if (!m) return;
-    const nb = neighbors(ship, i).map(j => ship.grid[j]);
+  ship.grid.forEach((cell, i) => {
+    if (!cell) return;
+    const m = baseOf(cell), tm = SF.tierMult[tierOf(cell) - 1];
+    const nb = neighbors(ship, i).map(j => baseOf(ship.grid[j]));
     const has = t => nb.includes(t), count = t => nb.filter(x => x === t).length;
-    const boost = 1 + 0.3 * count("reactor");
+    const boost = (1 + (relic(s, "core") ? 0.35 : 0.3) * count("reactor")) * tm;
     if (m === "engine") st.speed += 0.5 * (has("fuel") ? 1.5 : 1) * boost;
     if (m === "fuel") st.range += 1 * (1 + 0.2 * count("fuel")) * boost;   // like cargo bays: tanks boost each other (engines do not boost tanks)
     if (m === "cargo") st.cargo += 10 * (1 + 0.2 * count("cargo")) * boost * (s.research.holds ? 1.5 : 1);
@@ -88,19 +130,27 @@ function shipStats(s, ship) {
     if (m === "drill") st.drill += 1 * (has("cargo") ? 1.25 : 1) * boost;
   });
   if (s.research.warp) st.speed *= 1.25;
+  if (relic(s, "crate")) st.cargo *= 1.1;
+  if (relic(s, "plating")) st.shield += 0.5;
   return st;
 }
 function canReach(s, ship, z) { return z.known && z.d <= Math.floor(shipStats(s, ship).range + 1e-9); }
 // ----- Harvesting: fly out, harvest until the hold is full, fly back -----
-function flyTime(s, ship, z) { return SF.flyTime * z.d / shipStats(s, ship).speed; }
+function flyTime(s, ship, z) { return SF.flyTime * z.d / shipStats(s, ship).speed * (relic(s, "navigator") ? 0.9 : 1); }
 function harvestRate(s, ship, z) {   // units per second
   const st = shipStats(s, ship), T = SF.zoneTypes[z.type];
   const danger = Math.max(0.25, 1 - 0.3 * Math.max(0, T.danger - st.shield));
-  return (SF.baseHarvest + 0.8 * st.drill) * T.rate * Math.pow(SF.rateFalloff, z.d - 1) * z.rich * danger;
+  const rel = (relic(s, "coil") ? 1.05 : 1) * (relic(s, "drillbit") && z.type === "asteroid" ? 1.1 : 1) * (relic(s, "ember") && z.type === "rad" ? 1.1 : 1);
+  return (SF.baseHarvest + 0.8 * st.drill) * T.rate * Math.pow(SF.rateFalloff, z.d - 1) * z.rich * danger * rel;
 }
 function specialOdds(s, ship, z) {   // chance each unit is the zone's special material instead of metal
   const st = shipStats(s, ship), T = SF.zoneTypes[z.type];
-  return Math.min(0.9, T.odds + SF.oddsStep * (z.d - 1) + 0.03 * st.scan);
+  return Math.min(0.9, T.odds + SF.oddsStep * (z.d - 1) + 0.03 * st.scan + (z.bonusOdds || 0) + (relic(s, "lens") && z.type === "nebula" ? 0.05 : 0));
+}
+function labData(s, st, z) { return st.lab * 0.04 * (z.type === "anomaly" ? 3 : 1) * (relic(s, "prism") ? 1.25 : 1); }
+function rareChance(s, st, z) {   // chance of one rare find over a full trip
+  const R = SF.rare;
+  return Math.min(R.max, (R.base + R.perScan * st.scan + R.perDist * (z.d - 1)) * (z.chart ? 1.6 : 1) * (relic(s, "tornmap") ? 1.1 : 1));
 }
 function dangerSlow(s, ship, z) { const st = shipStats(s, ship), T = SF.zoneTypes[z.type]; return Math.max(0, T.danger - st.shield); }
 function runTime(s, ship, z) { return 2 * flyTime(s, ship, z) + shipStats(s, ship).cargo / harvestRate(s, ship, z); }
@@ -109,7 +159,7 @@ function zoneLoot(s, ship, z) {
   const st = shipStats(s, ship), T = SF.zoneTypes[z.type], p = specialOdds(s, ship, z), cap = st.cargo;
   const out = { metal: cap * (1 - p), exotic: 0, data: 0 };
   out[T.special] += cap * p;
-  out.data += cap * st.lab * 0.04 * (z.type === "anomaly" ? 3 : 1);
+  out.data += cap * labData(s, st, z);
   out.rate = harvestRate(s, ship, z); out.odds = p; out.slow = dangerSlow(s, ship, z);
   out.fly = flyTime(s, ship, z); out.harvest = cap / out.rate;
   return out;
@@ -120,7 +170,7 @@ function launch(s, ship, z, rng) {
   if (ship.run || !canReach(s, ship, z)) return false;
   rng = rng || Math.random;
   const fly = flyTime(s, ship, z), harvest = shipStats(s, ship).cargo / harvestRate(s, ship, z);
-  ship.run = { zone: z.id, phase: "out", t: 0, fly, load: { metal: 0, exotic: 0, data: 0 }, rare: 0, filled: 0,
+  ship.run = { zone: z.id, phase: "out", t: 0, fly, load: { metal: 0, exotic: 0, data: 0 }, find: null, filled: 0,
     signalAt: harvest >= 20 && rng() < SF.signalChance ? harvest * (0.15 + rng() * 0.4) : null, signal: null, signalDone: false, mult: { rate: 1 } };
   ship.sigResult = null;
   return true;
@@ -146,7 +196,7 @@ function timeLeft(s, ship) {
 }
 
 // ----- Signals: risk vs reward with open odds; ignoring is always safe; the ship keeps working -----
-function successBonus(s) { return (s.research.signals ? 0.15 : 0) + (s.failStreak >= 2 ? 0.2 : 0); }
+function successBonus(s) { return (s.research.signals ? 0.15 : 0) + (s.failStreak >= 2 ? 0.2 : 0) + (relic(s, "idol") ? 0.05 : 0); }
 function makeSignal(s, ship, rng) {
   const st = shipStats(s, ship), k = ["vein", "storm", "strange"][Math.floor(rng() * 3)];
   if (k === "vein") return { kind: k, title: "Rich vein detected", act: "Dig deeper for rare material",
@@ -173,19 +223,58 @@ function answerSignal(s, ship, go, rng) {
   ship.sigResult = { kind: ok ? "win" : "lose", title: sg.title, text, at: s.time };
   return { result: ok ? "win" : "lose", text };
 }
+// What a rare find turns into. Blueprint rolls with nothing left to give at this zone find nothing (so finds stay rare).
+function rollFind(s, ship, z, rng) {
+  const W = SF.rare.weights, wr = W.relic + 1.5 * (z.d - 1) + shipStats(s, ship).scan, tot = W.bp + W.chart + wr;
+  let r = rng() * tot;
+  if ((r -= W.bp) < 0) {
+    const opts = Object.keys(SF.modules).filter(b => moduleUnlocked(s, b) && bpTier(s, b) < 3 && z.d >= SF.tierMinDist[bpTier(s, b) + 1]);
+    if (!opts.length) return null;
+    const b = opts[Math.floor(rng() * opts.length)];
+    return { kind: "bp", base: b, tier: bpTier(s, b) + 1 };
+  }
+  if ((r -= W.chart) < 0) return s.chart ? null : { kind: "chart" };
+  const left = Object.keys(SF.relics).filter(k => !relic(s, k));
+  return left.length ? { kind: "relic", id: left[Math.floor(rng() * left.length)] } : null;
+}
+function applyFind(s, f, rng) {   // returns a short description for the return popup
+  if (f.kind === "bp") {
+    const bp = s.bp[f.base] = s.bp[f.base] || { tier: 1, frag: 0 };
+    if (bp.tier >= f.tier) return null;   // unlocked by another ship this trip
+    bp.frag++; const need = SF.tierFrags[f.tier], M = SF.modules[f.base], tn = f.tier === 2 ? "II" : "III";
+    if (bp.frag >= need) { bp.tier = f.tier; bp.frag = 0; return { kind: "bp", icon: "🧩", text: `${M.name} ${tn} blueprint complete! You can now build ${M.name} ${tn}.`, big: true }; }
+    return { kind: "bp", icon: "🧩", text: `${M.name} ${tn} blueprint fragment (${bp.frag}/${need})` };
+  }
+  if (f.kind === "chart") {
+    if (s.chart) return null;
+    const range = Math.max(...s.ships.map(sh => Math.floor(shipStats(s, sh).range + 1e-9)));
+    const d = Math.max(2, Math.min(7, range + (rng() < 0.5 ? 1 : 0))), types = Object.keys(SF.zoneTypes), ty = types[Math.floor(rng() * types.length)];
+    const ang = rng() * Math.PI * 2, nm = (ty === "asteroid" ? "Comet " : ty === "anomaly" ? "Rift " : "Derelict ") + SF.zoneNames[Math.floor(rng() * SF.zoneNames.length)];
+    const z = { id: s.zones.length, d, type: ty, name: nm, x: Math.cos(ang) * d, y: Math.sin(ang) * d, rich: 1.8, bonusOdds: 0.15, known: true, chart: true };
+    s.zones.push(z); s.chart = { zone: z.id, runs: SF.chartRuns };
+    return { kind: "chart", icon: "🗺", text: `Star chart: ${nm} (distance ${d}) is on your map for ${SF.chartRuns} trips. Much richer than normal zones.`, big: true };
+  }
+  if (f.kind === "relic") {
+    if (relic(s, f.id)) return null;
+    s.relics[f.id] = true; const R = SF.relics[f.id];
+    return { kind: "relic", icon: R.icon, text: `New relic: ${R.name}. ${R.desc}.`, big: true };
+  }
+  return null;
+}
 function finishRun(s, ship, rng) {
   const run = ship.run, z = s.zones[run.zone], st = shipStats(s, ship);
   const got = { metal: Math.round(run.load.metal), exotic: Math.round(run.load.exotic), data: Math.round(run.load.data) };
-  if (run.rare) { got.exotic += run.rare; got.rare = true; }
   for (const k of ["metal", "exotic", "data"]) s[k] += got[k];
+  const find = run.find ? applyFind(s, run.find, rng) : null;
+  if (z.chart && s.chart && s.chart.zone === z.id && --s.chart.runs <= 0) { z.known = false; z.expired = true; s.chart = null; }
   const found = [];
   const hidden = s.zones.filter(q => !q.known && q.d <= z.d + 1);
-  if (hidden.length && rng() < 0.35 + 0.2 * st.scan) { const q = hidden[Math.floor(rng() * hidden.length)]; q.known = true; found.push(q.name); }
+  if (hidden.length && rng() < (0.35 + 0.2 * st.scan) * (relic(s, "compass") ? 1.15 : 1)) { const q = hidden[Math.floor(rng() * hidden.length)]; q.known = true; found.push(q.name); }
   z.visited = true;
-  ship.last = { zone: z.name, got, found };
+  ship.last = { zone: z.name, got, found, find };
   ship.run = null;
   s.justReturned = (s.justReturned || []).concat([ship.name]);
-  if (ship.repeat) launch(s, ship, z, rng);
+  if (ship.repeat && z.known) launch(s, ship, z, rng);
 }
 function stepSF(s, dt, rng) {
   rng = rng || Math.random;
@@ -200,14 +289,14 @@ function stepSF(s, dt, rng) {
       if (run.pause > 0) { run.pause -= dt; continue; }
       // harvesting happens in ticks: every unit pulled aboard is rolled (e.g. 95% metal, 5% exotic)
       run.acc = (run.acc || 0) + harvestRate(s, ship, z) * run.mult.rate * dt;
-      const p = specialOdds(s, ship, z), dataChance = st.lab * 0.04 * (z.type === "anomaly" ? 3 : 1);
+      const p = specialOdds(s, ship, z), dataChance = labData(s, st, z), rareP = rareChance(s, st, z) / Math.max(1, cap);
       while (run.acc >= 1 && loadTotal(run) < cap) {
         run.acc -= 1;
         const special = rng() < p;
         if (special) { if (T.special === "data") { run.load.data++; run.filled++; } else run.load.exotic++; run.lastDrop = { kind: T.special, at: s.time }; }
         else { run.load.metal++; if (!run.lastDrop || s.time - run.lastDrop.at > 0.8) run.lastDrop = { kind: "metal", at: s.time }; }
         if (rng() < dataChance) { run.load.data++; run.lastDrop = { kind: "data", at: s.time }; }   // labs pick up data alongside
-        if (rng() < 0.004 * st.scan * z.d) { const lump = Math.round(3 + 2 * z.d); run.rare += lump; run.lastDrop = { kind: "rare", at: s.time, n: lump }; }
+        if (!run.find && !run.rolledFind && rng() < rareP) { run.rolledFind = true; run.find = rollFind(s, ship, z, rng); if (run.find) run.lastDrop = { kind: "rare", at: s.time }; }
       }
       if (!run.signalDone && !run.signal && run.signalAt != null && run.t >= run.signalAt) { run.signal = makeSignal(s, ship, rng); s.newSignal = ship.name; }
       if (loadTotal(run) >= cap - 1e-6) { if (run.signal) answerSignal(s, ship, false, rng); run.phase = "back"; run.t = 0; run.backT = run.fly; }
@@ -221,17 +310,26 @@ function stepSF(s, dt, rng) {
 function afford(s, cost) { return Object.keys(cost).every(k => s[k] >= cost[k]); }
 function pay(s, cost) { if (!afford(s, cost)) return false; for (const k in cost) s[k] -= cost[k]; return true; }
 function moduleUnlocked(s, id) { const m = SF.modules[id]; return !m.research || s.research[m.research]; }
-function buyModule(s, id) { if (!moduleUnlocked(s, id) || !pay(s, SF.modules[id].cost)) return false; s.inv[id] = (s.inv[id] || 0) + 1; return true; }
-function placeModule(s, ship, i, id) {
-  if (ship.run || !(s.inv[id] > 0)) return false;
+function buyModule(s, base) {   // always buys the best tier you have the blueprint for; returns the storage key
+  base = baseOf(base); const t = bpTier(s, base), k = modKey(base, t);
+  if (!moduleUnlocked(s, base) || !pay(s, tierCost(base, t))) return false; s.inv[k] = (s.inv[k] || 0) + 1; return k;
+}
+function placeModule(s, ship, i, id) {   // id can be a base name ("drill": uses the best one in storage) or an exact key
+  const k = s.inv[id] > 0 ? id : bestStored(s, baseOf(id));
+  if (ship.run || !k || !(s.inv[k] > 0)) return false;
   if (ship.grid[i]) s.inv[ship.grid[i]] = (s.inv[ship.grid[i]] || 0) + 1;
-  ship.grid[i] = id; s.inv[id]--; return true;
+  ship.grid[i] = k; s.inv[k]--; return true;
+}
+function upgradeModule(s, ship, i) {
+  const m = ship.grid[i]; if (ship.run || !m) return false;
+  const b = baseOf(m), t = tierOf(m); if (t >= bpTier(s, b) || !pay(s, upgradeCost(b, t))) return false;
+  ship.grid[i] = modKey(b, t + 1); return true;
 }
 function moveModule(s, ship, from, to) {   // move to an empty slot, or swap two modules
   if (ship.run || from === to || !ship.grid[from]) return false;
   const a = ship.grid[from]; ship.grid[from] = ship.grid[to]; ship.grid[to] = a; return true;
 }
-function buyAndPlace(s, ship, i, id) { if (ship.run || !buyModule(s, id)) return false; return placeModule(s, ship, i, id); }
+function buyAndPlace(s, ship, i, id) { if (ship.run) return false; const k = buyModule(s, id); return k ? placeModule(s, ship, i, k) : false; }
 function removeModule(s, ship, i) { if (ship.run || !ship.grid[i]) return false; s.inv[ship.grid[i]] = (s.inv[ship.grid[i]] || 0) + 1; ship.grid[i] = null; return true; }
 function upgradeHull(s, ship) {
   const next = SF.hulls[ship.hull + 1]; if (!next || ship.run || !pay(s, next.cost)) return false;
@@ -248,4 +346,5 @@ function doResearch(s, id) {
 }
 
 if (typeof module !== "undefined") module.exports = { SF, seeded, makeSector, newSF, newShip, gridSize, neighbors, shipStats, canReach, runTime, zoneLoot, launch, flyTime, harvestRate, specialOdds, recall, runProgress, timeLeft, loadTotal,
-  makeSignal, answerSignal, finishRun, stepSF, afford, pay, moduleUnlocked, buyModule, placeModule, removeModule, moveModule, buyAndPlace, upgradeHull, buySecondShip, doResearch };
+  makeSignal, answerSignal, finishRun, stepSF, afford, pay, moduleUnlocked, buyModule, placeModule, removeModule, moveModule, buyAndPlace, upgradeHull, buySecondShip, doResearch,
+  baseOf, tierOf, modKey, modDef, bpTier, tierCost, upgradeCost, storedCount, bestStored, relic, upgradeModule, rollFind, applyFind, rareChance };

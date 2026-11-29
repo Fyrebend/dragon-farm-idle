@@ -38,6 +38,14 @@
   .cell.full { touch-action:none; }
   .chip { touch-action:pan-x; }   /* sideways swipe scrolls the strip; pulling down starts a drag */
   .mapwrap { position:relative; }
+  .cell .tier { position:absolute; left:4px; top:2px; font-size:.62rem; font-weight:800; color:#ffd27a; background:#2a2010; border:1px solid #6b4f1e; border-radius:5px; padding:0 3px; }
+  .chip .tierb { font-size:.6rem; font-weight:800; color:#ffd27a; margin-left:3px; }
+  .chip .frag { display:block; font-size:.62rem; color:var(--dim); }
+  .relics { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; margin-top:6px; }
+  .relic { background:#111827; border:1px solid var(--line); border-radius:10px; padding:6px 4px; text-align:center; font-size:.62rem; color:var(--dim); cursor:pointer; }
+  .relic .ri { font-size:1.4rem; display:block; } .relic.have { border-color:#6b4f1e; color:var(--text); background:#1d1a12; }
+  .bps { display:grid; grid-template-columns:repeat(2, 1fr); gap:6px; margin-top:6px; font-size:.75rem; }
+  .bps div { background:#111827; border:1px solid var(--line); border-radius:8px; padding:5px 8px; }
   #trips { position:absolute; top:6px; left:6px; right:6px; display:flex; flex-direction:column; gap:4px; pointer-events:none; }
   .trip { pointer-events:auto; background:rgba(12,17,30,.88); border:1px solid var(--line); border-radius:10px; padding:5px 8px 6px; backdrop-filter:blur(3px); }
   .trip.sig { border-color:#c9922e; animation:pulse 1.2s ease-in-out infinite; cursor:pointer; }
@@ -148,6 +156,7 @@
     <li>On longer trips, ships may send a <b>signal</b>: a gamble with the odds shown. The ship keeps flying while you decide, and ignoring is always safe. Your modules improve the odds.</li>
     <li><b>Refit</b> ships in the Shipyard while they are docked: tap a slot to build, remove or replace, or drag modules to move and swap them. Placement matters: modules next to the right partners work better (marked ✦).</li>
     <li>Dangerous zones slow harvesting unless you bring enough shields. Scanners improve rare odds and find new zones.</li>
+    <li><b>Rare finds</b> (at most one per trip) are 🧩 blueprint fragments, 🗺 star charts or 🏺 relics. Blueprints unlock stronger Mk II and Mk III modules (Mk II from distance 2+ zones, Mk III from 4+). Star charts reveal a rich hot zone for a few trips. Relics are permanent bonuses (see the Fleet tab).</li>
     <li>This prototype uses short runs (about 1–4 minutes) so you can feel the loop quickly.</li>
   </ul></div>
 
@@ -173,12 +182,12 @@
   </section>
   <section class="page" id="page-fleet"><div id="hull"></div></section>
   <section class="page" id="page-lab"><div id="research"></div></section>
-  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v2.7.1</span><button id="reset">Restart prototype</button></footer>
+  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v2.8</span><button id="reset">Restart prototype</button></footer>
 </main>
 <div class="sheet-bg" id="sheet-bg"><div class="sheet" id="sheet"></div></div>
 <div class="toast" id="toast"></div>
 
-<script src="starfarer-core.js?v=257"></script>
+<script src="starfarer-core.js?v=258"></script>
 <script>
 const SAVE_KEY = "dragonFarmIdle_sfproto";
 const $ = id => document.getElementById(id);
@@ -200,6 +209,8 @@ function load() {
 function save() { try { s.savedAt = Date.now(); localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch (e) {} }
 function fmt(n) { n = Math.round(n); if (n < 10000) return String(n); const u = ["", "K", "M", "B", "T"], e = Math.floor(Math.log10(n) / 3); return (n / Math.pow(1000, e)).toFixed(1) + u[e]; }
 function fmtT(t) { t = Math.max(0, Math.ceil(t)); return t >= 60 ? Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0") : t + "s"; }
+const TN = ["", "II", "III"];
+function modName(k) { const t = tierOf(k); return modDef(k).name + (t > 1 ? " " + TN[t - 1] : ""); }
 function costText(c) { return Object.keys(c).map(k => `${fmt(c[k])} ${k === "metal" ? "⛏" : k === "exotic" ? "✨" : "🧬"}`).join(" "); }
 let toastT; function toast(m) { const t = $("toast"); t.textContent = m; t.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), 2600); }
 
@@ -263,7 +274,7 @@ function drawPop() {
     const L = pop.last, g = L.got;
     openSheet(`<h4>🚀 ${sh.name} is home</h4><div class="sub">Haul from ${L.zone}</div>
       <div class="bigloot"><span style="color:var(--metal)">⛏ +${fmt(g.metal)}</span><span style="color:var(--exotic)">✨ +${fmt(g.exotic)}</span><span style="color:var(--data)">🧬 +${fmt(g.data)}</span></div>
-      ${g.rare ? `<div class="result win" style="margin-top:0">💎 Rare find in the haul!</div>` : ""}
+      ${L.find ? `<div class="result win" style="margin-top:0"><small>Rare find</small>${L.find.icon} ${L.find.text}</div>` : ""}
       ${L.found.length ? `<div class="result win">🔭 Discovered ${L.found.join(", ")}</div>` : ""}
       ${sh.run ? "" : `<button class="opt" data-sh="again" data-ship="${pop.ship}" style="border-color:var(--good);margin-top:10px"><span class="ic">🔁</span><span class="tx">Send again: ${L.zone}</span></button>`}
       <button class="opt" data-sh="close"><span class="ic">👍</span><span class="tx">OK</span></button>`, "return");
@@ -271,8 +282,8 @@ function drawPop() {
 }
 $("sheet-bg").onclick = e => { if (e.target.id === "sheet-bg") closeSheet(); };
 function bonusText(ship, i) {
-  const m = ship.grid[i], nb = neighbors(ship, i).map(j => ship.grid[j]), out = [];
-  const r = nb.filter(x => x === "reactor").length; if (r) out.push(`Reactor +${30 * r}%`);
+  const m = baseOf(ship.grid[i]), nb = neighbors(ship, i).map(j => baseOf(ship.grid[j])), out = [];
+  const r = nb.filter(x => x === "reactor").length; if (r) out.push(`Reactor +${(relic(s, "core") ? 35 : 30) * r}%`);
   if (m === "engine" && nb.includes("fuel")) out.push("next to fuel +50%");
   if (m === "fuel") { const n = nb.filter(x => x === "fuel").length; if (n) out.push(`${n} tank${n > 1 ? "s" : ""} beside it +${20 * n}%`); }
   if (m === "cargo") { const n = nb.filter(x => x === "cargo").length; if (n) out.push(`${n} bay${n > 1 ? "s" : ""} beside it +${20 * n}%`); }
@@ -283,25 +294,28 @@ function bonusText(ship, i) {
   return out.length ? "Bonuses now: " + out.join(", ") : "No neighbour bonus right now.";
 }
 function confirmBuy(id, i) {   // i = slot to place into, or -1 to just put it in storage
-  const M = SF.modules[id], ok = afford(s, M.cost);
-  openSheet(`<h4>Buy ${M.icon} ${M.name}?</h4><div class="sub">${M.desc}<br>Cost: <b>${costText(M.cost)}</b>${i >= 0 ? " · placed in the slot you chose" : " · goes to storage"}</div>
+  id = baseOf(id); const M = SF.modules[id], tier = bpTier(s, id), cost = tierCost(id, tier), ok = afford(s, cost);
+  openSheet(`<h4>Buy ${M.icon} ${modName(modKey(id, tier))}?</h4><div class="sub">${M.desc}${tier > 1 ? ` (Mk ${TN[tier - 1]}: ${Math.round(SF.tierMult[tier - 1] * 100)}% strength)` : ""}<br>Cost: <b>${costText(cost)}</b>${i >= 0 ? " · placed in the slot you chose" : " · goes to storage"}</div>
     <button class="opt" data-sh="confirm" data-id="${id}" data-i="${i}" ${ok ? "" : "disabled"} style="border-color:var(--good)"><span class="ic">✓</span><span class="tx">${ok ? "Buy" : "Not enough resources"}</span></button>
     <button class="opt" data-sh="close"><span class="ic">✕</span><span class="tx">Cancel</span></button>`);
 }
 function slotMenu(i) {
   const ship = shipOf(yardShip);
   if (ship.run) { toast(`${ship.name} is out. Refit it when it docks.`); return; }
-  const m = ship.grid[i], ids = Object.keys(SF.modules).filter(id => moduleUnlocked(s, id));
-  const owned = ids.filter(id => (s.inv[id] || 0) > 0), buyable = ids.filter(id => !(s.inv[id] > 0));
-  const optOwned = id => `<button class="opt" data-sh="place" data-id="${id}" data-i="${i}"><span class="ic">${SF.modules[id].icon}</span><span class="tx">${m ? "Swap in" : "Place"} ${SF.modules[id].name}<small>${s.inv[id]} in storage</small></span></button>`;
-  const optBuy = id => { const M = SF.modules[id], ok = afford(s, M.cost);
-    return `<button class="opt" data-sh="buy" data-id="${id}" data-i="${i}" ${ok ? "" : "disabled"}><span class="ic">${M.icon}</span><span class="tx">Buy and ${m ? "swap in" : "place"} ${M.name}<small>${costText(M.cost)} · ${M.desc}</small></span></button>`; };
-  if (!m) openSheet(`<h4>Empty slot</h4><div class="sub">Choose a module for this slot.</div>${owned.map(optOwned).join("")}${buyable.map(optBuy).join("")}<button class="opt" data-sh="close"><span class="ic">✕</span><span class="tx">Cancel</span></button>`);
+  const m = ship.grid[i], bases = Object.keys(SF.modules).filter(id => moduleUnlocked(s, id));
+  const keys = []; bases.forEach(b => { for (let tt = 3; tt >= 1; tt--) if ((s.inv[modKey(b, tt)] || 0) > 0) keys.push(modKey(b, tt)); });   // stored, best tier first
+  const buyable = bases.filter(b => !storedCount(s, b));
+  const optOwned = k => `<button class="opt" data-sh="place" data-id="${k}" data-i="${i}"><span class="ic">${modDef(k).icon}</span><span class="tx">${m ? "Swap in" : "Place"} ${modName(k)}<small>${s.inv[k]} in storage</small></span></button>`;
+  const optBuy = b => { const tt = bpTier(s, b), c = tierCost(b, tt), M = SF.modules[b];
+    return `<button class="opt" data-sh="buy" data-id="${b}" data-i="${i}" ${afford(s, c) ? "" : "disabled"}><span class="ic">${M.icon}</span><span class="tx">Buy and ${m ? "swap in" : "place"} ${modName(modKey(b, tt))}<small>${costText(c)} · ${M.desc}</small></span></button>`; };
+  if (!m) openSheet(`<h4>Empty slot</h4><div class="sub">Choose a module for this slot.</div>${keys.map(optOwned).join("")}${buyable.map(optBuy).join("")}<button class="opt" data-sh="close"><span class="ic">✕</span><span class="tx">Cancel</span></button>`);
   else {
-    const M = SF.modules[m];
-    openSheet(`<h4>${M.icon} ${M.name}</h4><div class="sub">${M.desc}<br>${bonusText(ship, i)}</div>
+    const M = modDef(m), b = baseOf(m), tt = tierOf(m), canUp = tt < bpTier(s, b), uc = canUp ? upgradeCost(b, tt) : null;
+    const nextBp = tt < 3 && bpTier(s, b) <= tt ? `${M.name} ${TN[tt]} blueprint: ${(s.bp[b] && s.bp[b].frag) || 0}/${SF.tierFrags[tt + 1]} fragments (found in distance ${SF.tierMinDist[tt + 1]}+ zones)` : "";
+    openSheet(`<h4>${M.icon} ${modName(m)}</h4><div class="sub">${M.desc}${tt > 1 ? ` · Mk ${TN[tt - 1]}: ${Math.round(SF.tierMult[tt - 1] * 100)}% strength` : ""}<br>${bonusText(ship, i)}${nextBp ? `<br>🧩 ${nextBp}` : ""}</div>
+      ${canUp ? `<button class="opt" data-sh="upgrade" data-i="${i}" ${afford(s, uc) ? "" : "disabled"} style="border-color:#c9922e"><span class="ic">⬆</span><span class="tx">Upgrade to ${modName(modKey(b, tt + 1))}<small>${costText(uc)} · ${Math.round(SF.tierMult[tt] * 100)}% strength</small></span></button>` : ""}
       <button class="opt danger" data-sh="remove" data-i="${i}"><span class="ic">↩</span><span class="tx">Remove<small>Goes back to storage, free to place again</small></span></button>
-      ${owned.filter(id => id !== m).length ? `<div class="sub" style="margin:8px 0 6px">Replace with something from storage:</div>${owned.filter(id => id !== m).map(optOwned).join("")}` : ""}
+      ${keys.filter(k => k !== m).length ? `<div class="sub" style="margin:8px 0 6px">Replace with something from storage:</div>${keys.filter(k => k !== m).map(optOwned).join("")}` : ""}
       <div class="sub" style="margin:8px 0 6px">Tip: drag a module to move it or swap it with another.</div>
       <button class="opt" data-sh="close"><span class="ic">✕</span><span class="tx">Cancel</span></button>`);
   }
@@ -324,9 +338,10 @@ $("sheet").onclick = e => {
   if (act === "buy") { confirmBuy(id, i); return; }
   if (act === "confirm") {
     if (i >= 0) buyAndPlace(s, ship, i, id);
-    else if (buyModule(s, id)) { selMod = id; toast(`${SF.modules[id].name} added to storage. Tap a slot or drag it onto the grid.`); }
+    else { const k = buyModule(s, id); if (k) { selMod = baseOf(id); toast(`${modName(k)} added to storage. Tap a slot or pull it down onto the grid.`); } }
   }
   if (act === "remove") removeModule(s, ship, i);
+  if (act === "upgrade" && upgradeModule(s, ship, i)) toast(`Upgraded to ${modName(ship.grid[i])}`);
   closeSheet(); render(true);
 };
 // drag and drop (mouse and touch): drag a placed module or a shop chip onto a slot
@@ -346,7 +361,7 @@ window.addEventListener("pointermove", e => {
     const id = drag.from === "grid" ? ship.grid[drag.i] : drag.id;
     if (!id || ship.run) { drag = null; return; }
     drag.moved = true; drag.id = id;
-    drag.ghost = document.createElement("div"); drag.ghost.className = "ghost"; drag.ghost.textContent = SF.modules[id].icon; document.body.appendChild(drag.ghost);
+    drag.ghost = document.createElement("div"); drag.ghost.className = "ghost"; drag.ghost.textContent = modDef(id).icon; document.body.appendChild(drag.ghost);
     if (drag.from === "grid") drag.el.classList.add("dragging");
   }
   if (drag.moved) {
@@ -367,7 +382,7 @@ window.addEventListener("pointerup", e => {
   const c = cellAt(e.clientX, e.clientY); if (!c) { render(true); return; }
   const to = +c.dataset.i;
   if (d.from === "grid") moveModule(s, ship, d.i, to);
-  else if ((s.inv[d.id] || 0) > 0) placeModule(s, ship, to, d.id);
+  else if (storedCount(s, d.id) > 0) placeModule(s, ship, to, bestStored(s, d.id));
   else { render(true); confirmBuy(d.id, to); return; }
   render(true);
 });
@@ -383,6 +398,7 @@ $("inv").onclick = e => {
   const buy = e.target.closest("button[data-buy]");
   if (buy) confirmBuy(buy.dataset.buy, -1);
 };
+$("hull").addEventListener("click", e => { const r = e.target.closest("[data-relic]"); if (!r) return; const R = SF.relics[r.dataset.relic]; toast(relic(s, r.dataset.relic) ? `${R.icon} ${R.name}: ${R.desc}` : "Not found yet. Relics come from rare finds; far zones and scanners help."); });
 $("hull").onclick = e => {
   const b = e.target.closest("button"); if (!b) return;
   if (b.dataset.act === "hull" && upgradeHull(s, s.ships[+b.dataset.ship])) toast("Hull upgraded: more grid space!");
@@ -403,8 +419,8 @@ function render(force) {
   // returns + signals
   while (s.justReturned && s.justReturned.length) {
     const nm = s.justReturned.shift(), si = s.ships.findIndex(x => x.name === nm), sh = s.ships[si], g = sh.last.got;
-    if (!sh.repeat) { showPop({ type: "return", ship: si, last: JSON.parse(JSON.stringify(sh.last)) }); continue; }
-    toast(`${nm} returned: +${g.metal} ⛏ +${g.exotic} ✨ +${g.data} 🧬${g.rare ? " · rare find!" : ""}${sh.last.found.length ? " · discovered " + sh.last.found.join(", ") : ""}`);
+    if (!sh.repeat || (sh.last.find && sh.last.find.big)) { showPop({ type: "return", ship: si, last: JSON.parse(JSON.stringify(sh.last)) }); continue; }
+    toast(`${nm} returned: +${g.metal} ⛏ +${g.exotic} ✨ +${g.data} 🧬${sh.last.find ? " · " + sh.last.find.icon + " " + sh.last.find.text : ""}${sh.last.found.length ? " · discovered " + sh.last.found.join(", ") : ""}`);
   }
   if (s.newSignal) {
     if (navigator.vibrate) navigator.vibrate(60); const si = s.ships.findIndex(x => x.name === s.newSignal); s.newSignal = null; force = true;
@@ -426,7 +442,7 @@ function render(force) {
     let pct, name, tm;
     if (run.phase === "out") { pct = run.t / run.fly; name = `1/3 · Flying to ${z.name}`; tm = fmtT(run.fly - run.t); }
     else if (run.phase === "harvest") { pct = loadTotal(run) / cap; name = `2/3 · Harvesting ${z.name}`; tm = `${Math.floor(loadTotal(run))}/${Math.round(cap)}`;
-      if (run.lastDrop && s.time - run.lastDrop.at < 0.6) tm = `${{ metal: "⛏", exotic: "✨", data: "🧬", rare: "💎" }[run.lastDrop.kind]} ` + tm; }
+      if (run.lastDrop && s.time - run.lastDrop.at < (run.lastDrop.kind === "rare" ? 2.5 : 0.6)) tm = `${run.lastDrop.kind === "rare" ? ({ bp: "🧩", chart: "🗺", relic: "🏺" }[run.find && run.find.kind] || "💎") + " rare find!" : { metal: "⛏", exotic: "✨", data: "🧬" }[run.lastDrop.kind]} ` + tm; }
     else { const bt = run.backT || run.fly; pct = run.t / bt; name = `3/3 · Returning home`; tm = fmtT(bt - run.t); }
     if (run.signal) name = `📶 ${sh.name}: signal! Tap to answer (${fmtT(run.signal.left)})`;
     else if (s.ships.length > 1) name = `${sh.name} · ` + name;
@@ -450,7 +466,7 @@ function render(force) {
     for (const z of s.zones) {
       if (!z.known) continue;
       const T = SF.zoneTypes[z.type], reach = z.d <= range, sel = selZone === z.id;
-      svg += `<g data-z="${z.id}" style="cursor:pointer"><circle cx="${z.x}" cy="${z.y}" r="${0.6 * f}" fill="transparent"/>
+      svg += `<g data-z="${z.id}" style="cursor:pointer"><circle cx="${z.x}" cy="${z.y}" r="${0.6 * f}" fill="transparent"/>${z.chart ? `<circle cx="${z.x}" cy="${z.y}" r="${0.5 * f}" fill="none" stroke="#ffd27a" stroke-width="${0.05 * f}" stroke-dasharray="${0.12 * f} ${0.1 * f}"><animate attributeName="r" values="${0.42 * f};${0.58 * f};${0.42 * f}" dur="2s" repeatCount="indefinite"/></circle>` : ""}
         <circle cx="${z.x}" cy="${z.y}" r="${(sel ? 0.36 : 0.28) * f}" fill="${T.color}" opacity="${reach ? 1 : 0.3}" stroke="${sel ? "#fff" : z.visited ? "#ffffff55" : "none"}" stroke-width="${0.05 * f}"/>
         <text x="${z.x}" y="${z.y + 0.11 * f}" font-size="${0.3 * f}" text-anchor="middle" opacity="${reach ? 1 : 0.4}" style="pointer-events:none">${T.icon}</text>
         ${sel ? `<text x="${z.x}" y="${z.y + 0.72 * f}" font-size="${0.3 * f}" fill="#fff" font-weight="700" text-anchor="middle" style="pointer-events:none">${z.name}</text>` : ""}</g>`;
@@ -464,14 +480,16 @@ function render(force) {
     rk = rk.replace(/stroke-width="0.04"/g, `stroke-width="${0.04 * f}"`).replace(/font-size="0.5"/g, `font-size="${0.45 * f}"`);
     if ($("rk")) $("rk").innerHTML = rk;
     if (selZone == null && ship.last) { const lz = s.zones.find(q => q.name === ship.last.zone); if (lz) selZone = lz.id; }
+    if (selZone != null && !s.zones[selZone].known) selZone = null;
     const z = selZone != null ? s.zones[selZone] : null;
     if (!z) setHTML("zinfo", `<span class="dim">Tap a zone, then send ${ship.name} from here. Solid zones are in range (${range}); faded ones need more fuel tanks. Explore to discover more zones.</span>`);
     else {
       const T = SF.zoneTypes[z.type], L = zoneLoot(s, ship, z), reach = canReach(s, ship, z), st = shipStats(s, ship);
       const spIcon = T.special === "data" ? "🧬 data" : "✨ exotic";
-      setHTML("zinfo", `<h4 style="color:${T.color}">${T.icon} ${z.name}</h4><div class="dim" style="font-size:.8rem">${T.name} · distance ${z.d} · danger ${"⚠".repeat(T.danger) || "none"}${L.slow ? ` <span class="bad">(need ${T.danger} shield, you have ${st.shield.toFixed(1)}: harvesting slowed)</span>` : ""}</div>
+      setHTML("zinfo", `<h4 style="color:${T.color}">${T.icon} ${z.name}</h4>${z.chart && s.chart ? `<div style="font-size:.8rem;color:#ffd27a;font-weight:700">🗺 Charted hot zone · ${s.chart.runs} trip${s.chart.runs > 1 ? "s" : ""} left · much richer, more rare finds</div>` : ""}<div class="dim" style="font-size:.8rem">${T.name} · distance ${z.d} · danger ${"⚠".repeat(T.danger) || "none"}${L.slow ? ` <span class="bad">(need ${T.danger} shield, you have ${st.shield.toFixed(1)}: harvesting slowed)</span>` : ""}</div>
         <div style="font-size:.85rem;margin-top:6px">Harvest <b>${L.rate.toFixed(1)}/s</b> · <span style="color:var(--metal)">⛏ Metal ${100 - Math.round(L.odds * 100)}%</span> · <span style="color:${T.special === "data" ? "var(--data)" : "var(--exotic)"}">${T.special === "data" ? "🧬 Data" : "✨ Exotic"} ${Math.round(L.odds * 100)}%</span></div>
-        <div class="dim" style="font-size:.8rem;margin-top:4px">Trip: fly ${fmtT(L.fly)} · harvest ~${fmtT(L.harvest)} · fly back ${fmtT(L.fly)}${reach ? "" : ` · <span class="bad">out of range (needs ${z.d}, has ${range})</span>`}</div>
+        <div class="dim" style="font-size:.8rem;margin-top:4px">Rare find chance ~${Math.round(rareChance(s, st, z) * 100)}% per trip${z.d < SF.tierMinDist[2] ? " (no blueprints this close)" : ""}</div>
+        <div class="dim" style="font-size:.8rem;margin-top:2px">Trip: fly ${fmtT(L.fly)} · harvest ~${fmtT(L.harvest)} · fly back ${fmtT(L.fly)}${reach ? "" : ` · <span class="bad">out of range (needs ${z.d}, has ${range})</span>`}</div>
         ${`<div class="ship-row" style="margin-top:8px"><button class="go-btn" data-send="1" ${reach && !ship.run ? "" : "disabled"}>${ship.run ? `${ship.name} is out` : `Send ${ship.name}`}</button>
           <label class="switch"><input type="checkbox" data-repeat="${Math.min(mapShip, s.ships.length - 1)}" ${ship.repeat ? "checked" : ""}> Repeat route</label></div>`}`);
     }
@@ -484,19 +502,20 @@ function render(force) {
     $("grid").style.gridTemplateColumns = `repeat(${n}, 1fr)`;
     setHTML("grid", ship.grid.map((m, i) => {
       if (!m) return `<div class="cell" data-i="${i}"></div>`;
-      const M = SF.modules[m], nb = neighbors(ship, i).map(j => ship.grid[j]);
+      const M = modDef(m), tt = tierOf(m);
       const boosted = bonusText(ship, i).startsWith("Bonuses now");   // same rules as the slot menu
-      return `<div class="cell full ${boosted ? "boosted" : ""}" data-i="${i}" style="background:${M.color}22;border-color:${M.color}66">${M.icon}<span class="nm">${M.name}</span></div>`;
+      return `<div class="cell full ${boosted ? "boosted" : ""}" data-i="${i}" style="background:${M.color}22;border-color:${M.color}66">${tt > 1 ? `<span class="tier">${TN[tt - 1]}</span>` : ""}${M.icon}<span class="nm">${M.name}</span></div>`;
     }).join(""));
     setHTML("stats", [["Speed", st.speed.toFixed(1)], ["Range", Math.floor(st.range)], ["Cargo", Math.round(st.cargo)], ["Scan", st.scan.toFixed(1)], ["Shield", st.shield.toFixed(1)], ["Lab", st.lab.toFixed(1)], ["Drill", st.drill.toFixed(1)]]
       .map(([k, v]) => `<span>${k} <b>${v}</b></span>`).join(""));
     $("yard-note").textContent = ship.run ? `${ship.name} is out on a run. You can refit it when it docks.`
       : "Tap a slot to build, remove or replace. Drag modules to move or swap them, or pull one down from the shop onto a slot. ✦ = neighbour bonus.";
-    setHTML("modinfo", selMod ? `<b style="color:var(--text)">${SF.modules[selMod].icon} ${SF.modules[selMod].name}:</b> ${SF.modules[selMod].desc}. ${(s.inv[selMod] || 0) > 0 ? "Drag it onto a slot, or tap a slot." : "Drag it onto a slot to buy and place it."}` : "Tap a module above to see what it does, or drag it onto the grid.");
+    setHTML("modinfo", selMod ? `<b style="color:var(--text)">${SF.modules[selMod].icon} ${modName(modKey(selMod, bpTier(s, selMod)))}:</b> ${SF.modules[selMod].desc}. ${storedCount(s, selMod) > 0 ? "Pull it down onto a slot, or tap a slot." : "Pull it down onto a slot to buy and place it."}` : "Tap a module above to see what it does, or pull it down onto the grid.");
     setHTML("inv", Object.keys(SF.modules).filter(id => moduleUnlocked(s, id)).map(id => {
-      const M = SF.modules[id], have = s.inv[id] || 0;
-      return `<div class="chip ${selMod === id ? "sel" : ""}" data-mod="${id}"><div class="ic">${M.icon}</div><b>${M.name}</b>${have ? `<span class="own">×${have} ready</span>` : costText(M.cost)}
-        <button data-buy="${id}" ${afford(s, M.cost) ? "" : "disabled"}>${have ? "Buy another" : "Buy"}</button></div>`;
+      const M = SF.modules[id], have = storedCount(s, id), tt = bpTier(s, id), c = tierCost(id, tt), bp = s.bp[id];
+      const frag = tt < 3 && bp && bp.frag ? `<span class="frag">🧩 ${bp.frag}/${SF.tierFrags[tt + 1]} → ${TN[tt]}</span>` : "";
+      return `<div class="chip ${selMod === id ? "sel" : ""}" data-mod="${id}"><div class="ic">${M.icon}</div><b>${M.name}${tt > 1 ? `<span class="tierb">${TN[tt - 1]}</span>` : ""}</b>${have ? `<span class="own">×${have} ready</span>` : costText(c)}${frag}
+        <button data-buy="${id}" ${afford(s, c) ? "" : "disabled"}>${have ? "Buy another" : "Buy"}</button></div>`;
     }).join(""));
   }
 
@@ -508,7 +527,12 @@ function render(force) {
     setHTML("hull", s.ships.map((sh, i) => {
       const next = SF.hulls[sh.hull + 1], n = gridSize(sh);
       return `<div class="up"><div class="info"><b>🚀 ${sh.name}: ${next ? `bigger hull (${next.size}×${next.size})` : "hull maxed"}</b>Currently ${n}×${n}. Modules stay in place.${sh.run ? " Upgrade when it docks." : ""}</div>${next ? `<button data-act="hull" data-ship="${i}" ${afford(s, next.cost) && !sh.run ? "" : "disabled"}>${costText(next.cost)}</button>` : ""}</div>`;
-    }).join("") + (s.ships.length < 2 ? `<div class="up"><div class="info"><b>Second ship</b>Run two expeditions at once, with different jobs (a hauler and a research ship, say).</div><button data-act="ship2" ${afford(s, SF.secondShip) ? "" : "disabled"}>${costText(SF.secondShip)}</button></div>` : ""));
+    }).join("") + (s.ships.length < 2 ? `<div class="up"><div class="info"><b>Second ship</b>Run two expeditions at once, with different jobs (a hauler and a research ship, say).</div><button data-act="ship2" ${afford(s, SF.secondShip) ? "" : "disabled"}>${costText(SF.secondShip)}</button></div>` : "")
+      + `<div class="card" style="margin-top:10px"><b>🏺 Relics</b> <span class="dim" style="font-size:.78rem">${Object.keys(s.relics).length}/${Object.keys(SF.relics).length} · permanent bonuses from rare finds. Tap one for details.</span>
+        <div class="relics">${Object.keys(SF.relics).map(k => { const R = SF.relics[k], h = relic(s, k); return `<div class="relic ${h ? "have" : ""}" data-relic="${k}"><span class="ri">${h ? R.icon : "❔"}</span>${h ? R.name : "???"}</div>`; }).join("")}</div></div>`
+      + `<div class="card" style="margin-top:10px"><b>🧩 Blueprints</b> <span class="dim" style="font-size:.78rem">Mk II fragments drop in distance ${SF.tierMinDist[2]}+ zones, Mk III in ${SF.tierMinDist[3]}+.</span>
+        <div class="bps">${Object.keys(SF.modules).filter(b => moduleUnlocked(s, b)).map(b => { const tt = bpTier(s, b), M = SF.modules[b], f = (s.bp[b] && s.bp[b].frag) || 0;
+          return `<div>${M.icon} ${M.name}${tt > 1 ? ` <b style="color:#ffd27a">${TN[tt - 1]}</b>` : ""}<br><span class="dim">${tt >= 3 ? "Maxed" : `${f}/${SF.tierFrags[tt + 1]} → ${TN[tt]}`}</span></div>`; }).join("")}</div></div>`);
   }
 
   // research
