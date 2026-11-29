@@ -100,7 +100,14 @@
   .result.ignored { background:#1a2236; border:1px solid var(--line); color:var(--dim); font-weight:600; }
   @keyframes pop { from { transform:scale(.9); opacity:0; } to { transform:scale(1); opacity:1; } }
   @keyframes shake { 0%,100% { transform:translateX(0); } 25% { transform:translateX(-5px); } 75% { transform:translateX(5px); } }
-  .legend { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; font-size:.75rem; color:var(--dim); margin-top:6px; }
+  .legend { position:absolute; left:6px; right:6px; bottom:6px; display:flex; gap:4px 10px; flex-wrap:wrap; justify-content:center; font-size:.68rem; color:var(--dim); background:rgba(12,17,30,.8); border:1px solid var(--line); border-radius:8px; padding:3px 8px; pointer-events:none; }
+  .mapstats { display:flex; gap:5px; flex-wrap:wrap; align-items:center; margin-bottom:8px; font-size:.75rem; }
+  .mapstats .chip2 { background:#111827; border:1px solid var(--line); border-radius:8px; padding:3px 7px; color:var(--dim); white-space:nowrap; }
+  .mapstats .chip2 b { color:var(--text); }
+  .mapstats .ships { display:flex; gap:5px; width:100%; }
+  .mapstats .ships button.on { border-color:var(--good); color:var(--text); background:#163024; }
+  .mapstats .chip2 { flex:1; text-align:center; padding:4px 2px; }
+  .mapstats .ships button { padding:3px 9px; font-size:.75rem; }
   .yard { display:grid; grid-template-columns:minmax(0, 1fr); gap:12px; }
   @media (min-width:640px) { .yard { grid-template-columns:minmax(0, 1.1fr) minmax(0, 1fr); } }
   .grid { display:grid; gap:5px; background:#070a12; padding:8px; border-radius:12px; border:1px solid var(--line); }
@@ -149,9 +156,9 @@
     <button class="tab" data-tab="lab">Research</button>
   </div>
   <section class="page on" id="page-map">
-    <div class="picker" id="map-pick"></div>
-    <div class="mapwrap"><svg class="map" id="map" viewBox="-4 -4 8 8"></svg><div id="trips"></div></div>
-    <div class="legend"><span>⛏ Asteroids: metal</span><span>✨ Nebula: exotic</span><span>🧬 Anomaly: data</span><span>☢ Radiation: exotic, dangerous</span></div>
+    <div class="mapstats" id="map-pick"></div>
+    <div class="mapwrap"><svg class="map" id="map" viewBox="-4 -4 8 8"></svg><div id="trips"></div>
+      <div class="legend"><span>⛏ Metal</span><span>✨ Exotic</span><span>🧬 Data</span><span>☢ Exotic, dangerous</span></div></div>
     <div class="card zinfo" id="zinfo"></div>
   </section>
   <section class="page" id="page-yard">
@@ -164,12 +171,12 @@
   </section>
   <section class="page" id="page-fleet"><div id="hull"></div></section>
   <section class="page" id="page-lab"><div id="research"></div></section>
-  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v2.6</span><button id="reset">Restart prototype</button></footer>
+  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v2.7</span><button id="reset">Restart prototype</button></footer>
 </main>
 <div class="sheet-bg" id="sheet-bg"><div class="sheet" id="sheet"></div></div>
 <div class="toast" id="toast"></div>
 
-<script src="starfarer-core.js?v=255"></script>
+<script src="starfarer-core.js?v=256"></script>
 <script>
 const SAVE_KEY = "dragonFarmIdle_sfproto";
 const $ = id => document.getElementById(id);
@@ -213,6 +220,7 @@ $("trips").onclick = e => {
   if (sh.run && sh.run.signal) showPop({ type: "signal", ship: i }, true);
   else { mapShip = i; if (sh.run) selZone = sh.run.zone; render(true); }
 };
+$("map-pick").addEventListener("click", e => { const c = e.target.closest(".chip2"); if (c) toast(c.title + ": " + ({ Range: "how far it can fly (fuel tanks)", Speed: "shorter flights (engines)", Cargo: "hold size (cargo bays)", Drill: "harvest speed (drills)", Shield: "safe in dangerous zones (shields)", Scan: "rare finds and discoveries (scanners)" })[c.title]); });
 $("map-pick").onclick = e => { const b = e.target.closest("button[data-s]"); if (b) { mapShip = +b.dataset.s; const sh = shipOf(mapShip); if (sh.run) selZone = sh.run.zone; render(true); } };
 $("yard-pick").onclick = e => { const b = e.target.closest("button[data-s]"); if (b) { yardShip = +b.dataset.s; render(true); } };
 $("map").onclick = e => { const g = e.target.closest("[data-z]"); if (g) { selZone = +g.dataset.z; render(true); } };
@@ -425,12 +433,14 @@ function render(force) {
 
   // map
   if ($("page-map").classList.contains("on")) {
-    setHTML("map-pick", pickerHTML(mapShip));
+    { const sh = shipOf(mapShip), st = shipStats(s, sh), c = (ic, lb, v) => `<span class="chip2" title="${lb}">${ic} <b>${v}</b></span>`;
+      setHTML("map-pick", (s.ships.length > 1 ? `<span class="ships">${s.ships.map((x, i) => `<button data-s="${i}" class="${i === Math.min(mapShip, s.ships.length - 1) ? "on" : ""}">${x.name}${x.run && x.run.signal ? " 📶" : x.run ? " 🚀" : ""}</button>`).join("")}</span>` : "")
+        + c("⛽", "Range", Math.floor(st.range)) + c("🔥", "Speed", st.speed.toFixed(1)) + c("📦", "Cargo", Math.round(st.cargo)) + c("⛏", "Drill", st.drill.toFixed(1)) + c("🛡", "Shield", st.shield.toFixed(1)) + c("📡", "Scan", st.scan.toFixed(1))); }
     const ship = shipOf(mapShip), range = Math.floor(shipStats(s, ship).range);
     // zoom to fit the zones you know (plus your range ring)
     const maxD = Math.max(range, ...s.zones.filter(q => q.known).map(q => q.d)), R = Math.min(8.5, maxD + 1.3), f = R / 8.5 * 1.6;
-    const bb = 0.12 * s.ships.length, pad = 2 * R * bb / (1 - bb);
-    $("map").setAttribute("viewBox", `${-R - pad / 2} ${-R - pad} ${2 * R + pad} ${2 * R + pad}`);
+    const bt = 0.12 * s.ships.length, bl = 0.08, bb = bt + bl, pad = 2 * R * bb / (1 - bb), padTop = pad * bt / bb;
+    $("map").setAttribute("viewBox", `${-R - pad / 2} ${-R - padTop} ${2 * R + pad} ${2 * R + pad}`);
     let svg = "";
     for (let d = 1; d <= Math.min(7, Math.ceil(R)); d++) svg += `<circle cx="0" cy="0" r="${d}" fill="none" stroke="${d <= range ? "#3a5a8a" : "#1d2640"}" stroke-width="${(d === range ? 0.07 : 0.03) * f}" ${d === range ? `stroke-dasharray="${0.2 * f} ${0.15 * f}"` : ""}/>`;
     svg += `<circle cx="0" cy="0" r="${0.3 * f}" fill="#9fd4ff"/><text x="0" y="${0.12 * f}" font-size="${0.32 * f}" text-anchor="middle">🛸</text>`;
