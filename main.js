@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "Starfarer v2.2: Shipyard rework. Tap a slot for a build/remove/replace menu, drag modules to move or swap, drag from the shop to buy and place.";
+const LATEST_UPDATE = "Starfarer v2.3: buying a module now asks for confirmation (slot menu, shop Buy button and drag from shop).";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {

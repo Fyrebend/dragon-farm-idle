@@ -151,12 +151,12 @@
   </section>
   <section class="page" id="page-fleet"><div id="hull"></div></section>
   <section class="page" id="page-lab"><div id="research"></div></section>
-  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v2.2</span><button id="reset">Restart prototype</button></footer>
+  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v2.3</span><button id="reset">Restart prototype</button></footer>
 </main>
 <div class="sheet-bg" id="sheet-bg"><div class="sheet" id="sheet"></div></div>
 <div class="toast" id="toast"></div>
 
-<script src="starfarer-core.js?v=250"></script>
+<script src="starfarer-core.js?v=251"></script>
 <script>
 const SAVE_KEY = "dragonFarmIdle_sfproto";
 const $ = id => document.getElementById(id);
@@ -232,6 +232,12 @@ function bonusText(ship, i) {
   if (m === "shield" && nb.includes("reactor")) out.push("shield bonus from reactor +40%");
   return out.length ? "Bonuses now: " + out.join(", ") : "No neighbour bonus right now.";
 }
+function confirmBuy(id, i) {   // i = slot to place into, or -1 to just put it in storage
+  const M = SF.modules[id], ok = afford(s, M.cost);
+  openSheet(`<h4>Buy ${M.icon} ${M.name}?</h4><div class="sub">${M.desc}<br>Cost: <b>${costText(M.cost)}</b>${i >= 0 ? " · placed in the slot you chose" : " · goes to storage"}</div>
+    <button class="opt" data-sh="confirm" data-id="${id}" data-i="${i}" ${ok ? "" : "disabled"} style="border-color:var(--good)"><span class="ic">✓</span><span class="tx">${ok ? "Buy" : "Not enough resources"}</span></button>
+    <button class="opt" data-sh="close"><span class="ic">✕</span><span class="tx">Cancel</span></button>`);
+}
 function slotMenu(i) {
   const ship = shipOf(yardShip);
   if (ship.run) { toast(`${ship.name} is out. Refit it when it docks.`); return; }
@@ -254,7 +260,11 @@ $("sheet").onclick = e => {
   const b = e.target.closest("button[data-sh]"); if (!b) return;
   const ship = shipOf(yardShip), i = +b.dataset.i, id = b.dataset.id, act = b.dataset.sh;
   if (act === "place") placeModule(s, ship, i, id);
-  if (act === "buy") buyAndPlace(s, ship, i, id);
+  if (act === "buy") { confirmBuy(id, i); return; }
+  if (act === "confirm") {
+    if (i >= 0) buyAndPlace(s, ship, i, id);
+    else if (buyModule(s, id)) { selMod = id; toast(`${SF.modules[id].name} added to storage. Tap a slot or drag it onto the grid.`); }
+  }
   if (act === "remove") removeModule(s, ship, i);
   closeSheet(); render(true);
 };
@@ -296,7 +306,7 @@ window.addEventListener("pointerup", e => {
   const to = +c.dataset.i;
   if (d.from === "grid") moveModule(s, ship, d.i, to);
   else if ((s.inv[d.id] || 0) > 0) placeModule(s, ship, to, d.id);
-  else if (!buyAndPlace(s, ship, to, d.id)) toast(`Not enough to buy a ${SF.modules[d.id].name}`);
+  else { render(true); confirmBuy(d.id, to); return; }
   render(true);
 });
 window.addEventListener("pointercancel", () => { if (drag && drag.ghost) drag.ghost.remove(); if (drag && drag.el) drag.el.classList.remove("dragging"); drag = null; });
@@ -309,7 +319,7 @@ $("inv").onclick = e => {
   const chip = e.target.closest(".chip");
   if (chip && !e.target.closest("button")) { selMod = selMod === chip.dataset.mod ? null : chip.dataset.mod; render(true); return; }
   const buy = e.target.closest("button[data-buy]");
-  if (buy) { if (buyModule(s, buy.dataset.buy)) { selMod = buy.dataset.buy; toast(`${SF.modules[buy.dataset.buy].name} added to storage. Tap a slot or drag it onto the grid.`); } render(true); }
+  if (buy) confirmBuy(buy.dataset.buy, -1);
 };
 $("hull").onclick = e => {
   const b = e.target.closest("button"); if (!b) return;
