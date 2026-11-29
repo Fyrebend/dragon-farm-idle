@@ -289,7 +289,10 @@ function applyFind(s, f, rng) {   // returns a short description for the return 
 }
 function finishRun(s, ship, rng) {
   const run = ship.run, z = s.zones[run.zone], st = shipStats(s, ship);
-  const got = { metal: Math.round(run.load.metal), exotic: Math.round(run.load.exotic), data: Math.round(run.load.data) };
+  // the hold carries raw crates; richer far-zone ore is refined on return (ore grade for metal, special grade for exotic and data)
+  const raw = { metal: Math.round(run.load.metal), exotic: Math.round(run.load.exotic), data: Math.round(run.load.data) };
+  const grade = { metal: oreGrade(z), special: specialGrade(z) };
+  const got = { metal: Math.round(raw.metal * grade.metal), exotic: Math.round(raw.exotic * grade.special), data: Math.round(raw.data * grade.special) };
   for (const k of ["metal", "exotic", "data"]) s[k] += got[k];
   const finds = (run.finds || (run.find ? [run.find] : [])).map(f => applyFind(s, f, rng)).filter(Boolean);
   if (z.chart && s.chart && s.chart.zone === z.id && --s.chart.runs <= 0) { z.known = false; z.expired = true; s.chart = null; }
@@ -297,7 +300,7 @@ function finishRun(s, ship, rng) {
   const hidden = s.zones.filter(q => !q.known && q.d <= z.d + 1);
   if (hidden.length && rng() < (0.35 + 0.2 * st.scan) * (relic(s, "compass") ? 1.15 : 1)) { const q = hidden[Math.floor(rng() * hidden.length)]; q.known = true; found.push(q.name); }
   z.visited = true;
-  ship.last = { zone: z.name, got, found, finds };
+  ship.last = { zone: z.name, got, raw, grade, found, finds };
   ship.run = null;
   s.justReturned = (s.justReturned || []).concat([ship.name]);
   if (ship.repeat && z.known) launch(s, ship, z, rng);
@@ -319,9 +322,9 @@ function stepSF(s, dt, rng) {
       while (run.acc >= 1 && loadTotal(run) < cap) {
         run.acc -= 1; if (run.used != null) run.used++;
         const special = rng() < p;
-        if (special) { const g = specialGrade(z); if (T.special === "data") { run.load.data += g; run.filled++; } else { run.load.exotic += g; run.used == null && (run.filled += g - 1); } run.lastDrop = { kind: T.special, at: s.time }; }
-        else { run.load.metal += oreGrade(z); if (!run.lastDrop || s.time - run.lastDrop.at > 0.8) run.lastDrop = { kind: "metal", at: s.time }; }
-        if (rng() < dataChance) { run.load.data += specialGrade(z); run.lastDrop = { kind: "data", at: s.time }; }   // labs pick up data alongside
+        if (special) { if (T.special === "data") { run.load.data++; run.filled++; } else run.load.exotic++; run.lastDrop = { kind: T.special, at: s.time }; }
+        else { run.load.metal++; if (!run.lastDrop || s.time - run.lastDrop.at > 0.8) run.lastDrop = { kind: "metal", at: s.time }; }
+        if (rng() < dataChance) { run.load.data++; run.lastDrop = { kind: "data", at: s.time }; }   // labs pick up data alongside
         if (rng() < rareP) { run.finds = run.finds || []; const f = rollFind(s, ship, z, rng, run.finds); if (f) { run.finds.push(f); run.lastDrop = { kind: "rare", at: s.time, find: f.kind }; } }
       }
       if (!run.signalDone && !run.signal && run.signalAt != null && run.t >= run.signalAt) { run.signal = makeSignal(s, ship, rng); s.newSignal = ship.name; }
