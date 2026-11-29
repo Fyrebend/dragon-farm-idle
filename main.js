@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "Starfarer v2.8: rare finds are now blueprint fragments (Mk II and III modules), star charts (rich hot zones) and relics (permanent bonuses, see Fleet).";
+const LATEST_UPDATE = "Starfarer v2.8.1: zone panels no longer show a rare find chance, so finds stay a surprise.";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {

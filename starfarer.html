@@ -187,7 +187,7 @@
 <div class="sheet-bg" id="sheet-bg"><div class="sheet" id="sheet"></div></div>
 <div class="toast" id="toast"></div>
 
-<script src="starfarer-core.js?v=258"></script>
+<script src="starfarer-core.js?v=259"></script>
 <script>
 const SAVE_KEY = "dragonFarmIdle_sfproto";
 const $ = id => document.getElementById(id);
@@ -486,10 +486,9 @@ function render(force) {
     else {
       const T = SF.zoneTypes[z.type], L = zoneLoot(s, ship, z), reach = canReach(s, ship, z), st = shipStats(s, ship);
       const spIcon = T.special === "data" ? "🧬 data" : "✨ exotic";
-      setHTML("zinfo", `<h4 style="color:${T.color}">${T.icon} ${z.name}</h4>${z.chart && s.chart ? `<div style="font-size:.8rem;color:#ffd27a;font-weight:700">🗺 Charted hot zone · ${s.chart.runs} trip${s.chart.runs > 1 ? "s" : ""} left · much richer, more rare finds</div>` : ""}<div class="dim" style="font-size:.8rem">${T.name} · distance ${z.d} · danger ${"⚠".repeat(T.danger) || "none"}${L.slow ? ` <span class="bad">(need ${T.danger} shield, you have ${st.shield.toFixed(1)}: harvesting slowed)</span>` : ""}</div>
+      setHTML("zinfo", `<h4 style="color:${T.color}">${T.icon} ${z.name}</h4>${z.chart && s.chart ? `<div style="font-size:.8rem;color:#ffd27a;font-weight:700">🗺 Charted hot zone · ${s.chart.runs} trip${s.chart.runs > 1 ? "s" : ""} left · much richer than normal zones</div>` : ""}<div class="dim" style="font-size:.8rem">${T.name} · distance ${z.d} · danger ${"⚠".repeat(T.danger) || "none"}${L.slow ? ` <span class="bad">(need ${T.danger} shield, you have ${st.shield.toFixed(1)}: harvesting slowed)</span>` : ""}</div>
         <div style="font-size:.85rem;margin-top:6px">Harvest <b>${L.rate.toFixed(1)}/s</b> · <span style="color:var(--metal)">⛏ Metal ${100 - Math.round(L.odds * 100)}%</span> · <span style="color:${T.special === "data" ? "var(--data)" : "var(--exotic)"}">${T.special === "data" ? "🧬 Data" : "✨ Exotic"} ${Math.round(L.odds * 100)}%</span></div>
-        <div class="dim" style="font-size:.8rem;margin-top:4px">Rare find chance ~${Math.round(rareChance(s, st, z) * 100)}% per trip${z.d < SF.tierMinDist[2] ? " (no blueprints this close)" : ""}</div>
-        <div class="dim" style="font-size:.8rem;margin-top:2px">Trip: fly ${fmtT(L.fly)} · harvest ~${fmtT(L.harvest)} · fly back ${fmtT(L.fly)}${reach ? "" : ` · <span class="bad">out of range (needs ${z.d}, has ${range})</span>`}</div>
+        <div class="dim" style="font-size:.8rem;margin-top:4px">Trip: fly ${fmtT(L.fly)} · harvest ~${fmtT(L.harvest)} · fly back ${fmtT(L.fly)}${reach ? "" : ` · <span class="bad">out of range (needs ${z.d}, has ${range})</span>`}</div>
         ${`<div class="ship-row" style="margin-top:8px"><button class="go-btn" data-send="1" ${reach && !ship.run ? "" : "disabled"}>${ship.run ? `${ship.name} is out` : `Send ${ship.name}`}</button>
           <label class="switch"><input type="checkbox" data-repeat="${Math.min(mapShip, s.ships.length - 1)}" ${ship.repeat ? "checked" : ""}> Repeat route</label></div>`}`);
     }
