@@ -21,11 +21,12 @@ const SF = {
   rateFalloff: 0.95,              // harvest rate × this per distance step (above 1 = far zones are richer to harvest)
   distDanger: [0, 0, 0, 1, 1, 2, 2, 3],   // extra danger by distance (index = distance): the outer rings need shields
   oddsStep: 0.09,                 // ...but each step adds 9% to the odds of the zone's special material
-  specialGrade: 0.3,              // exotic and data units (and lab data) are worth +30% per step too
-  metalGrade: 0.8,                // ...and richer ore: each metal unit is worth +80% per step (1, 1.8, 2.6, 3.4...), so better ships mine farther out
-  baseHarvest: 0.6,               // units per second with no drill (the ship's own tractor beam)
-  hulls: [ { size: 4, cost: null }, { size: 5, cost: { metal: 500, exotic: 150, data: 60 } }, { size: 6, cost: { metal: 3000, exotic: 1000, data: 400 } } ],
-  secondShip: { metal: 900, exotic: 250 },
+  specialGrade: 0.25,             // exotic and data units (and lab data) are worth +30% per step too
+  metalGrade: 0.65,               // ...and richer ore: each metal unit is worth +80% per step (1, 1.8, 2.6, 3.4...), so better ships mine farther out
+  baseHarvest: 0.25,              // units per second with no drill (the ship's own tractor beam)
+  drillHarvest: 0.4,              // units per second per point of drill (harvesting is deliberately unhurried; drills matter)
+  hulls: [ { size: 4, cost: null }, { size: 5, cost: { metal: 400, exotic: 120, data: 50 } }, { size: 6, cost: { metal: 2400, exotic: 800, data: 320 } } ],
+  secondShip: { metal: 720, exotic: 200 },
   research: {
     reactor: { name: "Reactor design",   cost: 80, desc: "Unlocks the Reactor module" },
     warp:    { name: "Warp tuning",      cost: 250, desc: "All ships 25% faster" },
@@ -36,7 +37,7 @@ const SF = {
   signalChance: 0.65, signalWindow: 15, signalMinRun: 45,   // signals only on trips of 45 s or more, and the ship keeps flying while you decide
   // ----- Rare finds: at most one per trip. Rolls a blueprint fragment, a star chart or a relic -----
   // every unit harvested gets its own tiny roll: bigger holds = more rolls, scanners raise the odds of each roll
-  rare: { unit: 0.0005, perScan: 0.6, perDist: 0.25, weights: { bp: 62, chart: 30, relic: 8 } },
+  rare: { unit: 0.00065, perScan: 0.6, perDist: 0.25, weights: { bp: 62, chart: 30, relic: 8 } },
   tierMult: [1, 1.5, 2.2],           // Mk I / II / III strength
   tierFrags: { 2: 3, 3: 5 },         // fragments needed to unlock Mk II / Mk III
   tierMinDist: { 2: 2, 3: 4 },       // "home" distance for each tier's fragments: full odds there, a bit better farther out, much worse closer in
@@ -149,7 +150,7 @@ function harvestRate(s, ship, z) {   // units per second
   const st = shipStats(s, ship), T = SF.zoneTypes[z.type];
   const danger = Math.max(0.25, 1 - 0.3 * Math.max(0, zoneDanger(z) - st.shield));
   const rel = (relic(s, "coil") ? 1.05 : 1) * (relic(s, "drillbit") && z.type === "asteroid" ? 1.1 : 1) * (relic(s, "ember") && z.type === "rad" ? 1.1 : 1);
-  return (SF.baseHarvest + 0.8 * st.drill) * T.rate * Math.pow(SF.rateFalloff, z.d - 1) * z.rich * danger * rel;
+  return (SF.baseHarvest + SF.drillHarvest * st.drill) * T.rate * Math.pow(SF.rateFalloff, z.d - 1) * z.rich * danger * rel;
 }
 function zoneDanger(z) { return SF.zoneTypes[z.type].danger + (SF.distDanger[z.d] || 0); }
 function oreGrade(z) { return 1 + SF.metalGrade * (z.d - 1); }
@@ -158,7 +159,7 @@ function specialOdds(s, ship, z) {   // chance each unit is the zone's special m
   const st = shipStats(s, ship), T = SF.zoneTypes[z.type];
   return Math.min(0.9, T.odds + (T.oddsStep != null ? T.oddsStep : SF.oddsStep) * (z.d - 1) + 0.03 * st.scan + (z.bonusOdds || 0) + (relic(s, "lens") && z.type === "nebula" ? 0.05 : 0));
 }
-function labData(s, st, z) { return st.lab * 0.04 * (z.type === "anomaly" ? 3 : 1) * (relic(s, "prism") ? 1.25 : 1); }
+function labData(s, st, z) { return st.lab * 0.055 * (z.type === "anomaly" ? 3 : 1) * (relic(s, "prism") ? 1.25 : 1); }
 function rareChance(s, st, z) {   // chance per unit harvested
   const R = SF.rare;
   return R.unit * (1 + R.perScan * st.scan) * (1 + R.perDist * (z.d - 1)) * (z.chart ? 1.6 : 1) * (relic(s, "tornmap") ? 1.1 : 1);

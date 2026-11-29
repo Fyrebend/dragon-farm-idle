@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "Starfarer v2.14: the hold counts crates (1 per unit) and far-zone ore is refined on return; the return popup shows crates × multiplier = haul.";
+const LATEST_UPDATE = "Starfarer v2.15: harvesting is 50% slower (drills matter more); costs and rare odds retuned. The trip bar only shows crates; a ❔ means something rare is aboard.";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {

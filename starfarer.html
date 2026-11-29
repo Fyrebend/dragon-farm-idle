@@ -167,7 +167,7 @@
     <li>Dangerous zones slow harvesting unless you bring enough shields, and danger grows in the outer rings (+1 at distance 3–4, +2 at 5–6). Far zones are richer in everything, so a deep-space build trades cargo slots for fuel and shields. Scanners improve rare odds and find new zones.</li>
     <li><b>Loadouts</b> (Shipyard) save a ship's layout so you can switch between, say, a mining build and a research build. Applying one uses your best tier of each module and can buy whatever is missing.</li>
     <li><b>Rare finds</b> can turn up with any unit you harvest (bigger holds mean more chances, scanners improve the odds). They are 🧩 blueprint fragments, 🗺 star charts or 🏺 relics. Blueprints unlock stronger Mk II and Mk III modules (Mk II drops best at distance 2+, Mk III at 4+ once you have built a Mk II; farther out is better). Star charts reveal a rich hot zone for a few trips. Relics are permanent bonuses (see the Fleet tab).</li>
-    <li>This prototype uses short runs (about 1–4 minutes) so you can feel the loop quickly.</li>
+    <li>This prototype uses short runs (a few minutes) so you can feel the loop quickly. A ❔ on the trip bar means something rare is aboard: you find out what when the ship gets home.</li>
   </ul></div>
 
   <div class="tabs">
@@ -193,12 +193,12 @@
   </section>
   <section class="page" id="page-fleet"><div id="hull"></div></section>
   <section class="page" id="page-lab"><div id="research"></div></section>
-  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v2.14</span><button id="reset">Restart prototype</button></footer>
+  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v2.15</span><button id="reset">Restart prototype</button></footer>
 </main>
 <div class="sheet-bg" id="sheet-bg"><div class="sheet" id="sheet"></div></div>
 <div class="toast" id="toast"></div>
 
-<script src="starfarer-core.js?v=266"></script>
+<script src="starfarer-core.js?v=267"></script>
 <script>
 const SAVE_KEY = "dragonFarmIdle_sfproto";
 const $ = id => document.getElementById(id);
@@ -512,7 +512,8 @@ function render(force) {
     let pct, name, tm;
     if (run.phase === "out") { pct = run.t / run.fly; name = `1/3 · Flying to ${z.name}`; tm = fmtT(run.fly - run.t); }
     else if (run.phase === "harvest") { pct = loadTotal(run) / cap; name = `2/3 · Harvesting ${z.name}`; tm = `📦 ${Math.floor(loadTotal(run))}/${Math.round(cap)}`;
-      if (run.lastDrop && s.time - run.lastDrop.at < (run.lastDrop.kind === "rare" ? 2.5 : 0.6)) tm = `${run.lastDrop.kind === "rare" ? ({ bp: "🧩", chart: "🗺", relic: "🏺" }[run.lastDrop.find] || "💎") + " rare find!" : { metal: "⛏", exotic: "✨", data: "🧬" }[run.lastDrop.kind]} ` + tm; }
+      if ((run.finds || []).length) tm = `❔ ` + tm;   // something rare is aboard: what it is stays a surprise until the ship is home
+      if (run.lastDrop && run.lastDrop.kind === "rare" && s.time - run.lastDrop.at < 2.5) tm = `❔ rare aboard! · ` + tm.replace("❔ ", ""); }
     else { const bt = run.backT || run.fly; pct = run.t / bt; name = `3/3 · Returning home`; tm = fmtT(bt - run.t); }
     if (run.signal) name = `📶 ${sh.name}: signal! Tap to answer (${fmtT(run.signal.left)})`;
     else if (s.ships.length > 1) name = `${sh.name} · ` + name;
