@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "Starfarer v2.3: buying a module now asks for confirmation (slot menu, shop Buy button and drag from shop).";
+const LATEST_UPDATE = "Starfarer v2.4: removed the top ship panel. Live trip timers, signals and Recall now sit under the star map; Repeat route is next to Send.";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {
