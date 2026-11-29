@@ -133,7 +133,7 @@
 </main>
 <div class="toast" id="toast"></div>
 
-<script src="starfarer-core.js?v=246"></script>
+<script src="starfarer-core.js?v=247"></script>
 <script>
 const SAVE_KEY = "dragonFarmIdle_sfproto";
 const $ = id => document.getElementById(id);
@@ -306,7 +306,7 @@ function render(force) {
     setHTML("grid", ship.grid.map((m, i) => {
       if (!m) return `<div class="cell" data-i="${i}"></div>`;
       const M = SF.modules[m], nb = neighbors(ship, i).map(j => ship.grid[j]);
-      const boosted = nb.includes("reactor") || (m === "engine" && nb.includes("fuel")) || (m === "fuel" && (nb.includes("engine") || nb.includes("fuel"))) || (m === "cargo" && nb.includes("cargo"))
+      const boosted = nb.includes("reactor") || (m === "engine" && nb.includes("fuel")) || (m === "fuel" && nb.includes("fuel")) || (m === "cargo" && nb.includes("cargo"))
         || (m === "scanner" && nb.includes("lab")) || (m === "lab" && nb.includes("scanner"));
       return `<div class="cell full ${boosted ? "boosted" : ""}" data-i="${i}" style="background:${M.color}22;border-color:${M.color}66">${M.icon}<span class="nm">${M.name}</span></div>`;
     }).join(""));
