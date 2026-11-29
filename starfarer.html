@@ -63,7 +63,7 @@
   .trip.out .tr > div { background:linear-gradient(90deg, #2f7fd8, #9fd4ff); }
   .trip.harvest .tr > div { background:linear-gradient(90deg, #b8862e, #ffd27a); }
   .trip.back .tr > div { background:linear-gradient(90deg, #2f8a5c, #8ff0b8); }
-  .bigloot { display:flex; gap:16px; justify-content:center; font-size:1.5rem; font-weight:800; margin:10px 0; }
+  .bigloot { display:flex; gap:14px; justify-content:center; flex-wrap:wrap; font-size:1.35rem; font-weight:800; margin:10px 0; } .bigloot span { white-space:nowrap; }
   .legs { display:grid; grid-template-columns:1fr 1.6fr 1fr; gap:5px; margin:8px 0 6px; }
   .leg { font-size:.68rem; color:var(--dim); }
   .leg .lb { display:flex; justify-content:space-between; gap:4px; margin-bottom:3px; }
@@ -161,7 +161,7 @@
     <li><b>Refit</b> ships in the Shipyard while they are docked: tap a slot to build, remove or replace, or drag modules to move and swap them. Placement matters: modules next to the right partners work better (marked ✦).</li>
     <li>Dangerous zones slow harvesting unless you bring enough shields. Scanners improve rare odds and find new zones.</li>
     <li><b>Loadouts</b> (Shipyard) save a ship's layout so you can switch between, say, a mining build and a research build. Applying one uses your best tier of each module and can buy whatever is missing.</li>
-    <li><b>Rare finds</b> can turn up with any unit you harvest (bigger holds mean more chances, scanners improve the odds). They are 🧩 blueprint fragments, 🗺 star charts or 🏺 relics. Blueprints unlock stronger Mk II and Mk III modules (Mk II from distance 2+ zones, Mk III from 4+). Star charts reveal a rich hot zone for a few trips. Relics are permanent bonuses (see the Fleet tab).</li>
+    <li><b>Rare finds</b> can turn up with any unit you harvest (bigger holds mean more chances, scanners improve the odds). They are 🧩 blueprint fragments, 🗺 star charts or 🏺 relics. Blueprints unlock stronger Mk II and Mk III modules (Mk II drops best at distance 2+, Mk III at 4+ once you have built a Mk II; farther out is better). Star charts reveal a rich hot zone for a few trips. Relics are permanent bonuses (see the Fleet tab).</li>
     <li>This prototype uses short runs (about 1–4 minutes) so you can feel the loop quickly.</li>
   </ul></div>
 
@@ -188,16 +188,30 @@
   </section>
   <section class="page" id="page-fleet"><div id="hull"></div></section>
   <section class="page" id="page-lab"><div id="research"></div></section>
-  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v2.11</span><button id="reset">Restart prototype</button></footer>
+  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v2.12</span><button id="reset">Restart prototype</button></footer>
 </main>
 <div class="sheet-bg" id="sheet-bg"><div class="sheet" id="sheet"></div></div>
 <div class="toast" id="toast"></div>
 
-<script src="starfarer-core.js?v=263"></script>
+<script src="starfarer-core.js?v=264"></script>
 <script>
 const SAVE_KEY = "dragonFarmIdle_sfproto";
 const $ = id => document.getElementById(id);
+let awaySummary = null;
 let s = load();
+// Run the game forward (closed or in the background) and collect what happened for a "while you were away" popup
+function catchUp(st, secs) {
+  if (secs < 5) return null;
+  const before = { metal: st.metal, exotic: st.exotic, data: st.data }, sum = { secs, trips: 0, finds: [], found: [] };
+  st.justReturned = [];
+  for (let t = 0; t < secs; t += 1) {
+    stepSF(st, Math.min(1, secs - t));
+    while (st.justReturned.length) { const sh = st.ships.find(x => x.name === st.justReturned.shift()); sum.trips++; sum.finds.push(...(sh.last.finds || [])); sum.found.push(...sh.last.found); }
+  }
+  st.newSignal = null;
+  sum.got = { metal: st.metal - before.metal, exotic: st.exotic - before.exotic, data: st.data - before.data };
+  return sum.trips ? sum : null;
+}
 function load() {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
@@ -205,8 +219,7 @@ function load() {
       const d = JSON.parse(raw), st = Object.assign(newSF(), d);
       st.ships.forEach(sh => { if (sh.run && !sh.run.phase) sh.run = null; });   // runs from before harvesting existed: bring the ship home
       const away = Math.min((Date.now() - (d.savedAt || Date.now())) / 1000, 8 * 3600);
-      for (let t = 0; t < away; t += 1) stepSF(st, Math.min(1, away - t));   // offline: runs finish, signals take the safe default
-      st.justReturned = []; st.newSignal = null;
+      awaySummary = catchUp(st, away);   // offline: runs finish, signals take the safe default
       return st;
     }
   } catch (e) {}
@@ -263,7 +276,7 @@ function nextPop() {
   while (popQ.length) { const p = popQ.shift(); if (p.type === "signal" && !(s.ships[p.ship].run && s.ships[p.ship].run.signal)) continue; pop = p; drawPop(); return; }
 }
 function drawPop() {
-  const sh = s.ships[pop.ship];
+  const sh = s.ships[pop.ship || 0];
   if (pop.type === "signal") {
     const sg = sh.run && sh.run.signal; if (!sg) { pop.type = "sigres"; return drawPop(); }
     openSheet(`<h4>📶 ${sg.title}</h4><div class="sub">${sh.name} at ${s.zones[sh.run.zone].name} · <span id="pop-t"></span></div>
@@ -276,6 +289,15 @@ function drawPop() {
     const r = sh.sigResult || { kind: "ignored", title: "Signal", text: "Time ran out: carried on safely" };
     openSheet(`<div class="result ${r.kind}" style="margin-top:0"><small>${r.title} · ${sh.name}</small>${r.kind === "win" ? "✅ " : r.kind === "lose" ? "💥 " : ""}${r.text}</div>
       <button class="opt" data-sh="close" style="margin-top:10px"><span class="ic">👍</span><span class="tx">OK</span></button>`, "sigres");
+  } else if (pop.type === "away") {
+    const S = pop.sum, h = Math.floor(S.secs / 3600), m = Math.round(S.secs % 3600 / 60);
+    openSheet(`<h4>🌙 While you were away</h4><div class="sub">${h ? h + "h " : ""}${m}m · ${S.trips} trip${S.trips > 1 ? "s" : ""} completed</div>
+      <div class="bigloot"><span style="color:var(--metal)">⛏ +${fmt(S.got.metal)}</span><span style="color:var(--exotic)">✨ +${fmt(S.got.exotic)}</span><span style="color:var(--data)">🧬 +${fmt(S.got.data)}</span></div>
+      ${S.finds.filter(f => f.big).map(f => `<div class="result win" style="margin-top:6px"><small>Rare find</small>${f.icon} ${f.text}</div>`).join("")}
+      ${(() => { const fr = {}; S.finds.filter(f => !f.big && f.kind === "bp").forEach(f => { const k = f.text.replace(/ blueprint fragment.*/, ""); fr[k] = (fr[k] || 0) + 1; });
+        return Object.keys(fr).length ? `<div class="result win" style="margin-top:6px"><small>Blueprint fragments</small>🧩 ${Object.keys(fr).map(k => `${k} ×${fr[k]}`).join(", ")}</div>` : ""; })()}
+      ${S.found.length ? `<div class="result win" style="margin-top:6px">🔭 Discovered ${S.found.join(", ")}</div>` : ""}
+      <button class="opt" data-sh="close" style="margin-top:10px"><span class="ic">👍</span><span class="tx">OK</span></button>`, "away");
   } else if (pop.type === "return") {
     const L = pop.last, g = L.got;
     openSheet(`<h4>🚀 ${sh.name} is home</h4><div class="sub">Haul from ${L.zone}</div>
@@ -317,7 +339,7 @@ function slotMenu(i) {
   if (!m) openSheet(`<h4>Empty slot</h4><div class="sub">Choose a module for this slot.</div>${keys.map(optOwned).join("")}${buyable.map(optBuy).join("")}<button class="opt" data-sh="close"><span class="ic">✕</span><span class="tx">Cancel</span></button>`);
   else {
     const M = modDef(m), b = baseOf(m), tt = tierOf(m), canUp = tt < bpTier(s, b), uc = canUp ? upgradeCost(b, tt) : null;
-    const nextBp = tt < 3 && bpTier(s, b) <= tt ? `${M.name} ${TN[tt]} blueprint: ${(s.bp[b] && s.bp[b].frag) || 0}/${SF.tierFrags[tt + 1]} fragments (found in distance ${SF.tierMinDist[tt + 1]}+ zones)` : "";
+    const nextBp = tt < 3 && bpTier(s, b) <= tt ? `${M.name} ${TN[tt]} blueprint: ${(s.bp[b] && s.bp[b].frag) || 0}/${SF.tierFrags[tt + 1]} fragments${tt === 2 && builtTier(s, b) < 2 ? "" : ` (best at distance ${SF.tierMinDist[tt + 1]}+)`}` : "";
     openSheet(`<h4>${M.icon} ${modName(m)}</h4><div class="sub">${M.desc}${tt > 1 ? ` · Mk ${TN[tt - 1]}: ${Math.round(SF.tierMult[tt - 1] * 100)}% strength` : ""}<br>${bonusText(ship, i)}${nextBp ? `<br>🧩 ${nextBp}` : ""}</div>
       ${canUp ? `<button class="opt" data-sh="upgrade" data-i="${i}" ${afford(s, uc) ? "" : "disabled"} style="border-color:#c9922e"><span class="ic">⬆</span><span class="tx">Upgrade to ${modName(modKey(b, tt + 1))}<small>${costText(uc)} · ${Math.round(SF.tierMult[tt] * 100)}% strength</small></span></button>` : ""}
       <button class="opt danger" data-sh="remove" data-i="${i}"><span class="ic">↩</span><span class="tx">Remove<small>Goes back to storage, free to place again</small></span></button>
@@ -573,9 +595,9 @@ function render(force) {
     }).join("") + (s.ships.length < 2 ? `<div class="up"><div class="info"><b>Second ship</b>Run two expeditions at once, with different jobs (a hauler and a research ship, say).</div><button data-act="ship2" ${afford(s, SF.secondShip) ? "" : "disabled"}>${costText(SF.secondShip)}</button></div>` : "")
       + `<div class="card" style="margin-top:10px"><b>🏺 Relics</b> <span class="dim" style="font-size:.78rem">${Object.keys(s.relics).length}/${Object.keys(SF.relics).length} · permanent bonuses from rare finds. Tap one for details.</span>
         <div class="relics">${Object.keys(SF.relics).map(k => { const R = SF.relics[k], h = relic(s, k); return `<div class="relic ${h ? "have" : ""}" data-relic="${k}"><span class="ri">${h ? R.icon : "❔"}</span>${h ? R.name : "???"}</div>`; }).join("")}</div></div>`
-      + `<div class="card" style="margin-top:10px"><b>🧩 Blueprints</b> <span class="dim" style="font-size:.78rem">Mk II fragments drop in distance ${SF.tierMinDist[2]}+ zones, Mk III in ${SF.tierMinDist[3]}+.</span>
+      + `<div class="card" style="margin-top:10px"><b>🧩 Blueprints</b> <span class="dim" style="font-size:.78rem">Mk II fragments are best at distance ${SF.tierMinDist[2]}+, Mk III at ${SF.tierMinDist[3]}+ (and only after you build a Mk II of that module). Farther is better.</span>
         <div class="bps">${Object.keys(SF.modules).filter(b => moduleUnlocked(s, b)).map(b => { const tt = bpTier(s, b), M = SF.modules[b], f = (s.bp[b] && s.bp[b].frag) || 0;
-          return `<div>${M.icon} ${M.name}${tt > 1 ? ` <b style="color:#ffd27a">${TN[tt - 1]}</b>` : ""}<br><span class="dim">${tt >= 3 ? "Maxed" : `${f}/${SF.tierFrags[tt + 1]} → ${TN[tt]}`}</span></div>`; }).join("")}</div></div>`);
+          return `<div>${M.icon} ${M.name}${tt > 1 ? ` <b style="color:#ffd27a">${TN[tt - 1]}</b>` : ""}<br><span class="dim">${tt >= 3 ? "Maxed" : tt === 2 && builtTier(s, b) < 2 ? `Build a ${M.name} II to start III` : `${f}/${SF.tierFrags[tt + 1]} → ${TN[tt]}`}</span></div>`; }).join("")}</div></div>`);
   }
 
   // research
@@ -585,10 +607,18 @@ function render(force) {
   }).join(""));
 }
 
-let last = performance.now();
-function frame(now) { const dt = Math.min((now - last) / 1000, 1); last = now; stepSF(s, dt); render(); requestAnimationFrame(frame); }
+let last = performance.now(), lastWall = Date.now();
+function frame(now) { const dt = Math.min((now - last) / 1000, 1); last = now; lastWall = Date.now(); stepSF(s, dt); render(); requestAnimationFrame(frame); }
+document.addEventListener("visibilitychange", () => {   // phones pause hidden tabs: catch up when the game comes back
+  if (document.visibilityState !== "visible") { save(); return; }
+  const sum = catchUp(s, Math.min((Date.now() - lastWall) / 1000, 8 * 3600));
+  last = performance.now(); lastWall = Date.now();
+  if (sum) showPop({ type: "away", sum }, true);
+  render(true);
+});
 setInterval(save, 5000); window.addEventListener("beforeunload", save);
 render(true); requestAnimationFrame(frame);
+if (awaySummary) { showPop({ type: "away", sum: awaySummary }, true); awaySummary = null; }
 </script>
 </body>
 </html>

@@ -37,7 +37,8 @@ const SF = {
   rare: { unit: 0.0005, perScan: 0.6, perDist: 0.15, weights: { bp: 62, chart: 30, relic: 8 } },
   tierMult: [1, 1.5, 2.2],           // Mk I / II / III strength
   tierFrags: { 2: 3, 3: 5 },         // fragments needed to unlock Mk II / Mk III
-  tierMinDist: { 2: 2, 3: 4 },       // closest zone that can drop fragments for that tier (no farming the starter field)
+  tierMinDist: { 2: 2, 3: 4 },       // "home" distance for each tier's fragments: full odds there, a bit better farther out, much worse closer in
+  tierKeep: { 2: 0.5, 3: 0.2 },      // share of blueprint rolls that become a fragment at the home distance (Mk III is rarer)
   chartRuns: 5,
   relics: {
     drillbit:  { name: "Ancient Drill Bit", icon: "🔩", desc: "+10% harvest speed at asteroid fields" },
@@ -226,16 +227,30 @@ function answerSignal(s, ship, go, rng) {
   ship.sigResult = { kind: ok ? "win" : "lose", title: sg.title, text, at: s.time };
   return { result: ok ? "win" : "lose", text };
 }
+function fragDist(d, tier) {   // fragment odds by distance for a tier: full at home, gently better beyond, much worse closer in
+  const h = SF.tierMinDist[tier];
+  if (d >= h) return Math.min(2.2, 1 + 0.4 * (d - h));
+  const gap = h - d; return gap === 1 ? (tier === 2 ? 0.15 : 0.4) : gap === 2 ? 0.1 : 0;
+}
+function builtTier(s, b) {   // best tier of this module you have built (placed on any ship or in storage)
+  let best = (s.built && s.built[b]) || 1;
+  for (const sh of s.ships) for (const m of sh.grid) if (baseOf(m) === b) best = Math.max(best, tierOf(m));
+  for (let t = 3; t > best; t--) if ((s.inv[modKey(b, t)] || 0) > 0) best = t;
+  return best;
+}
+function noteBuilt(s, k) { if (!k) return; s.built = s.built || {}; const b = baseOf(k), t = tierOf(k); if (t > (s.built[b] || 1)) s.built[b] = t; }
 // What a rare find turns into. Blueprint rolls with nothing left to give at this zone find nothing (so finds stay rare).
 function rollFind(s, ship, z, rng, aboard) {
   aboard = aboard || [];
   const W = SF.rare.weights, wr = W.relic + 1.5 * (z.d - 1) + shipStats(s, ship).scan, tot = W.bp + W.chart + wr;
   let r = rng() * tot;
   if ((r -= W.bp) < 0) {
-    const opts = Object.keys(SF.modules).filter(b => moduleUnlocked(s, b) && bpTier(s, b) < 3 && z.d >= SF.tierMinDist[bpTier(s, b) + 1]);
+    // the next tier each module needs; Mk III only once you have actually built a Mk II of it
+    const opts = Object.keys(SF.modules).filter(b => moduleUnlocked(s, b) && bpTier(s, b) < 3 && (bpTier(s, b) < 2 || builtTier(s, b) >= 2));
     if (!opts.length) return null;
-    const b = opts[Math.floor(rng() * opts.length)];
-    return { kind: "bp", base: b, tier: bpTier(s, b) + 1 };
+    const b = opts[Math.floor(rng() * opts.length)], tier = bpTier(s, b) + 1;
+    if (rng() >= Math.min(1, SF.tierKeep[tier] * fragDist(z.d, tier))) return null;   // nothing this time (keeps finds rare)
+    return { kind: "bp", base: b, tier };
   }
   if ((r -= W.chart) < 0) return s.chart || aboard.some(f => f.kind === "chart") ? null : { kind: "chart" };
   const left = Object.keys(SF.relics).filter(k => !relic(s, k) && !aboard.some(f => f.id === k));
@@ -316,7 +331,7 @@ function pay(s, cost) { if (!afford(s, cost)) return false; for (const k in cost
 function moduleUnlocked(s, id) { const m = SF.modules[id]; return !m.research || s.research[m.research]; }
 function buyModule(s, base) {   // always buys the best tier you have the blueprint for; returns the storage key
   base = baseOf(base); const t = bpTier(s, base), k = modKey(base, t);
-  if (!moduleUnlocked(s, base) || !pay(s, tierCost(base, t))) return false; s.inv[k] = (s.inv[k] || 0) + 1; return k;
+  if (!moduleUnlocked(s, base) || !pay(s, tierCost(base, t))) return false; s.inv[k] = (s.inv[k] || 0) + 1; noteBuilt(s, k); return k;
 }
 function placeModule(s, ship, i, id) {   // id can be a base name ("drill": uses the best one in storage) or an exact key
   const k = s.inv[id] > 0 ? id : bestStored(s, baseOf(id));
@@ -327,7 +342,7 @@ function placeModule(s, ship, i, id) {   // id can be a base name ("drill": uses
 function upgradeModule(s, ship, i) {
   const m = ship.grid[i]; if (ship.run || !m) return false;
   const b = baseOf(m), t = tierOf(m); if (t >= bpTier(s, b) || !pay(s, upgradeCost(b, t))) return false;
-  ship.grid[i] = modKey(b, t + 1); return true;
+  ship.grid[i] = modKey(b, t + 1); noteBuilt(s, ship.grid[i]); return true;
 }
 function moveModule(s, ship, from, to) {   // move to an empty slot, or swap two modules
   if (ship.run || from === to || !ship.grid[from]) return false;
@@ -368,7 +383,7 @@ function applyLoadout(s, ship, L) {
 function buyMissingAndApply(s, ship, L) {
   if (ship.run) return false;
   const plan = loadoutPlan(s, ship, L); if (!plan.fits || !pay(s, plan.cost)) return false;
-  for (const b in plan.missing) { const k = modKey(b, bpTier(s, b)); s.inv[k] = (s.inv[k] || 0) + plan.missing[b]; }
+  for (const b in plan.missing) { const k = modKey(b, bpTier(s, b)); s.inv[k] = (s.inv[k] || 0) + plan.missing[b]; noteBuilt(s, k); }
   return applyLoadout(s, ship, L);
 }
 function buySecondShip(s) { if (s.ships.length > 1 || !pay(s, SF.secondShip)) return false; s.ships.push(newShip(1)); return true; }
@@ -381,4 +396,4 @@ function doResearch(s, id) {
 
 if (typeof module !== "undefined") module.exports = { SF, seeded, makeSector, newSF, newShip, gridSize, neighbors, shipStats, canReach, runTime, zoneLoot, launch, flyTime, harvestRate, specialOdds, recall, runProgress, timeLeft, loadTotal,
   makeSignal, answerSignal, finishRun, stepSF, afford, pay, moduleUnlocked, buyModule, placeModule, removeModule, moveModule, buyAndPlace, upgradeHull, buySecondShip, doResearch,
-  saveLoadout, loadoutPlan, applyLoadout, buyMissingAndApply, oreGrade, baseOf, tierOf, modKey, modDef, bpTier, tierCost, upgradeCost, storedCount, bestStored, relic, upgradeModule, rollFind, applyFind, rareChance };
+  fragDist, builtTier, saveLoadout, loadoutPlan, applyLoadout, buyMissingAndApply, oreGrade, baseOf, tierOf, modKey, modDef, bpTier, tierCost, upgradeCost, storedCount, bestStored, relic, upgradeModule, rollFind, applyFind, rareChance };

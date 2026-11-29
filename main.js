@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "Starfarer v2.11: every unit harvested rolls a small rare-find chance (bigger holds = more rolls, scanners raise the odds); a big haul can bring back more than one find.";
+const LATEST_UPDATE = "Starfarer v2.12: Mk III fragments only after you build a Mk II and are rarer; blueprint odds fall off close in and improve farther out; a while-you-were-away summary shows offline finds.";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {
