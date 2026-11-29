@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "Starfarer v2.8.1: zone panels no longer show a rare find chance, so finds stay a surprise.";
+const LATEST_UPDATE = "Starfarer v2.8.2: resource counters show their icons (⛏ Metal, ✨ Exotic, 🧬 Data).";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {
