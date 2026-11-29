@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "Starfarer v2.8.2: resource counters show their icons (⛏ Metal, ✨ Exotic, 🧬 Data).";
+const LATEST_UPDATE = "Starfarer v2.9: farther zones have richer ore (metal worth more per unit), so the best mining spots move outward as your ship improves.";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {

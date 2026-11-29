@@ -151,7 +151,7 @@
   </div>
   <div class="card help" id="help"><b>How it works</b><ul>
     <li><b>Launch</b> a ship at a zone. It flies there, harvests until its hold is full, then flies home. Cargo bays decide how much it brings back; drills decide how fast it harvests; engines make the flights shorter.</li>
-    <li>Close zones harvest fast but give mostly metal. Far zones harvest slower but give much more of their special material (exotic or data) and bigger rare finds. You can recall a ship early.</li>
+    <li>Close zones are quick trips. Far zones take longer but have richer ore (each unit of metal is worth more, shown as ore ×) and much more of their special material (exotic or data). As your ship grows, the best zones move outward. You can recall a ship early.</li>
     <li>Asteroids give metal, nebulae and radiation belts give exotic matter, anomalies give research data. Labs collect extra data while harvesting.</li>
     <li>On longer trips, ships may send a <b>signal</b>: a gamble with the odds shown. The ship keeps flying while you decide, and ignoring is always safe. Your modules improve the odds.</li>
     <li><b>Refit</b> ships in the Shipyard while they are docked: tap a slot to build, remove or replace, or drag modules to move and swap them. Placement matters: modules next to the right partners work better (marked ✦).</li>
@@ -182,12 +182,12 @@
   </section>
   <section class="page" id="page-fleet"><div id="hull"></div></section>
   <section class="page" id="page-lab"><div id="research"></div></section>
-  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v2.8</span><button id="reset">Restart prototype</button></footer>
+  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v2.9</span><button id="reset">Restart prototype</button></footer>
 </main>
 <div class="sheet-bg" id="sheet-bg"><div class="sheet" id="sheet"></div></div>
 <div class="toast" id="toast"></div>
 
-<script src="starfarer-core.js?v=260"></script>
+<script src="starfarer-core.js?v=261"></script>
 <script>
 const SAVE_KEY = "dragonFarmIdle_sfproto";
 const $ = id => document.getElementById(id);
@@ -487,7 +487,7 @@ function render(force) {
       const T = SF.zoneTypes[z.type], L = zoneLoot(s, ship, z), reach = canReach(s, ship, z), st = shipStats(s, ship);
       const spIcon = T.special === "data" ? "🧬 data" : "✨ exotic";
       setHTML("zinfo", `<h4 style="color:${T.color}">${T.icon} ${z.name}</h4>${z.chart && s.chart ? `<div style="font-size:.8rem;color:#ffd27a;font-weight:700">🗺 Charted hot zone · ${s.chart.runs} trip${s.chart.runs > 1 ? "s" : ""} left · much richer than normal zones</div>` : ""}<div class="dim" style="font-size:.8rem">${T.name} · distance ${z.d} · danger ${"⚠".repeat(T.danger) || "none"}${L.slow ? ` <span class="bad">(need ${T.danger} shield, you have ${st.shield.toFixed(1)}: harvesting slowed)</span>` : ""}</div>
-        <div style="font-size:.85rem;margin-top:6px">Harvest <b>${L.rate.toFixed(1)}/s</b> · <span style="color:var(--metal)">⛏ Metal ${100 - Math.round(L.odds * 100)}%</span> · <span style="color:${T.special === "data" ? "var(--data)" : "var(--exotic)"}">${T.special === "data" ? "🧬 Data" : "✨ Exotic"} ${Math.round(L.odds * 100)}%</span></div>
+        <div style="font-size:.85rem;margin-top:6px">Harvest <b>${L.rate.toFixed(1)}/s</b> · <span style="color:var(--metal)">⛏ Metal ${100 - Math.round(L.odds * 100)}%${z.d > 1 ? ` <b>(ore ×${oreGrade(z).toFixed(1)})</b>` : ""}</span> · <span style="color:${T.special === "data" ? "var(--data)" : "var(--exotic)"}">${T.special === "data" ? "🧬 Data" : "✨ Exotic"} ${Math.round(L.odds * 100)}%</span></div>
         <div class="dim" style="font-size:.8rem;margin-top:4px">Trip: fly ${fmtT(L.fly)} · harvest ~${fmtT(L.harvest)} · fly back ${fmtT(L.fly)}${reach ? "" : ` · <span class="bad">out of range (needs ${z.d}, has ${range})</span>`}</div>
         ${`<div class="ship-row" style="margin-top:8px"><button class="go-btn" data-send="1" ${reach && !ship.run ? "" : "disabled"}>${ship.run ? `${ship.name} is out` : `Send ${ship.name}`}</button>
           <label class="switch"><input type="checkbox" data-repeat="${Math.min(mapShip, s.ships.length - 1)}" ${ship.repeat ? "checked" : ""}> Repeat route</label></div>`}`);
