@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "Starfarer v2.5: the trip panel replaces the zone panel during a run (tap another zone to peek, Back to trip). Zone odds now read Metal 94% / Exotic 6%; full-hold estimate removed.";
+const LATEST_UPDATE = "Starfarer v2.6: slim trip bar on top of the star map (refills each stage), signal and return popups. Repeat runs still use a quick toast.";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {
