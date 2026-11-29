@@ -169,7 +169,7 @@
 <div class="sheet-bg" id="sheet-bg"><div class="sheet" id="sheet"></div></div>
 <div class="toast" id="toast"></div>
 
-<script src="starfarer-core.js?v=254"></script>
+<script src="starfarer-core.js?v=255"></script>
 <script>
 const SAVE_KEY = "dragonFarmIdle_sfproto";
 const $ = id => document.getElementById(id);
@@ -472,8 +472,7 @@ function render(force) {
     setHTML("grid", ship.grid.map((m, i) => {
       if (!m) return `<div class="cell" data-i="${i}"></div>`;
       const M = SF.modules[m], nb = neighbors(ship, i).map(j => ship.grid[j]);
-      const boosted = nb.includes("reactor") || (m === "engine" && nb.includes("fuel")) || (m === "fuel" && nb.includes("fuel")) || (m === "cargo" && nb.includes("cargo"))
-        || (m === "scanner" && nb.includes("lab")) || (m === "lab" && nb.includes("scanner"));
+      const boosted = bonusText(ship, i).startsWith("Bonuses now");   // same rules as the slot menu
       return `<div class="cell full ${boosted ? "boosted" : ""}" data-i="${i}" style="background:${M.color}22;border-color:${M.color}66">${M.icon}<span class="nm">${M.name}</span></div>`;
     }).join(""));
     setHTML("stats", [["Speed", st.speed.toFixed(1)], ["Range", Math.floor(st.range)], ["Cargo", Math.round(st.cargo)], ["Scan", st.scan.toFixed(1)], ["Shield", st.shield.toFixed(1)], ["Lab", st.lab.toFixed(1)], ["Drill", st.drill.toFixed(1)]]

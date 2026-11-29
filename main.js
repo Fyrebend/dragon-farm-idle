@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "Starfarer v2.6: slim trip bar on top of the star map (refills each stage), signal and return popups. Repeat runs still use a quick toast.";
+const LATEST_UPDATE = "Starfarer v2.6.1: drills next to cargo now show the ✦ bonus marker.";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {
