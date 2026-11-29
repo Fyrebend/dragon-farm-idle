@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "Starfarer v2.9: farther zones have richer ore (metal worth more per unit), so the best mining spots move outward as your ship improves.";
+const LATEST_UPDATE = "Starfarer v2.10: loadouts. Save a ship layout in the Shipyard and switch between builds; applying uses your best tier and can buy what is missing.";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {

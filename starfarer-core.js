@@ -76,7 +76,7 @@ function makeSector(seed) {
 }
 
 function newSF() {
-  const s = { metal: 30, exotic: 0, data: 0, time: 0, seed: 1 + Math.floor(Math.random() * 1e6), ships: [], inv: {}, research: {}, failStreak: 0, log: [], bp: {}, relics: {}, chart: null };
+  const s = { metal: 30, exotic: 0, data: 0, time: 0, seed: 1 + Math.floor(Math.random() * 1e6), ships: [], inv: {}, research: {}, failStreak: 0, log: [], bp: {}, relics: {}, chart: null, loadouts: [] };
   s.zones = makeSector(s.seed);
   s.ships.push(newShip(0));
   // starter layout: engine + fuel side by side, a scanner, two cargo bays together
@@ -339,6 +339,36 @@ function upgradeHull(s, ship) {
   ship.grid.forEach((m, i) => { const x = i % old, y = Math.floor(i / old); g[y * n + x] = m; });
   ship.grid = g; ship.hull++; return true;
 }
+// ----- Loadouts: saved layouts by module type; applying one uses your best tier of each type -----
+SF.loadoutSlots = 3;
+function saveLoadout(s, ship, slot, name) {
+  s.loadouts = s.loadouts || [];
+  s.loadouts[slot] = { name: (name || "Loadout " + (slot + 1)).slice(0, 18), size: gridSize(ship), grid: ship.grid.map(baseOf) };
+  return true;
+}
+function loadoutCell(L, i, n) { const x = i % L.size, y = Math.floor(i / L.size); return y * n + x; }   // same spot on a bigger grid
+function loadoutPlan(s, ship, L) {   // what applying would use and what is missing (the ship's own modules count, they go back to storage first)
+  const fits = L.size <= gridSize(ship), need = {}, have = {}, missing = {}, cost = {};
+  L.grid.forEach(b => { if (b) need[b] = (need[b] || 0) + 1; });
+  for (const b in need) {
+    have[b] = storedCount(s, b) + ship.grid.filter(m => baseOf(m) === b).length;
+    if (need[b] > have[b]) { missing[b] = need[b] - have[b]; const c = tierCost(b, bpTier(s, b)); for (const k in c) cost[k] = (cost[k] || 0) + c[k] * missing[b]; }
+  }
+  return { fits, need, missing, cost, any: Object.keys(missing).length > 0 };
+}
+function applyLoadout(s, ship, L) {
+  if (ship.run || L.size > gridSize(ship)) return false;
+  ship.grid.forEach((m, i) => { if (m) { s.inv[m] = (s.inv[m] || 0) + 1; ship.grid[i] = null; } });
+  const n = gridSize(ship);
+  L.grid.forEach((b, i) => { if (!b) return; const k = bestStored(s, b); if (k) { ship.grid[loadoutCell(L, i, n)] = k; s.inv[k]--; } });
+  return true;
+}
+function buyMissingAndApply(s, ship, L) {
+  if (ship.run) return false;
+  const plan = loadoutPlan(s, ship, L); if (!plan.fits || !pay(s, plan.cost)) return false;
+  for (const b in plan.missing) { const k = modKey(b, bpTier(s, b)); s.inv[k] = (s.inv[k] || 0) + plan.missing[b]; }
+  return applyLoadout(s, ship, L);
+}
 function buySecondShip(s) { if (s.ships.length > 1 || !pay(s, SF.secondShip)) return false; s.ships.push(newShip(1)); return true; }
 function doResearch(s, id) {
   const r = SF.research[id]; if (s.research[id] || s.data < r.cost) return false;
@@ -349,4 +379,4 @@ function doResearch(s, id) {
 
 if (typeof module !== "undefined") module.exports = { SF, seeded, makeSector, newSF, newShip, gridSize, neighbors, shipStats, canReach, runTime, zoneLoot, launch, flyTime, harvestRate, specialOdds, recall, runProgress, timeLeft, loadTotal,
   makeSignal, answerSignal, finishRun, stepSF, afford, pay, moduleUnlocked, buyModule, placeModule, removeModule, moveModule, buyAndPlace, upgradeHull, buySecondShip, doResearch,
-  oreGrade, baseOf, tierOf, modKey, modDef, bpTier, tierCost, upgradeCost, storedCount, bestStored, relic, upgradeModule, rollFind, applyFind, rareChance };
+  saveLoadout, loadoutPlan, applyLoadout, buyMissingAndApply, oreGrade, baseOf, tierOf, modKey, modDef, bpTier, tierCost, upgradeCost, storedCount, bestStored, relic, upgradeModule, rollFind, applyFind, rareChance };
