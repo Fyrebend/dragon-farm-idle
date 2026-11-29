@@ -3,7 +3,7 @@
 const SF = {
   modules: {
     engine:  { name: "Engine",    icon: "🔥", color: "#ff8a3d", cost: { metal: 20 },               desc: "Speed. +50% next to a Fuel tank" },
-    fuel:    { name: "Fuel tank", icon: "⛽", color: "#f2c75c", cost: { metal: 15 },               desc: "Range: reach farther zones. +50% next to an Engine" },
+    fuel:    { name: "Fuel tank", icon: "⛽", color: "#f2c75c", cost: { metal: 15 },               desc: "Range: reach farther zones. +30% for each Fuel tank next to it, +25% next to an Engine" },
     drill:   { name: "Drill",     icon: "⛏", color: "#d0b080", cost: { metal: 25 },               desc: "Harvests faster. +25% next to a Cargo bay" },
     cargo:   { name: "Cargo bay", icon: "📦", color: "#a07850", cost: { metal: 15 },               desc: "Hold size: the ship harvests until it is full. +20% for each Cargo bay next to it" },
     scanner: { name: "Scanner",   icon: "📡", color: "#7cc4ff", cost: { metal: 10, exotic: 5 },    desc: "Better odds of rare materials, finds new zones, better signal odds. +50% next to a Lab" },
@@ -80,7 +80,7 @@ function shipStats(s, ship) {
     const has = t => nb.includes(t), count = t => nb.filter(x => x === t).length;
     const boost = 1 + 0.3 * count("reactor");
     if (m === "engine") st.speed += 0.5 * (has("fuel") ? 1.5 : 1) * boost;
-    if (m === "fuel") st.range += 1 * (has("engine") ? 1.5 : 1) * boost;
+    if (m === "fuel") st.range += 1 * (1 + 0.3 * count("fuel")) * (has("engine") ? 1.25 : 1) * boost;
     if (m === "cargo") st.cargo += 10 * (1 + 0.2 * count("cargo")) * boost * (s.research.holds ? 1.5 : 1);
     if (m === "scanner") st.scan += 1 * (has("lab") ? 1.5 : 1) * boost;
     if (m === "shield") st.shield += 1 * boost;

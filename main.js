@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "Starfarer v2: ships fly out, harvest until full, fly home; Drill module, recall, live hold";
+const LATEST_UPDATE = "Starfarer: fuel tanks boost each other (+30% per neighbouring tank)";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {
