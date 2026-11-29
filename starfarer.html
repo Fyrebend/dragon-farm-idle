@@ -150,12 +150,12 @@
   </section>
   <section class="page" id="page-fleet"><div id="hull"></div></section>
   <section class="page" id="page-lab"><div id="research"></div></section>
-  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v2.4</span><button id="reset">Restart prototype</button></footer>
+  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v2.5</span><button id="reset">Restart prototype</button></footer>
 </main>
 <div class="sheet-bg" id="sheet-bg"><div class="sheet" id="sheet"></div></div>
 <div class="toast" id="toast"></div>
 
-<script src="starfarer-core.js?v=252"></script>
+<script src="starfarer-core.js?v=253"></script>
 <script>
 const SAVE_KEY = "dragonFarmIdle_sfproto";
 const $ = id => document.getElementById(id);
@@ -206,11 +206,12 @@ $("ships").onclick = e => {
   render(true);
 };
 $("ships").onchange = e => { const c = e.target.closest("input[data-repeat]"); if (c) s.ships[+c.dataset.repeat].repeat = c.checked; };
-$("map-pick").onclick = e => { const b = e.target.closest("button[data-s]"); if (b) { mapShip = +b.dataset.s; render(true); } };
+$("map-pick").onclick = e => { const b = e.target.closest("button[data-s]"); if (b) { mapShip = +b.dataset.s; const sh = shipOf(mapShip); if (sh.run) selZone = sh.run.zone; render(true); } };
 $("yard-pick").onclick = e => { const b = e.target.closest("button[data-s]"); if (b) { yardShip = +b.dataset.s; render(true); } };
 $("map").onclick = e => { const g = e.target.closest("[data-z]"); if (g) { selZone = +g.dataset.z; render(true); } };
 $("zinfo").onchange = e => { const c = e.target.closest("input[data-repeat]"); if (c) s.ships[+c.dataset.repeat].repeat = c.checked; };
 $("zinfo").onclick = e => {
+  if (e.target.closest("button[data-back]")) { const sh = shipOf(mapShip); if (sh.run) selZone = sh.run.zone; render(true); return; }
   const b = e.target.closest("button[data-send]"); if (!b) return;
   const ship = shipOf(mapShip), z = s.zones[selZone];
   if (launch(s, ship, z)) toast(`${ship.name} launched to ${z.name}`);
@@ -421,15 +422,17 @@ function render(force) {
     if ($("rk")) $("rk").innerHTML = rk;
     if (selZone == null && ship.last) { const lz = s.zones.find(q => q.name === ship.last.zone); if (lz) selZone = lz.id; }
     const z = selZone != null ? s.zones[selZone] : null;
-    if (!z) setHTML("zinfo", `<span class="dim">Tap a zone, then send ${ship.name} from here. Solid zones are in range (${range}); faded ones need more fuel tanks. Explore to discover more zones.</span>`);
+    const peek = ship.run && z && z.id !== ship.run.zone;
+    $("zinfo").style.display = ship.run && !peek ? "none" : "";
+    if (ship.run && !peek) { /* the trip panel takes this spot */ }
+    else if (!z) setHTML("zinfo", `<span class="dim">Tap a zone, then send ${ship.name} from here. Solid zones are in range (${range}); faded ones need more fuel tanks. Explore to discover more zones.</span>`);
     else {
       const T = SF.zoneTypes[z.type], L = zoneLoot(s, ship, z), reach = canReach(s, ship, z), st = shipStats(s, ship);
       const spIcon = T.special === "data" ? "🧬 data" : "✨ exotic";
       setHTML("zinfo", `<h4 style="color:${T.color}">${T.icon} ${z.name}</h4><div class="dim" style="font-size:.8rem">${T.name} · distance ${z.d} · danger ${"⚠".repeat(T.danger) || "none"}${L.slow ? ` <span class="bad">(need ${T.danger} shield, you have ${st.shield.toFixed(1)}: harvesting slowed)</span>` : ""}</div>
-        <div style="font-size:.82rem;margin-top:6px">Harvest <b>${L.rate.toFixed(1)}/s</b> · <b>${Math.round(L.odds * 100)}%</b> of each haul is ${spIcon}, the rest ⛏ metal</div>
-        <div class="loot">Full hold for ${ship.name}: ${lootHTML(L)}</div>
+        <div style="font-size:.85rem;margin-top:6px">Harvest <b>${L.rate.toFixed(1)}/s</b> · <span style="color:var(--metal)">⛏ Metal ${100 - Math.round(L.odds * 100)}%</span> · <span style="color:${T.special === "data" ? "var(--data)" : "var(--exotic)"}">${T.special === "data" ? "🧬 Data" : "✨ Exotic"} ${Math.round(L.odds * 100)}%</span></div>
         <div class="dim" style="font-size:.8rem;margin-top:4px">Trip: fly ${fmtT(L.fly)} · harvest ~${fmtT(L.harvest)} · fly back ${fmtT(L.fly)}${reach ? "" : ` · <span class="bad">out of range (needs ${z.d}, has ${range})</span>`}</div>
-        ${ship.run ? "" : `<div class="ship-row" style="margin-top:8px"><button class="go-btn" data-send="1" ${reach ? "" : "disabled"}>Send ${ship.name}</button>
+        ${ship.run ? `<button style="margin-top:8px" data-back="1">← Back to trip</button>` : `<div class="ship-row" style="margin-top:8px"><button class="go-btn" data-send="1" ${reach ? "" : "disabled"}>Send ${ship.name}</button>
           <label class="switch"><input type="checkbox" data-repeat="${Math.min(mapShip, s.ships.length - 1)}" ${ship.repeat ? "checked" : ""}> Repeat route</label></div>`}`);
     }
   }
