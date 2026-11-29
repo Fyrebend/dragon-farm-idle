@@ -18,8 +18,10 @@ const SF = {
     rad:      { name: "Radiation belt", icon: "☢", color: "#ff7a5c", special: "exotic", odds: 0.45, rate: 1.0, danger: 2 },
   },
   flyTime: 14,                    // each way: 14 s × distance ÷ speed
-  rateFalloff: 0.95,              // harvest rate × 0.95 per distance step (far zones are slower to harvest...)
+  rateFalloff: 0.95,              // harvest rate × this per distance step (above 1 = far zones are richer to harvest)
+  distDanger: [0, 0, 0, 1, 1, 2, 2, 3],   // extra danger by distance (index = distance): the outer rings need shields
   oddsStep: 0.09,                 // ...but each step adds 9% to the odds of the zone's special material
+  specialGrade: 0.3,              // exotic and data units (and lab data) are worth +30% per step too
   metalGrade: 0.8,                // ...and richer ore: each metal unit is worth +80% per step (1, 1.8, 2.6, 3.4...), so better ships mine farther out
   baseHarvest: 0.6,               // units per second with no drill (the ship's own tractor beam)
   hulls: [ { size: 4, cost: null }, { size: 5, cost: { metal: 500, exotic: 150, data: 60 } }, { size: 6, cost: { metal: 3000, exotic: 1000, data: 400 } } ],
@@ -34,7 +36,7 @@ const SF = {
   signalChance: 0.65, signalWindow: 15, signalMinRun: 45,   // signals only on trips of 45 s or more, and the ship keeps flying while you decide
   // ----- Rare finds: at most one per trip. Rolls a blueprint fragment, a star chart or a relic -----
   // every unit harvested gets its own tiny roll: bigger holds = more rolls, scanners raise the odds of each roll
-  rare: { unit: 0.0005, perScan: 0.6, perDist: 0.15, weights: { bp: 62, chart: 30, relic: 8 } },
+  rare: { unit: 0.0005, perScan: 0.6, perDist: 0.25, weights: { bp: 62, chart: 30, relic: 8 } },
   tierMult: [1, 1.5, 2.2],           // Mk I / II / III strength
   tierFrags: { 2: 3, 3: 5 },         // fragments needed to unlock Mk II / Mk III
   tierMinDist: { 2: 2, 3: 4 },       // "home" distance for each tier's fragments: full odds there, a bit better farther out, much worse closer in
@@ -67,7 +69,10 @@ function makeSector(seed) {
   for (let d = 1; d <= 7; d++) {
     const n = d <= 2 ? 2 : 3, start = r() * Math.PI * 2;   // spread each ring's zones evenly so they never overlap
     for (let k = 0; k < n; k++) {
-      const t = d === 1 && k === 0 ? "asteroid" : d === 1 ? "nebula" : types[Math.floor(r() * types.length)];
+      // dangerous types get more common in the outer rings
+      const w = { asteroid: 3, nebula: 3, anomaly: 2, rad: d <= 2 ? 0.5 : d - 1 }, tw = types.reduce((n, x) => n + w[x], 0);
+      let roll = r() * tw, pick = types[0]; for (const x of types) { if ((roll -= w[x]) < 0) { pick = x; break; } }
+      const t = d === 1 && k === 0 ? "asteroid" : d === 1 ? "nebula" : pick;
       const ang = start + k * (Math.PI * 2 / n) + (r() - 0.5) * 0.6;
       zones.push({ id: zones.length, d, type: t, name: SF.zoneNames[zones.length % SF.zoneNames.length] + " " + ["I", "II", "III", "IV"][Math.floor(r() * 4)],
         x: Math.cos(ang) * d, y: Math.sin(ang) * d, rich: 0.8 + r() * 0.5, known: d === 1 });
@@ -142,11 +147,13 @@ function canReach(s, ship, z) { return z.known && z.d <= Math.floor(shipStats(s,
 function flyTime(s, ship, z) { return SF.flyTime * z.d / shipStats(s, ship).speed * (relic(s, "navigator") ? 0.9 : 1); }
 function harvestRate(s, ship, z) {   // units per second
   const st = shipStats(s, ship), T = SF.zoneTypes[z.type];
-  const danger = Math.max(0.25, 1 - 0.3 * Math.max(0, T.danger - st.shield));
+  const danger = Math.max(0.25, 1 - 0.3 * Math.max(0, zoneDanger(z) - st.shield));
   const rel = (relic(s, "coil") ? 1.05 : 1) * (relic(s, "drillbit") && z.type === "asteroid" ? 1.1 : 1) * (relic(s, "ember") && z.type === "rad" ? 1.1 : 1);
   return (SF.baseHarvest + 0.8 * st.drill) * T.rate * Math.pow(SF.rateFalloff, z.d - 1) * z.rich * danger * rel;
 }
+function zoneDanger(z) { return SF.zoneTypes[z.type].danger + (SF.distDanger[z.d] || 0); }
 function oreGrade(z) { return 1 + SF.metalGrade * (z.d - 1); }
+function specialGrade(z) { return 1 + SF.specialGrade * (z.d - 1); }
 function specialOdds(s, ship, z) {   // chance each unit is the zone's special material instead of metal
   const st = shipStats(s, ship), T = SF.zoneTypes[z.type];
   return Math.min(0.9, T.odds + (T.oddsStep != null ? T.oddsStep : SF.oddsStep) * (z.d - 1) + 0.03 * st.scan + (z.bonusOdds || 0) + (relic(s, "lens") && z.type === "nebula" ? 0.05 : 0));
@@ -156,14 +163,14 @@ function rareChance(s, st, z) {   // chance per unit harvested
   const R = SF.rare;
   return R.unit * (1 + R.perScan * st.scan) * (1 + R.perDist * (z.d - 1)) * (z.chart ? 1.6 : 1) * (relic(s, "tornmap") ? 1.1 : 1);
 }
-function dangerSlow(s, ship, z) { const st = shipStats(s, ship), T = SF.zoneTypes[z.type]; return Math.max(0, T.danger - st.shield); }
+function dangerSlow(s, ship, z) { const st = shipStats(s, ship); return Math.max(0, zoneDanger(z) - st.shield); }
 function runTime(s, ship, z) { return 2 * flyTime(s, ship, z) + shipStats(s, ship).cargo / harvestRate(s, ship, z); }
 // expected haul for one trip (also used to preview a zone)
 function zoneLoot(s, ship, z) {
   const st = shipStats(s, ship), T = SF.zoneTypes[z.type], p = specialOdds(s, ship, z), cap = st.cargo;
   const out = { metal: cap * (1 - p) * oreGrade(z), exotic: 0, data: 0 };
-  out[T.special] += cap * p;
-  out.data += cap * labData(s, st, z);
+  out[T.special] += cap * p * specialGrade(z);
+  out.data += cap * labData(s, st, z) * specialGrade(z);
   out.rate = harvestRate(s, ship, z); out.odds = p; out.slow = dangerSlow(s, ship, z);
   out.fly = flyTime(s, ship, z); out.harvest = cap / out.rate;
   return out;
@@ -312,9 +319,9 @@ function stepSF(s, dt, rng) {
       while (run.acc >= 1 && loadTotal(run) < cap) {
         run.acc -= 1; if (run.used != null) run.used++;
         const special = rng() < p;
-        if (special) { if (T.special === "data") { run.load.data++; run.filled++; } else run.load.exotic++; run.lastDrop = { kind: T.special, at: s.time }; }
+        if (special) { const g = specialGrade(z); if (T.special === "data") { run.load.data += g; run.filled++; } else { run.load.exotic += g; run.used == null && (run.filled += g - 1); } run.lastDrop = { kind: T.special, at: s.time }; }
         else { run.load.metal += oreGrade(z); if (!run.lastDrop || s.time - run.lastDrop.at > 0.8) run.lastDrop = { kind: "metal", at: s.time }; }
-        if (rng() < dataChance) { run.load.data++; run.lastDrop = { kind: "data", at: s.time }; }   // labs pick up data alongside
+        if (rng() < dataChance) { run.load.data += specialGrade(z); run.lastDrop = { kind: "data", at: s.time }; }   // labs pick up data alongside
         if (rng() < rareP) { run.finds = run.finds || []; const f = rollFind(s, ship, z, rng, run.finds); if (f) { run.finds.push(f); run.lastDrop = { kind: "rare", at: s.time, find: f.kind }; } }
       }
       if (!run.signalDone && !run.signal && run.signalAt != null && run.t >= run.signalAt) { run.signal = makeSignal(s, ship, rng); s.newSignal = ship.name; }
@@ -396,4 +403,4 @@ function doResearch(s, id) {
 
 if (typeof module !== "undefined") module.exports = { SF, seeded, makeSector, newSF, newShip, gridSize, neighbors, shipStats, canReach, runTime, zoneLoot, launch, flyTime, harvestRate, specialOdds, recall, runProgress, timeLeft, loadTotal,
   makeSignal, answerSignal, finishRun, stepSF, afford, pay, moduleUnlocked, buyModule, placeModule, removeModule, moveModule, buyAndPlace, upgradeHull, buySecondShip, doResearch,
-  fragDist, builtTier, saveLoadout, loadoutPlan, applyLoadout, buyMissingAndApply, oreGrade, baseOf, tierOf, modKey, modDef, bpTier, tierCost, upgradeCost, storedCount, bestStored, relic, upgradeModule, rollFind, applyFind, rareChance };
+  fragDist, builtTier, saveLoadout, loadoutPlan, applyLoadout, buyMissingAndApply, zoneDanger, oreGrade, specialGrade, baseOf, tierOf, modKey, modDef, bpTier, tierCost, upgradeCost, storedCount, bestStored, relic, upgradeModule, rollFind, applyFind, rareChance };

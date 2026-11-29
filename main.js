@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "Starfarer v2.12: Mk III fragments only after you build a Mk II and are rarer; blueprint odds fall off close in and improve farther out; a while-you-were-away summary shows offline finds.";
+const LATEST_UPDATE = "Starfarer v2.13: far zones are richer in everything (metal, exotic, data, rare finds) but grow more dangerous; the outer rings need shields, so deep-space builds trade cargo for fuel and shields.";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {
