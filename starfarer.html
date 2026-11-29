@@ -22,6 +22,19 @@
   .ship-head { display:flex; justify-content:space-between; align-items:center; gap:8px; }
   .ship-head b { font-size:1.02rem; }
   .status { font-size:.8rem; color:var(--dim); }
+  .sheet-bg { position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:30; display:none; align-items:flex-end; justify-content:center; }
+  .sheet-bg.on { display:flex; }
+  .sheet { background:#111827; border:1px solid var(--line); border-radius:16px 16px 0 0; width:100%; max-width:560px; max-height:75vh; overflow:auto; padding:14px 14px calc(16px + env(safe-area-inset-bottom)); animation:up .18s ease-out; }
+  @media (min-width:640px) { .sheet-bg { align-items:center; } .sheet { border-radius:16px; } }
+  @keyframes up { from { transform:translateY(30px); opacity:0; } to { transform:none; opacity:1; } }
+  .sheet h4 { margin:0 0 4px; font-size:1.05rem; } .sheet .sub { font-size:.8rem; color:var(--dim); margin-bottom:10px; }
+  .opt { display:flex; align-items:center; gap:10px; width:100%; text-align:left; margin-bottom:6px; padding:10px 12px; }
+  .opt .ic { font-size:1.3rem; width:28px; text-align:center; } .opt .tx { flex:1; font-size:.85rem; } .opt .tx small { display:block; color:var(--dim); font-size:.72rem; }
+  .opt.danger { border-color:#7a3a2c; color:#ffb09c; }
+  .ghost { position:fixed; pointer-events:none; z-index:40; font-size:1.8rem; transform:translate(-50%, -60%); filter:drop-shadow(0 4px 8px rgba(0,0,0,.6)); }
+  .cell.target { outline:2px dashed var(--good); outline-offset:-2px; }
+  .cell.dragging { opacity:.35; }
+  .cell.full, .chip { touch-action:none; }
   .legs { display:grid; grid-template-columns:1fr 1.6fr 1fr; gap:5px; margin:8px 0 6px; }
   .leg { font-size:.68rem; color:var(--dim); }
   .leg .lb { display:flex; justify-content:space-between; gap:4px; margin-bottom:3px; }
@@ -109,7 +122,7 @@
     <li>Close zones harvest fast but give mostly metal. Far zones harvest slower but give much more of their special material (exotic or data) and bigger rare finds. You can recall a ship early.</li>
     <li>Asteroids give metal, nebulae and radiation belts give exotic matter, anomalies give research data. Labs collect extra data while harvesting.</li>
     <li>On longer trips, ships may send a <b>signal</b>: a gamble with the odds shown. The ship keeps flying while you decide, and ignoring is always safe. Your modules improve the odds.</li>
-    <li><b>Refit</b> ships in the Shipyard while they are docked. Placement matters: modules next to the right partners work better (marked ✦).</li>
+    <li><b>Refit</b> ships in the Shipyard while they are docked: tap a slot to build, remove or replace, or drag modules to move and swap them. Placement matters: modules next to the right partners work better (marked ✦).</li>
     <li>Dangerous zones slow harvesting unless you bring enough shields. Scanners improve rare odds and find new zones.</li>
     <li>This prototype uses short runs (about 1–4 minutes) so you can feel the loop quickly.</li>
   </ul></div>
@@ -138,11 +151,12 @@
   </section>
   <section class="page" id="page-fleet"><div id="hull"></div></section>
   <section class="page" id="page-lab"><div id="research"></div></section>
-  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v2.1</span><button id="reset">Restart prototype</button></footer>
+  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v2.2</span><button id="reset">Restart prototype</button></footer>
 </main>
+<div class="sheet-bg" id="sheet-bg"><div class="sheet" id="sheet"></div></div>
 <div class="toast" id="toast"></div>
 
-<script src="starfarer-core.js?v=249"></script>
+<script src="starfarer-core.js?v=250"></script>
 <script>
 const SAVE_KEY = "dragonFarmIdle_sfproto";
 const $ = id => document.getElementById(id);
@@ -202,18 +216,100 @@ $("zinfo").onclick = e => {
   if (launch(s, ship, z)) toast(`${ship.name} launched to ${z.name}`);
   render(true);
 };
-$("grid").onclick = e => {
-  const c = e.target.closest(".cell"); if (!c) return;
-  const ship = shipOf(yardShip), i = +c.dataset.i;
+// ----- Shipyard: tap a slot for a menu, or drag to move / swap / place -----
+function openSheet(html) { $("sheet").innerHTML = html; $("sheet-bg").classList.add("on"); }
+function closeSheet() { $("sheet-bg").classList.remove("on"); }
+$("sheet-bg").onclick = e => { if (e.target.id === "sheet-bg") closeSheet(); };
+function bonusText(ship, i) {
+  const m = ship.grid[i], nb = neighbors(ship, i).map(j => ship.grid[j]), out = [];
+  const r = nb.filter(x => x === "reactor").length; if (r) out.push(`Reactor +${30 * r}%`);
+  if (m === "engine" && nb.includes("fuel")) out.push("next to fuel +50%");
+  if (m === "fuel") { const n = nb.filter(x => x === "fuel").length; if (n) out.push(`${n} tank${n > 1 ? "s" : ""} beside it +${20 * n}%`); }
+  if (m === "cargo") { const n = nb.filter(x => x === "cargo").length; if (n) out.push(`${n} bay${n > 1 ? "s" : ""} beside it +${20 * n}%`); }
+  if (m === "drill" && nb.includes("cargo")) out.push("next to cargo +25%");
+  if (m === "scanner" && nb.includes("lab")) out.push("next to a lab +50%");
+  if (m === "lab" && nb.includes("scanner")) out.push("next to a scanner +50%");
+  if (m === "shield" && nb.includes("reactor")) out.push("shield bonus from reactor +40%");
+  return out.length ? "Bonuses now: " + out.join(", ") : "No neighbour bonus right now.";
+}
+function slotMenu(i) {
+  const ship = shipOf(yardShip);
   if (ship.run) { toast(`${ship.name} is out. Refit it when it docks.`); return; }
-  if (selMod && (s.inv[selMod] || 0) > 0) { placeModule(s, ship, i, selMod); if (!(s.inv[selMod] > 0)) selMod = null; }
-  else if (ship.grid[i]) removeModule(s, ship, i);
+  const m = ship.grid[i], ids = Object.keys(SF.modules).filter(id => moduleUnlocked(s, id));
+  const owned = ids.filter(id => (s.inv[id] || 0) > 0), buyable = ids.filter(id => !(s.inv[id] > 0));
+  const optOwned = id => `<button class="opt" data-sh="place" data-id="${id}" data-i="${i}"><span class="ic">${SF.modules[id].icon}</span><span class="tx">${m ? "Swap in" : "Place"} ${SF.modules[id].name}<small>${s.inv[id]} in storage</small></span></button>`;
+  const optBuy = id => { const M = SF.modules[id], ok = afford(s, M.cost);
+    return `<button class="opt" data-sh="buy" data-id="${id}" data-i="${i}" ${ok ? "" : "disabled"}><span class="ic">${M.icon}</span><span class="tx">Buy and ${m ? "swap in" : "place"} ${M.name}<small>${costText(M.cost)} · ${M.desc}</small></span></button>`; };
+  if (!m) openSheet(`<h4>Empty slot</h4><div class="sub">Choose a module for this slot.</div>${owned.map(optOwned).join("")}${buyable.map(optBuy).join("")}<button class="opt" data-sh="close"><span class="ic">✕</span><span class="tx">Cancel</span></button>`);
+  else {
+    const M = SF.modules[m];
+    openSheet(`<h4>${M.icon} ${M.name}</h4><div class="sub">${M.desc}<br>${bonusText(ship, i)}</div>
+      <button class="opt danger" data-sh="remove" data-i="${i}"><span class="ic">↩</span><span class="tx">Remove<small>Goes back to storage, free to place again</small></span></button>
+      ${owned.filter(id => id !== m).length ? `<div class="sub" style="margin:8px 0 6px">Replace with something from storage:</div>${owned.filter(id => id !== m).map(optOwned).join("")}` : ""}
+      <div class="sub" style="margin:8px 0 6px">Tip: drag a module to move it or swap it with another.</div>
+      <button class="opt" data-sh="close"><span class="ic">✕</span><span class="tx">Cancel</span></button>`);
+  }
+}
+$("sheet").onclick = e => {
+  const b = e.target.closest("button[data-sh]"); if (!b) return;
+  const ship = shipOf(yardShip), i = +b.dataset.i, id = b.dataset.id, act = b.dataset.sh;
+  if (act === "place") placeModule(s, ship, i, id);
+  if (act === "buy") buyAndPlace(s, ship, i, id);
+  if (act === "remove") removeModule(s, ship, i);
+  closeSheet(); render(true);
+};
+// drag and drop (mouse and touch): drag a placed module or a shop chip onto a slot
+let drag = null, justDragged = 0;
+function cellAt(x, y) { const el = document.elementFromPoint(x, y); return el && el.closest("#grid .cell"); }
+document.addEventListener("pointerdown", e => {
+  const cell = e.target.closest("#grid .cell"), chip = e.target.closest("#inv .chip");
+  if (e.target.closest("button") && !chip) return;
+  if (cell) drag = { from: "grid", i: +cell.dataset.i, x: e.clientX, y: e.clientY, moved: false, el: cell };
+  else if (chip) drag = { from: "inv", id: chip.dataset.mod, x: e.clientX, y: e.clientY, moved: false, el: chip };
+});
+window.addEventListener("pointermove", e => {
+  if (!drag) return;
+  const ship = shipOf(yardShip);
+  if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 8) {
+    const id = drag.from === "grid" ? ship.grid[drag.i] : drag.id;
+    if (!id || ship.run) { drag = null; return; }
+    drag.moved = true; drag.id = id;
+    drag.ghost = document.createElement("div"); drag.ghost.className = "ghost"; drag.ghost.textContent = SF.modules[id].icon; document.body.appendChild(drag.ghost);
+    if (drag.from === "grid") drag.el.classList.add("dragging");
+  }
+  if (drag.moved) {
+    drag.ghost.style.left = e.clientX + "px"; drag.ghost.style.top = e.clientY + "px";
+    document.querySelectorAll("#grid .cell.target").forEach(c => c.classList.remove("target"));
+    const c = cellAt(e.clientX, e.clientY); if (c) c.classList.add("target");
+    e.preventDefault();
+  }
+}, { passive: false });
+window.addEventListener("pointerup", e => {
+  if (!drag) return;
+  const d = drag; drag = null;
+  document.querySelectorAll("#grid .cell.target").forEach(c => c.classList.remove("target"));
+  if (d.ghost) d.ghost.remove(); if (d.el) d.el.classList.remove("dragging");
+  const ship = shipOf(yardShip);
+  if (!d.moved) return;   // plain taps are handled by the click handlers below (avoids the touch ghost-click)
+  justDragged = Date.now();
+  const c = cellAt(e.clientX, e.clientY); if (!c) { render(true); return; }
+  const to = +c.dataset.i;
+  if (d.from === "grid") moveModule(s, ship, d.i, to);
+  else if ((s.inv[d.id] || 0) > 0) placeModule(s, ship, to, d.id);
+  else if (!buyAndPlace(s, ship, to, d.id)) toast(`Not enough to buy a ${SF.modules[d.id].name}`);
   render(true);
+});
+window.addEventListener("pointercancel", () => { if (drag && drag.ghost) drag.ghost.remove(); if (drag && drag.el) drag.el.classList.remove("dragging"); drag = null; });
+$("grid").onclick = e => {
+  if (Date.now() - justDragged < 400) return;
+  const c = e.target.closest(".cell"); if (c) slotMenu(+c.dataset.i);
 };
 $("inv").onclick = e => {
+  if (Date.now() - justDragged < 400) return;
+  const chip = e.target.closest(".chip");
+  if (chip && !e.target.closest("button")) { selMod = selMod === chip.dataset.mod ? null : chip.dataset.mod; render(true); return; }
   const buy = e.target.closest("button[data-buy]");
-  if (buy) { e.stopPropagation(); if (buyModule(s, buy.dataset.buy)) { selMod = buy.dataset.buy; } render(true); return; }
-  const m = e.target.closest(".chip[data-mod]"); if (m) { selMod = selMod === m.dataset.mod ? null : m.dataset.mod; render(true); }
+  if (buy) { if (buyModule(s, buy.dataset.buy)) { selMod = buy.dataset.buy; toast(`${SF.modules[buy.dataset.buy].name} added to storage. Tap a slot or drag it onto the grid.`); } render(true); }
 };
 $("hull").onclick = e => {
   const b = e.target.closest("button"); if (!b) return;
@@ -336,8 +432,8 @@ function render(force) {
     setHTML("stats", [["Speed", st.speed.toFixed(1)], ["Range", Math.floor(st.range)], ["Cargo", Math.round(st.cargo)], ["Scan", st.scan.toFixed(1)], ["Shield", st.shield.toFixed(1)], ["Lab", st.lab.toFixed(1)], ["Drill", st.drill.toFixed(1)]]
       .map(([k, v]) => `<span>${k} <b>${v}</b></span>`).join(""));
     $("yard-note").textContent = ship.run ? `${ship.name} is out on a run. You can refit it when it docks.`
-      : "Tap a placed module to take it off. ✦ = getting a neighbour bonus.";
-    setHTML("modinfo", selMod ? `<b style="color:var(--text)">${SF.modules[selMod].icon} ${SF.modules[selMod].name}:</b> ${SF.modules[selMod].desc}. ${(s.inv[selMod] || 0) > 0 ? "Tap a slot to place it." : "Buy one to place it."}` : "Pick a module above to see what it does.");
+      : "Tap a slot to build, remove or replace. Drag modules to move or swap them, or drag one from the shop onto a slot. ✦ = neighbour bonus.";
+    setHTML("modinfo", selMod ? `<b style="color:var(--text)">${SF.modules[selMod].icon} ${SF.modules[selMod].name}:</b> ${SF.modules[selMod].desc}. ${(s.inv[selMod] || 0) > 0 ? "Drag it onto a slot, or tap a slot." : "Drag it onto a slot to buy and place it."}` : "Tap a module above to see what it does, or drag it onto the grid.");
     setHTML("inv", Object.keys(SF.modules).filter(id => moduleUnlocked(s, id)).map(id => {
       const M = SF.modules[id], have = s.inv[id] || 0;
       return `<div class="chip ${selMod === id ? "sel" : ""}" data-mod="${id}"><div class="ic">${M.icon}</div><b>${M.name}</b>${have ? `<span class="own">×${have} ready</span>` : costText(M.cost)}

@@ -227,6 +227,11 @@ function placeModule(s, ship, i, id) {
   if (ship.grid[i]) s.inv[ship.grid[i]] = (s.inv[ship.grid[i]] || 0) + 1;
   ship.grid[i] = id; s.inv[id]--; return true;
 }
+function moveModule(s, ship, from, to) {   // move to an empty slot, or swap two modules
+  if (ship.run || from === to || !ship.grid[from]) return false;
+  const a = ship.grid[from]; ship.grid[from] = ship.grid[to]; ship.grid[to] = a; return true;
+}
+function buyAndPlace(s, ship, i, id) { if (ship.run || !buyModule(s, id)) return false; return placeModule(s, ship, i, id); }
 function removeModule(s, ship, i) { if (ship.run || !ship.grid[i]) return false; s.inv[ship.grid[i]] = (s.inv[ship.grid[i]] || 0) + 1; ship.grid[i] = null; return true; }
 function upgradeHull(s, ship) {
   const next = SF.hulls[ship.hull + 1]; if (!next || ship.run || !pay(s, next.cost)) return false;
@@ -243,4 +248,4 @@ function doResearch(s, id) {
 }
 
 if (typeof module !== "undefined") module.exports = { SF, seeded, makeSector, newSF, newShip, gridSize, neighbors, shipStats, canReach, runTime, zoneLoot, launch, flyTime, harvestRate, specialOdds, recall, runProgress, timeLeft, loadTotal,
-  makeSignal, answerSignal, finishRun, stepSF, afford, pay, moduleUnlocked, buyModule, placeModule, removeModule, upgradeHull, buySecondShip, doResearch };
+  makeSignal, answerSignal, finishRun, stepSF, afford, pay, moduleUnlocked, buyModule, placeModule, removeModule, moveModule, buyAndPlace, upgradeHull, buySecondShip, doResearch };
