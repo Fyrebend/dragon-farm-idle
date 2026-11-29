@@ -7,7 +7,7 @@ const SF = {
     drill:   { name: "Drill",     icon: "⛏", color: "#d0b080", cost: { metal: 25 },               desc: "Harvests faster. +25% next to a Cargo bay" },
     cargo:   { name: "Cargo bay", icon: "📦", color: "#a07850", cost: { metal: 15 },               desc: "Hold size: the ship harvests until it is full. +20% for each Cargo bay next to it" },
     scanner: { name: "Scanner",   icon: "📡", color: "#7cc4ff", cost: { metal: 10, exotic: 5 },    desc: "Better odds of rare materials, finds new zones, better signal odds. +50% next to a Lab" },
-    shield:  { name: "Shield",    icon: "🛡", color: "#62d394", cost: { metal: 20, exotic: 5 },    desc: "Keeps harvesting at full speed in dangerous zones, better storm odds" },
+    shield:  { name: "Shield",    icon: "🛡", color: "#62d394", cost: { metal: 20, exotic: 5 },    desc: "Keeps harvesting at full speed in dangerous zones, better storm odds. +40% next to a Reactor (on top of the Reactor's own boost)" },
     lab:     { name: "Lab",       icon: "🧪", color: "#c792ff", cost: { metal: 10, exotic: 10 },   desc: "Collects research data while harvesting (much more at anomalies). +50% next to a Scanner" },
     reactor: { name: "Reactor",   icon: "⚛", color: "#ff5d8f", cost: { metal: 40, exotic: 20 },   desc: "Every module next to it works 30% better", research: "reactor" },
   },
@@ -83,7 +83,7 @@ function shipStats(s, ship) {
     if (m === "fuel") st.range += 1 * (1 + 0.2 * count("fuel")) * boost;   // like cargo bays: tanks boost each other (engines do not boost tanks)
     if (m === "cargo") st.cargo += 10 * (1 + 0.2 * count("cargo")) * boost * (s.research.holds ? 1.5 : 1);
     if (m === "scanner") st.scan += 1 * (has("lab") ? 1.5 : 1) * boost;
-    if (m === "shield") st.shield += 1 * boost;
+    if (m === "shield") st.shield += 1 * (has("reactor") ? 1.4 : 1) * boost;
     if (m === "lab") st.lab += 1 * (has("scanner") ? 1.5 : 1) * boost;
     if (m === "drill") st.drill += 1 * (has("cargo") ? 1.25 : 1) * boost;
   });

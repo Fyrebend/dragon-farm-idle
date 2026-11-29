@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "Starfarer: fuel tanks work like cargo bays (+20% per neighbouring tank); engines still get +50% next to fuel";
+const LATEST_UPDATE = "Starfarer: shields get +40% next to a reactor";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {
