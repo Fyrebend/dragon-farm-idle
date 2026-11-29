@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "New prototype: Starfarer, design modular ships and send them into the sector (link at the top)";
+const LATEST_UPDATE = "Starfarer: module strip above the grid, Fleet tab, signal result banners, signals no longer pause ships, cleaner map";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {

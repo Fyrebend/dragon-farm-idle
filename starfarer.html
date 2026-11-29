@@ -34,8 +34,9 @@
   .signal .btns button { flex:1; font-weight:700; }
   .switch { display:flex; align-items:center; gap:5px; font-size:.8rem; color:var(--dim); margin-left:auto; }
   /* tabs */
-  .tabs { display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; margin:14px 0 10px; }
-  .tab { background:transparent; border:1px solid var(--line); color:var(--dim); font-weight:600; padding:9px; }
+  .tabs { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; margin:14px 0 10px; }
+  .tab { background:transparent; border:1px solid var(--line); color:var(--dim); font-weight:600; padding:9px 4px; font-size:.9rem; }
+  .tab .badge { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--gold); margin-left:5px; vertical-align:middle; } .badge[hidden] { display:none; }
   .tab.on { background:var(--panel-2); color:var(--text); border-color:#3d4a6b; }
   .page { display:none; } .page.on { display:block; }
   .picker { display:flex; gap:6px; margin-bottom:10px; font-size:.82rem; align-items:center; color:var(--dim); }
@@ -45,6 +46,24 @@
   .zinfo { margin-top:10px; } .zinfo h4 { margin:0; font-size:1rem; }
   .loot { display:flex; gap:10px; flex-wrap:wrap; font-size:.85rem; margin-top:6px; }
   /* shipyard */
+  .strip { display:flex; gap:6px; overflow-x:auto; padding-bottom:6px; margin-bottom:8px; scrollbar-width:thin; }
+  .chip { flex:0 0 auto; min-width:92px; background:var(--panel-2); border:1px solid var(--line); border-radius:10px; padding:6px 8px; font-size:.7rem; color:var(--dim); cursor:pointer; text-align:center; }
+  .chip .ic { font-size:1.2rem; } .chip b { color:var(--text); font-size:.75rem; display:block; }
+  .chip.sel { border-color:var(--gold); box-shadow:0 0 0 1px var(--gold) inset; }
+  .chip .own { color:var(--gold); font-weight:800; }
+  .chip button { margin-top:4px; padding:3px 8px; font-size:.68rem; width:100%; }
+  .grid-wrap { max-width:360px; margin:0 auto; }
+  .stats-row { display:flex; flex-wrap:wrap; gap:4px 12px; font-size:.78rem; color:var(--dim); justify-content:center; margin-top:8px; }
+  .stats-row b { color:var(--text); }
+  .modinfo { font-size:.78rem; color:var(--dim); margin:2px 0 8px; min-height:1.2em; text-align:center; }
+  .result { margin-top:8px; border-radius:12px; padding:10px 12px; font-weight:800; font-size:.95rem; animation:pop .35s ease-out; }
+  .result small { display:block; font-weight:600; font-size:.75rem; opacity:.8; }
+  .result.win { background:#123824; border:1px solid #2f7a4c; color:#9cf0bd; }
+  .result.lose { background:#3a1a14; border:1px solid #7a3a2c; color:#ffb09c; animation:pop .35s ease-out, shake .4s ease-in-out .1s; }
+  .result.ignored { background:#1a2236; border:1px solid var(--line); color:var(--dim); font-weight:600; }
+  @keyframes pop { from { transform:scale(.9); opacity:0; } to { transform:scale(1); opacity:1; } }
+  @keyframes shake { 0%,100% { transform:translateX(0); } 25% { transform:translateX(-5px); } 75% { transform:translateX(5px); } }
+  .legend { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; font-size:.75rem; color:var(--dim); margin-top:6px; }
   .yard { display:grid; grid-template-columns:minmax(0, 1fr); gap:12px; }
   @media (min-width:640px) { .yard { grid-template-columns:minmax(0, 1.1fr) minmax(0, 1fr); } }
   .grid { display:grid; gap:5px; background:#070a12; padding:8px; border-radius:12px; border:1px solid var(--line); }
@@ -79,7 +98,7 @@
   <div class="card help" id="help"><b>How it works</b><ul>
     <li><b>Launch</b> a ship at a zone on the map. Farther zones pay more but need more range (fuel) and take longer.</li>
     <li>Asteroids give metal, nebulae and radiation belts give exotic matter, anomalies give research data (bring labs).</li>
-    <li>Mid-run, ships may send a <b>signal</b>: a gamble with the odds shown. Ignoring is always safe. Your modules improve the odds.</li>
+    <li>On longer trips, ships may send a <b>signal</b>: a gamble with the odds shown. The ship keeps flying while you decide, and ignoring is always safe. Your modules improve the odds.</li>
     <li><b>Refit</b> ships in the Shipyard while they are docked. Placement matters: modules next to the right partners work better (marked ✦).</li>
     <li>Dangerous zones cut your loot unless you bring enough shields. Scanners find new zones and rare loot.</li>
     <li>This prototype uses short runs (about 1–4 minutes) so you can feel the loop quickly.</li>
@@ -90,26 +109,30 @@
   <div class="tabs">
     <button class="tab on" data-tab="map">Map</button>
     <button class="tab" data-tab="yard">Shipyard</button>
+    <button class="tab" data-tab="fleet">Fleet<span class="badge" id="fleet-badge" hidden></span></button>
     <button class="tab" data-tab="lab">Research</button>
   </div>
   <section class="page on" id="page-map">
     <div class="picker" id="map-pick"></div>
     <svg class="map" id="map" viewBox="-4 -4 8 8"></svg>
+    <div class="legend"><span>⛏ Asteroids: metal</span><span>✨ Nebula: exotic</span><span>🧬 Anomaly: data</span><span>☢ Radiation: exotic, dangerous</span></div>
     <div class="card zinfo" id="zinfo"></div>
   </section>
   <section class="page" id="page-yard">
     <div class="picker" id="yard-pick"></div>
-    <div class="yard">
-      <div><div class="grid" id="grid"></div><div class="stats" id="stats"></div><div class="dim" style="font-size:.75rem;margin-top:6px" id="yard-note"></div></div>
-      <div><h3 style="margin-top:0">Modules</h3><div class="inv" id="inv"></div><h3>Hull and fleet</h3><div id="hull"></div></div>
-    </div>
+    <div class="strip" id="inv"></div>
+    <div class="modinfo" id="modinfo"></div>
+    <div class="grid-wrap"><div class="grid" id="grid"></div></div>
+    <div class="stats-row" id="stats"></div>
+    <div class="dim" style="font-size:.75rem;margin-top:6px;text-align:center" id="yard-note"></div>
   </section>
+  <section class="page" id="page-fleet"><div id="hull"></div></section>
   <section class="page" id="page-lab"><div id="research"></div></section>
-  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v1</span><button id="reset">Restart prototype</button></footer>
+  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v1.1</span><button id="reset">Restart prototype</button></footer>
 </main>
 <div class="toast" id="toast"></div>
 
-<script src="starfarer-core.js?v=243"></script>
+<script src="starfarer-core.js?v=244"></script>
 <script>
 const SAVE_KEY = "dragonFarmIdle_sfproto";
 const $ = id => document.getElementById(id);
@@ -149,10 +172,11 @@ $("ships").onclick = e => {
   const i = +b.dataset.ship, ship = s.ships[i];
   if (b.dataset.act === "launch") { mapShip = i; openTab("map"); toast(`Pick a zone for ${ship.name}`); }
   if (b.dataset.act === "refit") { yardShip = i; openTab("yard"); }
+  if (b.dataset.act === "fleet") openTab("fleet");
   if (b.dataset.act === "again" && ship.last) { const z = s.zones.find(q => q.name === ship.last.zone); if (z && launch(s, ship, z)) toast(`${ship.name} launched to ${z.name}`); }
   if (b.dataset.act === "go" || b.dataset.act === "ignore") {
     const r = answerSignal(s, ship, b.dataset.act === "go");
-    if (r && r.result === "win") toast(`Success! ${r.text}`); else if (r && r.result === "lose") toast(`No luck: ${r.text}`);
+    if (r && r.result !== "ignored" && navigator.vibrate) navigator.vibrate(r.result === "win" ? [40, 40, 40] : 150);
   }
   render(true);
 };
@@ -176,12 +200,12 @@ $("grid").onclick = e => {
 };
 $("inv").onclick = e => {
   const buy = e.target.closest("button[data-buy]");
-  if (buy) { e.stopPropagation(); if (buyModule(s, buy.dataset.buy)) { selMod = buy.dataset.buy; toast(`Bought a ${SF.modules[buy.dataset.buy].name}. Tap a grid slot to place it.`); } render(true); return; }
-  const m = e.target.closest(".mod[data-mod]"); if (m) { selMod = selMod === m.dataset.mod ? null : m.dataset.mod; render(true); }
+  if (buy) { e.stopPropagation(); if (buyModule(s, buy.dataset.buy)) { selMod = buy.dataset.buy; } render(true); return; }
+  const m = e.target.closest(".chip[data-mod]"); if (m) { selMod = selMod === m.dataset.mod ? null : m.dataset.mod; render(true); }
 };
 $("hull").onclick = e => {
   const b = e.target.closest("button"); if (!b) return;
-  if (b.dataset.act === "hull" && upgradeHull(s, shipOf(yardShip))) toast("Hull upgraded: more grid space!");
+  if (b.dataset.act === "hull" && upgradeHull(s, s.ships[+b.dataset.ship])) toast("Hull upgraded: more grid space!");
   if (b.dataset.act === "ship2" && buySecondShip(s)) { toast("A second ship joins your fleet: the Lantern"); yardShip = 1; }
   render(true);
 };
@@ -204,7 +228,7 @@ function render(force) {
   if (s.newSignal) { if (navigator.vibrate) navigator.vibrate(60); s.newSignal = null; force = true; }
 
   // ship cards (rebuilt only when something meaningful changes; bars update every frame)
-  const shipKey = s.ships.map(sh => [sh.name, !!sh.run, sh.run && sh.run.zone, sh.run && !!sh.run.signal, sh.repeat, sh.last && JSON.stringify(sh.last)].join("|")).join("#");
+  const shipKey = s.ships.map(sh => [sh.name, !!sh.run, sh.run && sh.run.zone, sh.run && !!sh.run.signal, sh.repeat, sh.last && JSON.stringify(sh.last), sh.sigResult && s.time - sh.sigResult.at < 9 ? sh.sigResult.at : 0].join("|")).join("#");
   if (keys.ships !== shipKey || force) {
     keys.ships = shipKey;
     $("ships").innerHTML = s.ships.map((sh, i) => {
@@ -216,6 +240,7 @@ function render(force) {
         ${sg ? `<div class="signal"><b>📶 ${sg.title}</b> <span class="dim" id="sg-${i}"></span><div>${sg.act}?</div>
           <div class="odds"><span class="good">${Math.round(sg.p * 100)}%: ${sg.win}</span><br><span class="bad">${Math.round((1 - sg.p) * 100)}%: ${sg.lose}</span></div>
           <div class="btns"><button class="go-btn" data-ship="${i}" data-act="go">Do it</button><button data-ship="${i}" data-act="ignore">Ignore (safe)</button></div></div>` : ""}
+        ${sh.sigResult && s.time - sh.sigResult.at < 9 && !sg ? `<div class="result ${sh.sigResult.kind}"><small>${sh.sigResult.title}</small>${sh.sigResult.kind === "win" ? "✅ " : sh.sigResult.kind === "lose" ? "💥 " : ""}${sh.sigResult.text}</div>` : ""}
         <div class="ship-row">${run ? "" : `<button class="go-btn" data-ship="${i}" data-act="launch">Launch</button>${sh.last ? `<button data-ship="${i}" data-act="again">Again: ${sh.last.zone}</button>` : ""}<button data-ship="${i}" data-act="refit">Refit</button>`}
           <label class="switch"><input type="checkbox" data-repeat="${i}" ${sh.repeat ? "checked" : ""}> Repeat route</label></div>${last}</div>`;
     }).join("");
@@ -223,7 +248,7 @@ function render(force) {
   s.ships.forEach((sh, i) => {
     const run = sh.run, z = run ? s.zones[run.zone] : null;
     $("bar-" + i).style.width = run ? Math.min(100, 100 * run.t / run.T) + "%" : "0";
-    $("st-" + i).textContent = run ? `${run.signal ? "Waiting for orders" : "→ " + z.name} · ${fmtT(run.T - run.t)} left` : "Docked";
+    $("st-" + i).textContent = run ? `→ ${z.name} · ${fmtT(run.T - run.t)} left` : "Docked";
     const sgEl = $("sg-" + i); if (sgEl && run && run.signal) sgEl.textContent = `(${fmtT(run.signal.left)} to answer)`;
   });
 
@@ -236,13 +261,14 @@ function render(force) {
     $("map").setAttribute("viewBox", `${-R} ${-R} ${2 * R} ${2 * R}`);
     let svg = "";
     for (let d = 1; d <= Math.min(7, Math.ceil(R)); d++) svg += `<circle cx="0" cy="0" r="${d}" fill="none" stroke="${d <= range ? "#3a5a8a" : "#1d2640"}" stroke-width="${(d === range ? 0.07 : 0.03) * f}" ${d === range ? `stroke-dasharray="${0.2 * f} ${0.15 * f}"` : ""}/>`;
-    svg += `<circle cx="0" cy="0" r="${0.3 * f}" fill="#9fd4ff"/><text x="0" y="${0.75 * f}" font-size="${0.36 * f}" fill="#8a97b2" text-anchor="middle">Mothership</text>`;
+    svg += `<circle cx="0" cy="0" r="${0.3 * f}" fill="#9fd4ff"/><text x="0" y="${0.12 * f}" font-size="${0.32 * f}" text-anchor="middle">🛸</text>`;
     for (const z of s.zones) {
       if (!z.known) continue;
       const T = SF.zoneTypes[z.type], reach = z.d <= range, sel = selZone === z.id;
       svg += `<g data-z="${z.id}" style="cursor:pointer"><circle cx="${z.x}" cy="${z.y}" r="${0.6 * f}" fill="transparent"/>
-        <circle cx="${z.x}" cy="${z.y}" r="${(sel ? 0.34 : 0.26) * f}" fill="${T.color}" opacity="${reach ? 1 : 0.35}" stroke="${sel ? "#fff" : "none"}" stroke-width="${0.06 * f}"/>
-        <text x="${z.x}" y="${z.y + 0.62 * f}" font-size="${0.3 * f}" fill="${reach ? "#cfd8ea" : "#5d6884"}" text-anchor="middle" style="pointer-events:none">${z.name}</text></g>`;
+        <circle cx="${z.x}" cy="${z.y}" r="${(sel ? 0.36 : 0.28) * f}" fill="${T.color}" opacity="${reach ? 1 : 0.3}" stroke="${sel ? "#fff" : z.visited ? "#ffffff55" : "none"}" stroke-width="${0.05 * f}"/>
+        <text x="${z.x}" y="${z.y + 0.11 * f}" font-size="${0.3 * f}" text-anchor="middle" opacity="${reach ? 1 : 0.4}" style="pointer-events:none">${T.icon}</text>
+        ${sel ? `<text x="${z.x}" y="${z.y + 0.72 * f}" font-size="${0.3 * f}" fill="#fff" font-weight="700" text-anchor="middle" style="pointer-events:none">${z.name}</text>` : ""}</g>`;
     }
     svg += `<g id="rk" style="pointer-events:none"></g>`;
     setHTML("map", svg, force);
@@ -276,17 +302,26 @@ function render(force) {
       return `<div class="cell full ${boosted ? "boosted" : ""}" data-i="${i}" style="background:${M.color}22;border-color:${M.color}66">${M.icon}<span class="nm">${M.name}</span></div>`;
     }).join(""));
     setHTML("stats", [["Speed", st.speed.toFixed(1)], ["Range", Math.floor(st.range)], ["Cargo", Math.round(st.cargo)], ["Scan", st.scan.toFixed(1)], ["Shield", st.shield.toFixed(1)], ["Lab", st.lab.toFixed(1)]]
-      .map(([k, v]) => `<span class="dim">${k}</span><b>${v}</b>`).join(""));
+      .map(([k, v]) => `<span>${k} <b>${v}</b></span>`).join(""));
     $("yard-note").textContent = ship.run ? `${ship.name} is out on a run. You can refit it when it docks.`
-      : selMod ? `Tap a slot to place the ${SF.modules[selMod].name}.` : "Tap a placed module to take it off. Pick a module on the right to place it. ✦ = getting a neighbour bonus.";
+      : "Tap a placed module to take it off. ✦ = getting a neighbour bonus.";
+    setHTML("modinfo", selMod ? `<b style="color:var(--text)">${SF.modules[selMod].icon} ${SF.modules[selMod].name}:</b> ${SF.modules[selMod].desc}. ${(s.inv[selMod] || 0) > 0 ? "Tap a slot to place it." : "Buy one to place it."}` : "Pick a module above to see what it does.");
     setHTML("inv", Object.keys(SF.modules).filter(id => moduleUnlocked(s, id)).map(id => {
       const M = SF.modules[id], have = s.inv[id] || 0;
-      return `<div class="mod ${selMod === id ? "sel" : ""}" data-mod="${id}"><b>${M.icon} ${M.name}</b> ${have ? `<span style="color:var(--gold)">×${have}</span>` : ""}<br>${M.desc}
-        <div class="row"><span>${costText(M.cost)}</span><button data-buy="${id}" ${afford(s, M.cost) ? "" : "disabled"}>Buy</button></div></div>`;
+      return `<div class="chip ${selMod === id ? "sel" : ""}" data-mod="${id}"><div class="ic">${M.icon}</div><b>${M.name}</b>${have ? `<span class="own">×${have} ready</span>` : costText(M.cost)}
+        <button data-buy="${id}" ${afford(s, M.cost) ? "" : "disabled"}>${have ? "Buy another" : "Buy"}</button></div>`;
     }).join(""));
-    const next = SF.hulls[ship.hull + 1];
-    setHTML("hull", `<div class="up"><div class="info"><b>${next ? `Bigger hull (${next.size}×${next.size})` : "Hull maxed"}</b>${ship.name} is ${n}×${n}. Modules stay in place.</div>${next ? `<button data-act="hull" ${afford(s, next.cost) && !ship.run ? "" : "disabled"}>${costText(next.cost)}</button>` : ""}</div>`
-      + (s.ships.length < 2 ? `<div class="up"><div class="info"><b>Second ship</b>Run two expeditions at once, with different jobs.</div><button data-act="ship2" ${afford(s, SF.secondShip) ? "" : "disabled"}>${costText(SF.secondShip)}</button></div>` : ""));
+  }
+
+  // fleet: hulls and ships
+  const anyUp = s.ships.some(sh => SF.hulls[sh.hull + 1] && afford(s, SF.hulls[sh.hull + 1].cost)) || (s.ships.length < 2 && afford(s, SF.secondShip));
+  if ($("page-fleet").classList.contains("on")) { s.fleetSeen = true; }
+  $("fleet-badge").hidden = !anyUp || $("page-fleet").classList.contains("on");
+  if ($("page-fleet").classList.contains("on")) {
+    setHTML("hull", s.ships.map((sh, i) => {
+      const next = SF.hulls[sh.hull + 1], n = gridSize(sh);
+      return `<div class="up"><div class="info"><b>🚀 ${sh.name}: ${next ? `bigger hull (${next.size}×${next.size})` : "hull maxed"}</b>Currently ${n}×${n}. Modules stay in place.${sh.run ? " Upgrade when it docks." : ""}</div>${next ? `<button data-act="hull" data-ship="${i}" ${afford(s, next.cost) && !sh.run ? "" : "disabled"}>${costText(next.cost)}</button>` : ""}</div>`;
+    }).join("") + (s.ships.length < 2 ? `<div class="up"><div class="info"><b>Second ship</b>Run two expeditions at once, with different jobs (a hauler and a research ship, say).</div><button data-act="ship2" ${afford(s, SF.secondShip) ? "" : "disabled"}>${costText(SF.secondShip)}</button></div>` : ""));
   }
 
   // research

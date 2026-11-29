@@ -11,10 +11,10 @@ const SF = {
     reactor: { name: "Reactor",   icon: "⚛", color: "#ff5d8f", cost: { metal: 40, exotic: 20 },   desc: "Every module next to it works 30% better", research: "reactor" },
   },
   zoneTypes: {
-    asteroid: { name: "Asteroid field", color: "#c9a26b", metal: 1.0, exotic: 0.05, data: 0.05, danger: 0 },
-    nebula:   { name: "Nebula",         color: "#b08cff", metal: 0.2, exotic: 0.6,  data: 0.2,  danger: 1 },
-    anomaly:  { name: "Anomaly",        color: "#62e0d0", metal: 0.1, exotic: 0.2,  data: 1.0,  danger: 1 },
-    rad:      { name: "Radiation belt", color: "#ff7a5c", metal: 0.4, exotic: 1.0,  data: 0.2,  danger: 2 },
+    asteroid: { name: "Asteroid field", icon: "⛏", color: "#c9a26b", metal: 1.0, exotic: 0.05, data: 0.05, danger: 0 },
+    nebula:   { name: "Nebula",         icon: "✨", color: "#b08cff", metal: 0.2, exotic: 0.6,  data: 0.2,  danger: 1 },
+    anomaly:  { name: "Anomaly",        icon: "🧬", color: "#62e0d0", metal: 0.1, exotic: 0.2,  data: 1.0,  danger: 1 },
+    rad:      { name: "Radiation belt", icon: "☢", color: "#ff7a5c", metal: 0.4, exotic: 1.0,  data: 0.2,  danger: 2 },
   },
   baseTime: 30, distTime: 40,     // run seconds = (30 + 40 × distance) ÷ speed
   richBase: 12, richGrowth: 1.5,  // loot before cargo limits = 12 × 1.5^distance × type share
@@ -27,7 +27,7 @@ const SF = {
     charts:  { name: "Deep charts",      cost: 60, desc: "Reveals two distant zones" },
     signals: { name: "Signal analysis",  cost: 80, desc: "+15% success on every signal gamble" },
   },
-  signalChance: 0.65, signalWindow: 25,
+  signalChance: 0.65, signalWindow: 15, signalMinRun: 45,   // signals only on trips of 45 s or more, and the ship keeps flying while you decide
 };
 SF.zoneNames = ["Kestrel", "Ophir", "Vanta", "Mire", "Halcyon", "Tethys", "Corvid", "Zenith", "Umbra", "Lyra", "Pyxis", "Draco", "Nadir", "Cinder", "Aster", "Orrery"];
 SF.shipNames = ["Wayfarer", "Lantern"];
@@ -107,7 +107,7 @@ function launch(s, ship, z, rng) {
   rng = rng || Math.random;
   const T = runTime(s, ship, z);
   ship.run = { zone: z.id, t: 0, T, mods: { loot: 1, time: 1, bonus: { metal: 0, exotic: 0, data: 0 } },
-    signalAt: rng() < SF.signalChance ? T * (0.25 + rng() * 0.4) : null, signal: null, signalDone: false };
+    signalAt: T >= SF.signalMinRun && rng() < SF.signalChance ? Math.min(T * (0.2 + rng() * 0.35), T - SF.signalWindow - 5) : null, signal: null, signalDone: false };
   return true;
 }
 // ----- Signals: risk vs reward with open odds; ignoring is always safe -----
@@ -127,13 +127,25 @@ function answerSignal(s, ship, go, rng) {
   rng = rng || Math.random;
   const sg = run.signal, z = s.zones[run.zone], rich = SF.richBase * Math.pow(SF.richGrowth, z.d) * z.rich;
   run.signal = null; run.signalDone = true;
-  if (!go) return { result: "ignored" };
-  const ok = rng() < sg.p;
+  if (!go) { ship.sigResult = { kind: "ignored", title: sg.title, text: "Ignored: carried on safely", at: s.time }; return { result: "ignored" }; }
+  const ok = rng() < sg.p, left = Math.max(0, run.T - run.t);
   s.failStreak = ok ? 0 : s.failStreak + 1;
-  if (sg.kind === "derelict") { run.T *= 1.3; if (ok) run.mods.bonus.exotic += rich * 0.4; else run.mods.loot *= 0.8; }
-  if (sg.kind === "storm") { if (ok) run.T *= 0.7; else run.mods.loot *= 0.7; }
-  if (sg.kind === "strange") { if (ok) run.mods.bonus.data += rich * 0.3 + 3; else run.T *= 1.2; }
-  return { result: ok ? "win" : "lose", text: ok ? sg.win : sg.lose };
+  let text;
+  if (sg.kind === "derelict") {
+    const extra = left * 0.3; run.T += extra;
+    if (ok) { const b = Math.round(rich * 0.4); run.mods.bonus.exotic += b; text = `Salvaged +${b} ✨ exotic (trip +${Math.round(extra)}s)`; }
+    else { run.mods.loot *= 0.8; text = `Hull scraped: −20% loot (trip +${Math.round(extra)}s)`; }
+  }
+  if (sg.kind === "storm") {
+    if (ok) { const cut = left * 0.3; run.T -= cut; text = `Through the storm: ${Math.round(cut)}s faster`; }
+    else { run.mods.loot *= 0.7; text = "Storm damage: −30% loot"; }
+  }
+  if (sg.kind === "strange") {
+    if (ok) { const b = Math.round(rich * 0.3 + 3); run.mods.bonus.data += b; text = `Decoded it: +${b} 🧬 data`; }
+    else { const extra = left * 0.2; run.T += extra; text = `Wild goose chase: trip +${Math.round(extra)}s`; }
+  }
+  ship.sigResult = { kind: ok ? "win" : "lose", title: sg.title, text, at: s.time };
+  return { result: ok ? "win" : "lose", text };
 }
 function finishRun(s, ship, rng) {
   const run = ship.run, z = s.zones[run.zone], L = zoneLoot(s, ship, z), st = shipStats(s, ship);
@@ -145,6 +157,7 @@ function finishRun(s, ship, rng) {
   const found = [];
   const hidden = s.zones.filter(q => !q.known && q.d <= z.d + 1);
   if (hidden.length && rng() < 0.35 + 0.2 * st.scan) { const q = hidden[Math.floor(rng() * hidden.length)]; q.known = true; found.push(q.name); }
+  z.visited = true;
   ship.last = { zone: z.name, got, found };
   ship.run = null;
   s.justReturned = (s.justReturned || []).concat([ship.name]);
@@ -155,9 +168,9 @@ function stepSF(s, dt, rng) {
   s.time += dt;
   for (const ship of s.ships) {
     const run = ship.run; if (!run) continue;
-    if (run.signal) { run.signal.left -= dt; if (run.signal.left <= 0) answerSignal(s, ship, false, rng); continue; }   // the ship waits for your answer, briefly
-    run.t += dt;
-    if (!run.signalDone && run.signalAt != null && run.t >= run.signalAt) { run.signal = makeSignal(s, ship, rng); s.newSignal = ship.name; continue; }
+    run.t += dt;   // the ship keeps flying while a signal is open
+    if (run.signal) { run.signal.left -= dt; if (run.signal.left <= 0 || run.t >= run.T - 1) answerSignal(s, ship, false, rng); }
+    if (!run.signalDone && !run.signal && run.signalAt != null && run.t >= run.signalAt) { run.signal = makeSignal(s, ship, rng); s.newSignal = ship.name; continue; }
     if (run.t >= run.T) finishRun(s, ship, rng);
   }
 }
