@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "Starfarer: shields get +40% next to a reactor";
+const LATEST_UPDATE = "Starfarer: separate fly-out, harvest and return bars, per-unit loot rolls, cleaner ship buttons";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {

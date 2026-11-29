@@ -198,12 +198,17 @@ function stepSF(s, dt, rng) {
     if (run.phase === "harvest") {
       const z = s.zones[run.zone], st = shipStats(s, ship), cap = st.cargo, T = SF.zoneTypes[z.type];
       if (run.pause > 0) { run.pause -= dt; continue; }
-      const units = Math.min(harvestRate(s, ship, z) * run.mult.rate * dt, Math.max(0, cap - loadTotal(run)));
-      const p = specialOdds(s, ship, z);
-      if (T.special === "data") { run.load.metal += units * (1 - p); run.load.data += units * p; run.filled += units * p; }
-      else { run.load.metal += units * (1 - p); run.load.exotic += units * p; }
-      run.load.data += units * st.lab * 0.04 * (z.type === "anomaly" ? 3 : 1);
-      if (rng() < units * 0.004 * st.scan * z.d) run.rare += Math.round(3 + 2 * z.d);   // rare find: a lump of exotic
+      // harvesting happens in ticks: every unit pulled aboard is rolled (e.g. 95% metal, 5% exotic)
+      run.acc = (run.acc || 0) + harvestRate(s, ship, z) * run.mult.rate * dt;
+      const p = specialOdds(s, ship, z), dataChance = st.lab * 0.04 * (z.type === "anomaly" ? 3 : 1);
+      while (run.acc >= 1 && loadTotal(run) < cap) {
+        run.acc -= 1;
+        const special = rng() < p;
+        if (special) { if (T.special === "data") { run.load.data++; run.filled++; } else run.load.exotic++; run.lastDrop = { kind: T.special, at: s.time }; }
+        else { run.load.metal++; if (!run.lastDrop || s.time - run.lastDrop.at > 0.8) run.lastDrop = { kind: "metal", at: s.time }; }
+        if (rng() < dataChance) { run.load.data++; run.lastDrop = { kind: "data", at: s.time }; }   // labs pick up data alongside
+        if (rng() < 0.004 * st.scan * z.d) { const lump = Math.round(3 + 2 * z.d); run.rare += lump; run.lastDrop = { kind: "rare", at: s.time, n: lump }; }
+      }
       if (!run.signalDone && !run.signal && run.signalAt != null && run.t >= run.signalAt) { run.signal = makeSignal(s, ship, rng); s.newSignal = ship.name; }
       if (loadTotal(run) >= cap - 1e-6) { if (run.signal) answerSignal(s, ship, false, rng); run.phase = "back"; run.t = 0; run.backT = run.fly; }
       continue;

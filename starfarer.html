@@ -22,6 +22,15 @@
   .ship-head { display:flex; justify-content:space-between; align-items:center; gap:8px; }
   .ship-head b { font-size:1.02rem; }
   .status { font-size:.8rem; color:var(--dim); }
+  .legs { display:grid; grid-template-columns:1fr 1.6fr 1fr; gap:5px; margin:8px 0 6px; }
+  .leg { font-size:.68rem; color:var(--dim); }
+  .leg .lb { display:flex; justify-content:space-between; gap:4px; margin-bottom:3px; }
+  .leg .tr { height:6px; background:#070a12; border-radius:4px; overflow:hidden; }
+  .leg .tr > div { height:100%; width:0; background:#2c3a5a; }
+  .leg.now { color:var(--text); font-weight:700; } .leg.now .tr > div { background:linear-gradient(90deg, #4fa3ff, #9fd4ff); }
+  .leg.done .tr > div { width:100% !important; background:#2f6a4c; }
+  .drop { display:inline-block; animation:dropin .5s ease-out; font-weight:800; }
+  @keyframes dropin { from { transform:scale(1.8); opacity:0; } to { transform:scale(1); opacity:1; } }
   .prog { height:7px; background:#070a12; border-radius:5px; overflow:hidden; margin:8px 0 6px; }
   .prog > div { height:100%; background:linear-gradient(90deg, #4fa3ff, #9fd4ff); }
   .ship-row { display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-top:6px; }
@@ -129,11 +138,11 @@
   </section>
   <section class="page" id="page-fleet"><div id="hull"></div></section>
   <section class="page" id="page-lab"><div id="research"></div></section>
-  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v2 (harvesting)</span><button id="reset">Restart prototype</button></footer>
+  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v2.1</span><button id="reset">Restart prototype</button></footer>
 </main>
 <div class="toast" id="toast"></div>
 
-<script src="starfarer-core.js?v=248"></script>
+<script src="starfarer-core.js?v=249"></script>
 <script>
 const SAVE_KEY = "dragonFarmIdle_sfproto";
 const $ = id => document.getElementById(id);
@@ -172,7 +181,7 @@ function openTab(tab) {
 $("ships").onclick = e => {
   const b = e.target.closest("button"); if (!b) return;
   const i = +b.dataset.ship, ship = s.ships[i];
-  if (b.dataset.act === "launch") { mapShip = i; openTab("map"); toast(`Pick a zone for ${ship.name}`); }
+  if (b.dataset.act === "launch") { mapShip = i; openTab("map"); $("map").scrollIntoView({ behavior: "smooth", block: "center" }); }
   if (b.dataset.act === "refit") { yardShip = i; openTab("yard"); }
   if (b.dataset.act === "fleet") openTab("fleet");
   if (b.dataset.act === "recall" && recall(s, ship)) toast(`${ship.name} is heading home with what it has`);
@@ -238,24 +247,38 @@ function render(force) {
       const st = shipStats(s, sh), run = sh.run, z = run ? s.zones[run.zone] : null, sg = run && run.signal;
       const last = sh.last ? `<div class="last">Last: ${sh.last.zone} · ⛏ ${sh.last.got.metal} ✨ ${sh.last.got.exotic} 🧬 ${sh.last.got.data}${sh.last.found.length ? " · found " + sh.last.found.join(", ") : ""}</div>` : "";
       return `<div class="card"><div class="ship-head"><b>🚀 ${sh.name}</b><span class="status" id="st-${i}"></span></div>
-        <div class="prog"><div id="bar-${i}"></div></div>
+        ${run ? `<div class="legs" id="legs-${i}"><div class="leg" id="lo-${i}"><div class="lb"><span>Fly out</span><span></span></div><div class="tr"><div></div></div></div><div class="leg" id="lh-${i}"><div class="lb"><span>Harvest</span><span></span></div><div class="tr"><div></div></div></div><div class="leg" id="lr-${i}"><div class="lb"><span>Return</span><span></span></div><div class="tr"><div></div></div></div></div>` : ""}
         <div class="dim" style="font-size:.75rem">Speed ${st.speed.toFixed(1)} · Range ${Math.floor(st.range)} · Cargo ${Math.round(st.cargo)} · Scan ${st.scan.toFixed(1)} · Shield ${st.shield.toFixed(1)} · Lab ${st.lab.toFixed(1)} · Drill ${st.drill.toFixed(1)}</div>
         ${run ? `<div class="dim" style="font-size:.78rem;margin-top:4px" id="hold-${i}"></div>` : ""}
         ${sg ? `<div class="signal"><b>📶 ${sg.title}</b> <span class="dim" id="sg-${i}"></span><div>${sg.act}?</div>
           <div class="odds"><span class="good">${Math.round(sg.p * 100)}%: ${sg.win}</span><br><span class="bad">${Math.round((1 - sg.p) * 100)}%: ${sg.lose}</span></div>
           <div class="btns"><button class="go-btn" data-ship="${i}" data-act="go">Do it</button><button data-ship="${i}" data-act="ignore">Ignore (safe)</button></div></div>` : ""}
         ${sh.sigResult && s.time - sh.sigResult.at < 9 && !sg ? `<div class="result ${sh.sigResult.kind}"><small>${sh.sigResult.title}</small>${sh.sigResult.kind === "win" ? "✅ " : sh.sigResult.kind === "lose" ? "💥 " : ""}${sh.sigResult.text}</div>` : ""}
-        <div class="ship-row">${run ? (run.phase !== "back" ? `<button data-ship="${i}" data-act="recall">Recall now</button>` : "") : `<button class="go-btn" data-ship="${i}" data-act="launch">Launch</button>${sh.last ? `<button data-ship="${i}" data-act="again">Again: ${sh.last.zone}</button>` : ""}<button data-ship="${i}" data-act="refit">Refit</button>`}
+        <div class="ship-row">${run ? (run.phase !== "back" ? `<button data-ship="${i}" data-act="recall">Recall now</button>` : "") : `${sh.last ? `<button class="go-btn" data-ship="${i}" data-act="again">Send again: ${sh.last.zone}</button>` : ""}<button class="${sh.last ? "" : "go-btn"}" data-ship="${i}" data-act="launch">Choose a zone</button><button data-ship="${i}" data-act="refit">Refit</button>`}
           <label class="switch"><input type="checkbox" data-repeat="${i}" ${sh.repeat ? "checked" : ""}> Repeat route</label></div>${last}</div>`;
     }).join("");
   }
   s.ships.forEach((sh, i) => {
     const run = sh.run, z = run ? s.zones[run.zone] : null;
-    $("bar-" + i).style.width = run ? Math.min(100, 100 * runProgress(s, sh)) + "%" : "0";
+    if (run) {
+      const cap = shipStats(s, sh).cargo, rate = harvestRate(s, sh, z) * run.mult.rate, legs = [["lo", "out"], ["lh", "harvest"], ["lr", "back"]], order = ["out", "harvest", "back"];
+      legs.forEach(([id, ph]) => {
+        const el = $(id + "-" + i); if (!el) return;
+        const idx = order.indexOf(ph), cur = order.indexOf(run.phase);
+        el.className = "leg" + (idx < cur ? " done" : idx === cur ? " now" : "");
+        let pct = 0, label = "";
+        if (ph === "out") { pct = run.phase === "out" ? run.t / run.fly : 1; label = run.phase === "out" ? fmtT(run.fly - run.t) : "✓"; }
+        if (ph === "harvest") { pct = run.phase === "harvest" ? loadTotal(run) / cap : run.phase === "back" ? 1 : 0;
+          label = run.phase === "out" ? "~" + fmtT(cap / rate) : run.phase === "harvest" ? `${Math.floor(loadTotal(run))}/${Math.round(cap)}` : "✓"; }
+        if (ph === "back") { const bt = run.backT || run.fly; pct = run.phase === "back" ? run.t / bt : 0; label = run.phase === "back" ? fmtT(bt - run.t) : fmtT(run.fly); }
+        el.querySelector(".tr > div").style.width = Math.min(100, pct * 100) + "%";
+        el.querySelector(".lb span:last-child").textContent = label;
+      });
+    }
     $("st-" + i).textContent = !run ? "Docked" : run.phase === "out" ? `Flying to ${z.name} · ${fmtT(timeLeft(s, sh))} left`
       : run.phase === "harvest" ? `Harvesting at ${z.name} · ${fmtT(timeLeft(s, sh))} left` : `Returning home · ${fmtT(timeLeft(s, sh))}`;
     const hold = $("hold-" + i);
-    if (hold && run) hold.innerHTML = `Hold <b style="color:var(--text)">${Math.floor(loadTotal(run))}/${Math.round(shipStats(s, sh).cargo)}</b> · <span style="color:var(--metal)">⛏ ${Math.floor(run.load.metal)}</span> <span style="color:var(--exotic)">✨ ${Math.floor(run.load.exotic)}</span> <span style="color:var(--data)">🧬 ${Math.floor(run.load.data)}</span>${run.rare ? ` <span style="color:var(--gold)">💎 rare find!</span>` : ""}`;
+    if (hold && run) hold.innerHTML = `Hold <b style="color:var(--text)">${Math.floor(loadTotal(run))}/${Math.round(shipStats(s, sh).cargo)}</b> · <span style="color:var(--metal)">⛏ ${Math.floor(run.load.metal)}</span> <span style="color:var(--exotic)">✨ ${Math.floor(run.load.exotic)}</span> <span style="color:var(--data)">🧬 ${Math.floor(run.load.data)}</span>${run.rare ? ` <span style="color:var(--gold)">💎 +${run.rare}</span>` : ""}${run.lastDrop && s.time - run.lastDrop.at < 0.6 ? ` <span class="drop" style="color:${{ metal: "var(--metal)", exotic: "var(--exotic)", data: "var(--data)", rare: "var(--gold)" }[run.lastDrop.kind]}">+${{ metal: "⛏", exotic: "✨", data: "🧬", rare: "💎 rare!" }[run.lastDrop.kind]}</span>` : ""}`;
     const sgEl = $("sg-" + i); if (sgEl && run && run.signal) sgEl.textContent = `(${fmtT(run.signal.left)} to answer)`;
   });
 
@@ -286,7 +309,7 @@ function render(force) {
     rk = rk.replace(/stroke-width="0.04"/g, `stroke-width="${0.04 * f}"`).replace(/font-size="0.5"/g, `font-size="${0.45 * f}"`);
     if ($("rk")) $("rk").innerHTML = rk;
     const z = selZone != null ? s.zones[selZone] : null;
-    if (!z) setHTML("zinfo", `<span class="dim">Tap a zone on the map. Solid zones are in ${ship.name}'s range (${range}); faded ones need more fuel tanks. Explore to discover more zones.</span>`);
+    if (!z) setHTML("zinfo", `<span class="dim">Tap a zone, then send ${ship.name} from here. Solid zones are in range (${range}); faded ones need more fuel tanks. Explore to discover more zones.</span>`);
     else {
       const T = SF.zoneTypes[z.type], L = zoneLoot(s, ship, z), reach = canReach(s, ship, z), st = shipStats(s, ship);
       const spIcon = T.special === "data" ? "🧬 data" : "✨ exotic";
