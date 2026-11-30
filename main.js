@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "Starfarer v3.2.3: ring layouts follow a rule: the zone type missing from one ring always appears on the next, so no type is skipped twice in a row. Ring 2 always has a lab zone.";
+const LATEST_UPDATE = "Starfarer v3.2.4: Mk II and Mk III upgrades cost more exotic (roughly 2–3× before), so exotic is what you save up for.";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {

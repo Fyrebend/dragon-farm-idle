@@ -158,8 +158,9 @@ function bpTier(s, base) { return (s.bp[base] && s.bp[base].tier) || 1; }   // b
 function tierCost(base, tier) {
   const c = SF.modules[base].cost;
   if (tier === 1) return Object.assign({}, c);
-  if (tier === 2) return { metal: c.metal * 3, exotic: (c.exotic || 0) * 3 + 15 };
-  return { metal: c.metal * 8, exotic: (c.exotic || 0) * 8 + 60, data: 40, iso: 3 };   // Mk III needs a few isotopes (radiation belts)
+  // upgrades lean on exotic (metal is the easy resource): more exotic for pricier modules
+  if (tier === 2) return { metal: c.metal * 3, exotic: (c.exotic || 0) * 3 + 25 + Math.round(c.metal * 0.6) };
+  return { metal: c.metal * 8, exotic: (c.exotic || 0) * 8 + 60 + Math.round(c.metal * 2), data: 40, iso: 3 };   // Mk III needs a few isotopes (radiation belts)
 }
 // Buying more of the same module gets pricier: the first two (per ship) cost the base price, then each copy is 60% more than the last
 SF.costRamp = 1.6; SF.freeCopies = 2;
