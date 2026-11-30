@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "Starfarer v2.15: harvesting is 50% slower (drills matter more); costs and rare odds retuned. The trip bar only shows crates; a ❔ means something rare is aboard.";
+const LATEST_UPDATE = "Starfarer v2.16: star map ring navigator. Pick a distance with ◀ ▶ to focus that ring (one ring either side); inner rings shrink toward home.";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {

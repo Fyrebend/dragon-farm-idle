@@ -50,7 +50,10 @@
   .relic .ri { font-size:1.4rem; display:block; } .relic.have { border-color:#6b4f1e; color:var(--text); background:#1d1a12; }
   .bps { display:grid; grid-template-columns:repeat(2, 1fr); gap:6px; margin-top:6px; font-size:.75rem; }
   .bps div { background:#111827; border:1px solid var(--line); border-radius:8px; padding:5px 8px; }
-  #trips { position:absolute; top:6px; left:6px; right:6px; display:flex; flex-direction:column; gap:4px; pointer-events:none; }
+  #ringnav { position:absolute; top:6px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:6px; background:rgba(12,17,30,.88); border:1px solid var(--line); border-radius:999px; padding:3px 4px; font-size:.78rem; font-weight:700; z-index:2; }
+  #ringnav button { width:30px; height:26px; padding:0; border-radius:999px; font-size:.8rem; min-height:0; }
+  #ringnav span { min-width:84px; text-align:center; }
+  #trips { position:absolute; top:42px; left:6px; right:6px; display:flex; flex-direction:column; gap:4px; pointer-events:none; }
   .trip { pointer-events:auto; background:rgba(12,17,30,.88); border:1px solid var(--line); border-radius:10px; padding:5px 8px 6px; backdrop-filter:blur(3px); }
   .trip.sig { border-color:#c9922e; animation:pulse 1.2s ease-in-out infinite; cursor:pointer; }
   @keyframes pulse { 50% { box-shadow:0 0 0 3px rgba(201,146,46,.35); } }
@@ -178,7 +181,7 @@
   </div>
   <section class="page on" id="page-map">
     <div class="mapstats" id="map-pick"></div>
-    <div class="mapwrap"><svg class="map" id="map" viewBox="-4 -4 8 8"></svg><div id="trips"></div>
+    <div class="mapwrap"><svg class="map" id="map" viewBox="-4 -4 8 8"></svg><div id="ringnav"><button data-ring="-1">◀</button><span id="ring-lbl">Distance 1</span><button data-ring="1">▶</button></div><div id="trips"></div>
       <div class="legend"><span>⛏ Metal</span><span>✨ Exotic</span><span>🧬 Data</span><span>☢ Exotic, dangerous</span></div></div>
     <div class="card zinfo" id="zinfo"></div>
   </section>
@@ -193,12 +196,12 @@
   </section>
   <section class="page" id="page-fleet"><div id="hull"></div></section>
   <section class="page" id="page-lab"><div id="research"></div></section>
-  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v2.15</span><button id="reset">Restart prototype</button></footer>
+  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v2.16</span><button id="reset">Restart prototype</button></footer>
 </main>
 <div class="sheet-bg" id="sheet-bg"><div class="sheet" id="sheet"></div></div>
 <div class="toast" id="toast"></div>
 
-<script src="starfarer-core.js?v=267"></script>
+<script src="starfarer-core.js?v=268"></script>
 <script>
 const SAVE_KEY = "dragonFarmIdle_sfproto";
 const $ = id => document.getElementById(id);
@@ -238,7 +241,7 @@ function modName(k) { const t = tierOf(k); return modDef(k).name + (t > 1 ? " " 
 function costText(c) { return Object.keys(c).map(k => `${fmt(c[k])} ${k === "metal" ? "⛏" : k === "exotic" ? "✨" : "🧬"}`).join(" "); }
 let toastT; function toast(m) { const t = $("toast"); t.textContent = m; t.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), 2600); }
 
-let mapShip = 0, yardShip = 0, selZone = null, selMod = null;
+let mapShip = 0, yardShip = 0, selZone = null, selMod = null, mapFocus = null;
 const shipOf = i => s.ships[Math.min(i, s.ships.length - 1)];
 
 // ----- Actions -----
@@ -260,6 +263,13 @@ $("trips").onclick = e => {
 $("map-pick").addEventListener("click", e => { const c = e.target.closest(".chip2"); if (c) toast(c.title + ": " + ({ Range: "how far it can fly (fuel tanks)", Speed: "shorter flights (engines)", Cargo: "hold size (cargo bays)", Drill: "harvest speed (drills)", Shield: "safe in dangerous zones (shields)", Scan: "rare finds and discoveries (scanners)" })[c.title]); });
 $("map-pick").onclick = e => { const b = e.target.closest("button[data-s]"); if (b) { mapShip = +b.dataset.s; const sh = shipOf(mapShip); if (sh.run) selZone = sh.run.zone; render(true); } };
 $("yard-pick").onclick = e => { const b = e.target.closest("button[data-s]"); if (b) { yardShip = +b.dataset.s; render(true); } };
+$("ringnav").onclick = e => { const b = e.target.closest("button[data-ring]"); if (!b) return; mapFocus = Math.max(1, Math.min(maxRing(), curFocus() + +b.dataset.ring)); render(true); };
+function maxRing() { return Math.max(1, ...s.zones.filter(q => q.known).map(q => q.d)); }
+function curFocus() {   // the ring the map centres on: chosen with the arrows, otherwise the ship's current zone, the selected zone, or its range
+  if (mapFocus != null) return Math.min(mapFocus, maxRing());
+  const sh = shipOf(mapShip), z = sh.run ? s.zones[sh.run.zone] : selZone != null ? s.zones[selZone] : null;
+  return Math.max(1, Math.min(maxRing(), z ? z.d : Math.floor(shipStats(s, sh).range)));
+}
 $("map").onclick = e => { const g = e.target.closest("[data-z]"); if (g) { selZone = +g.dataset.z; render(true); } };
 $("zinfo").onchange = e => { const c = e.target.closest("input[data-repeat]"); if (c) s.ships[+c.dataset.repeat].repeat = c.checked; };
 $("zinfo").onclick = e => {
@@ -527,27 +537,35 @@ function render(force) {
       setHTML("map-pick", (s.ships.length > 1 ? `<span class="ships">${s.ships.map((x, i) => `<button data-s="${i}" class="${i === Math.min(mapShip, s.ships.length - 1) ? "on" : ""}">${x.name}${x.run && x.run.signal ? " 📶" : x.run ? " 🚀" : ""}</button>`).join("")}</span>` : "")
         + c("⛽", "Range", Math.floor(st.range)) + c("🔥", "Speed", st.speed.toFixed(1)) + c("📦", "Cargo", Math.round(st.cargo)) + c("⛏", "Drill", st.drill.toFixed(1)) + c("🛡", "Shield", st.shield.toFixed(1)) + c("📡", "Scan", st.scan.toFixed(1))); }
     const ship = shipOf(mapShip), range = Math.floor(shipStats(s, ship).range);
-    // zoom to fit the zones you know (plus your range ring)
-    const maxD = Math.max(range, ...s.zones.filter(q => q.known).map(q => q.d)), R = Math.min(8.5, maxD + 1.3), f = R / 8.5 * 1.6;
-    const bt = 0.12 * s.ships.length, bl = 0.08, bb = bt + bl, pad = 2 * R * bb / (1 - bb), padTop = pad * bt / bb;
+    // ring navigator: focus one ring with one either side; inner rings squeeze into a band near home, outer ones are hidden
+    const top = maxRing(), foc = curFocus(), lo = top <= 3 ? 1 : Math.max(1, Math.min(foc - 1, top - 2)), hi = top <= 3 ? top : Math.min(top, lo + 2);
+    const r0 = lo > 1 ? 0.9 : 0, rad = d => d < lo ? r0 * d / lo : d > hi ? r0 + (hi - lo + 1) + 0.9 : r0 + (d - lo + 1);
+    const pos = q => { const a = Math.atan2(q.y, q.x), r = rad(q.d); return [Math.cos(a) * r, Math.sin(a) * r]; };
+    const R = rad(hi) + 1.2, f = Math.max(0.75, R / 8.5 * 1.6);
+    $("ring-lbl").textContent = `Distance ${foc}`;
+    $("ringnav").querySelector('[data-ring="-1"]').disabled = foc <= 1; $("ringnav").querySelector('[data-ring="1"]').disabled = foc >= top;
+    const bt = 0.1 + 0.12 * s.ships.length, bl = 0.08, bb = bt + bl, pad = 2 * R * bb / (1 - bb), padTop = pad * bt / bb;
     $("map").setAttribute("viewBox", `${-R - pad / 2} ${-R - padTop} ${2 * R + pad} ${2 * R + pad}`);
     let svg = "";
-    for (let d = 1; d <= Math.min(7, Math.ceil(R)); d++) svg += `<circle cx="0" cy="0" r="${d}" fill="none" stroke="${d <= range ? "#3a5a8a" : "#1d2640"}" stroke-width="${(d === range ? 0.07 : 0.03) * f}" ${d === range ? `stroke-dasharray="${0.2 * f} ${0.15 * f}"` : ""}/>`;
+    if (r0) svg += `<circle cx="0" cy="0" r="${r0}" fill="#141d33" stroke="#1d2640" stroke-width="${0.03 * f}" stroke-dasharray="${0.08 * f} ${0.08 * f}"/>`;
+    for (let d = lo; d <= hi; d++) svg += `<circle cx="0" cy="0" r="${rad(d)}" fill="none" stroke="${d <= range ? "#3a5a8a" : "#1d2640"}" stroke-width="${(d === range ? 0.07 : d === foc ? 0.05 : 0.03) * f}" ${d === range ? `stroke-dasharray="${0.2 * f} ${0.15 * f}"` : ""}/>
+      <text x="${0.18 * f}" y="${-rad(d) - 0.06 * f}" font-size="${0.24 * f}" fill="#5a6a8a" text-anchor="middle" style="pointer-events:none">${d}</text>`;
     svg += `<circle cx="0" cy="0" r="${0.3 * f}" fill="#9fd4ff"/><text x="0" y="${0.12 * f}" font-size="${0.32 * f}" text-anchor="middle">🛸</text>`;
     for (const z of s.zones) {
-      if (!z.known) continue;
-      const T = SF.zoneTypes[z.type], reach = z.d <= range, sel = selZone === z.id;
-      svg += `<g data-z="${z.id}" style="cursor:pointer"><circle cx="${z.x}" cy="${z.y}" r="${0.6 * f}" fill="transparent"/>${z.chart ? `<circle cx="${z.x}" cy="${z.y}" r="${0.5 * f}" fill="none" stroke="#ffd27a" stroke-width="${0.05 * f}" stroke-dasharray="${0.12 * f} ${0.1 * f}"><animate attributeName="r" values="${0.42 * f};${0.58 * f};${0.42 * f}" dur="2s" repeatCount="indefinite"/></circle>` : ""}
-        <circle cx="${z.x}" cy="${z.y}" r="${(sel ? 0.36 : 0.28) * f}" fill="${T.color}" opacity="${reach ? 1 : 0.3}" stroke="${sel ? "#fff" : z.visited ? "#ffffff55" : "none"}" stroke-width="${0.05 * f}"/>
-        <text x="${z.x}" y="${z.y + 0.11 * f}" font-size="${0.3 * f}" text-anchor="middle" opacity="${reach ? 1 : 0.4}" style="pointer-events:none">${T.icon}</text>
-        ${sel ? `<text x="${z.x}" y="${z.y + 0.72 * f}" font-size="${0.3 * f}" fill="#fff" font-weight="700" text-anchor="middle" style="pointer-events:none">${z.name}</text>` : ""}</g>`;
+      if (!z.known || z.d > hi) continue;
+      const T = SF.zoneTypes[z.type], reach = z.d <= range, sel = selZone === z.id, [zx, zy] = pos(z);
+      if (z.d < lo) { svg += `<circle cx="${zx}" cy="${zy}" r="${0.1 * f}" fill="${T.color}" opacity="${sel ? 0.9 : 0.45}" data-z="${z.id}" style="cursor:pointer"/>`; continue; }
+      svg += `<g data-z="${z.id}" style="cursor:pointer"><circle cx="${zx}" cy="${zy}" r="${0.6 * f}" fill="transparent"/>${z.chart ? `<circle cx="${zx}" cy="${zy}" r="${0.5 * f}" fill="none" stroke="#ffd27a" stroke-width="${0.05 * f}" stroke-dasharray="${0.12 * f} ${0.1 * f}"><animate attributeName="r" values="${0.42 * f};${0.58 * f};${0.42 * f}" dur="2s" repeatCount="indefinite"/></circle>` : ""}
+        <circle cx="${zx}" cy="${zy}" r="${(sel ? 0.36 : 0.28) * f}" fill="${T.color}" opacity="${reach ? 1 : 0.3}" stroke="${sel ? "#fff" : z.visited ? "#ffffff55" : "none"}" stroke-width="${0.05 * f}"/>
+        <text x="${zx}" y="${zy + 0.11 * f}" font-size="${0.3 * f}" text-anchor="middle" opacity="${reach ? 1 : 0.4}" style="pointer-events:none">${T.icon}</text>
+        ${sel ? `<text x="${zx}" y="${zy + 0.72 * f}" font-size="${0.3 * f}" fill="#fff" font-weight="700" text-anchor="middle" style="pointer-events:none">${z.name}</text>` : ""}</g>`;
     }
     svg += `<g id="rk" style="pointer-events:none"></g>`;
     setHTML("map", svg, force);
     // ships moving on the map: redrawn every frame in their own layer so taps on zones are never lost
     let rk = "";
-    s.ships.forEach(sh => { if (sh.run) { const r = sh.run, z = s.zones[r.zone], k = r.phase === "out" ? Math.min(1, r.t / r.fly) : r.phase === "harvest" ? 1 : Math.max(0, 1 - r.t / (r.backT || r.fly));
-      rk += `<line x1="0" y1="0" x2="${z.x}" y2="${z.y}" stroke="#4fa3ff" stroke-width="0.04" stroke-dasharray="0.15 0.12" opacity=".6"/><text x="${z.x * k}" y="${z.y * k + 0.15}" font-size="0.5" text-anchor="middle">🚀</text>`; } });
+    s.ships.forEach(sh => { if (sh.run) { const r = sh.run, z = s.zones[r.zone], k = r.phase === "out" ? Math.min(1, r.t / r.fly) : r.phase === "harvest" ? 1 : Math.max(0, 1 - r.t / (r.backT || r.fly)), [zx, zy] = pos(z);
+      rk += `<line x1="0" y1="0" x2="${zx}" y2="${zy}" stroke="#4fa3ff" stroke-width="0.04" stroke-dasharray="0.15 0.12" opacity=".6"/><text x="${zx * k}" y="${zy * k + 0.15}" font-size="0.5" text-anchor="middle">🚀</text>`; } });
     rk = rk.replace(/stroke-width="0.04"/g, `stroke-width="${0.04 * f}"`).replace(/font-size="0.5"/g, `font-size="${0.45 * f}"`);
     if ($("rk")) $("rk").innerHTML = rk;
     if (selZone == null && ship.last) { const lz = s.zones.find(q => q.name === ship.last.zone); if (lz) selZone = lz.id; }
