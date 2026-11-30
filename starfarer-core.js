@@ -76,8 +76,9 @@ function makeRing(r, d, zones) {
   const types = Object.keys(SF.zoneTypes), n = d <= 2 ? 2 : 3, start = r() * Math.PI * 2;   // spread each ring's zones evenly so they never overlap
   for (let k = 0; k < n; k++) {
     // dangerous types get more common in the outer rings
-    const w = { asteroid: 3, nebula: 3, anomaly: 2, rad: d <= 2 ? 0.5 : Math.min(5, d - 1) }, tw = types.reduce((m, x) => m + w[x], 0);
-    let roll = r() * tw, pick = types[0]; for (const x of types) { if ((roll -= w[x]) < 0) { pick = x; break; } }
+    const used = zones.filter(q => q.d === d).map(q => q.type), left = types.filter(x => !used.includes(x));   // no repeated type within a ring
+    const w = { asteroid: 3, nebula: 3, anomaly: 2, rad: d <= 2 ? 0.5 : Math.min(5, d - 1) }, tw = left.reduce((m, x) => m + w[x], 0);
+    let roll = r() * tw, pick = left[0]; for (const x of left) { if ((roll -= w[x]) < 0) { pick = x; break; } }
     const ty = d === 1 && k === 0 ? "asteroid" : d === 1 ? "nebula" : pick;
     const ang = start + k * (Math.PI * 2 / n) + (r() - 0.5) * 0.6;
     zones.push({ id: zones.length, d, type: ty, name: SF.zoneNames[zones.length % SF.zoneNames.length] + " " + ["I", "II", "III", "IV"][Math.floor(r() * 4)],
@@ -94,6 +95,19 @@ function extendSector(s) {   // older saves had 7 rings: add the outer rings (hi
   const have = Math.max(...s.zones.filter(z => !z.chart).map(z => z.d)); if (have >= SF.rings) return false;
   const r = seeded(s.seed * 7 + 3); for (let d = have + 1; d <= SF.rings; d++) makeRing(r, d, s.zones);
   return true;
+}
+function fixRingDuplicates(s) {   // older sectors could repeat a zone type within a ring: re-type the repeats (not a zone a ship is working)
+  const types = Object.keys(SF.zoneTypes), busy = new Set(s.ships.filter(sh => sh.run).map(sh => sh.run.zone)); let changed = 0;
+  for (let d = 1; d <= SF.rings; d++) {
+    const ring = s.zones.filter(z => z.d === d && !z.chart), seen = new Set();
+    ring.sort((a, b) => (busy.has(b.id) ? 1 : 0) - (busy.has(a.id) ? 1 : 0) || (b.visited ? 1 : 0) - (a.visited ? 1 : 0));   // keep busy and visited zones as they are
+    for (const z of ring) {
+      if (!seen.has(z.type)) { seen.add(z.type); continue; }
+      const free = types.filter(x => !seen.has(x) && !ring.some(q => q !== z && q.type === x)); if (!free.length || busy.has(z.id)) continue;
+      z.type = free[(z.id * 7) % free.length]; seen.add(z.type); changed++;
+    }
+  }
+  return changed;
 }
 function newBlackHole(seed) { const a = seeded(seed * 11 + 5)() * Math.PI * 2; return { d: SF.blackHoleD, x: Math.cos(a) * SF.blackHoleD, y: Math.sin(a) * SF.blackHoleD, known: false }; }
 function newSF() {
@@ -504,4 +518,4 @@ function doResearch(s, id) {
 
 if (typeof module !== "undefined") module.exports = { SF, seeded, makeSector, newSF, newShip, gridSize, neighbors, shipStats, canReach, runTime, zoneLoot, launch, flyTime, harvestRate, specialOdds, recall, runProgress, timeLeft, loadTotal,
   makeSignal, answerSignal, finishRun, stepSF, afford, pay, moduleUnlocked, buyModule, placeModule, removeModule, moveModule, buyAndPlace, upgradeHull, buySecondShip, doResearch,
-  fragDist, builtTier, saveLoadout, loadoutPlan, applyLoadout, buyMissingAndApply, zoneDanger, oreGrade, specialGrade, baseOf, tierOf, modKey, modDef, bpTier, tierCost, upgradeCost, storedCount, bestStored, relic, upgradeModule, rollFind, applyFind, rareChance, buyCost, ownedCount, clearShip, setRepeat, newBase, powerBudget, powerUsed, facilityCost, facilityPowerOk, upgradeFacility, workshopDiscount, upgradeCostFor, refineReach, resizeShip, extendSector, newBlackHole, makeRing };
+  fragDist, builtTier, saveLoadout, loadoutPlan, applyLoadout, buyMissingAndApply, zoneDanger, oreGrade, specialGrade, baseOf, tierOf, modKey, modDef, bpTier, tierCost, upgradeCost, storedCount, bestStored, relic, upgradeModule, rollFind, applyFind, rareChance, buyCost, ownedCount, clearShip, setRepeat, newBase, powerBudget, powerUsed, facilityCost, facilityPowerOk, upgradeFacility, workshopDiscount, upgradeCostFor, refineReach, resizeShip, extendSector, newBlackHole, makeRing, fixRingDuplicates };
