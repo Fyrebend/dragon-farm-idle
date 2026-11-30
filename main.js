@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "Starfarer v3.2.5: discoveries favour the ring you are working (then closer rings, then the next ring out).";
+const LATEST_UPDATE = "Starfarer v3.2.6: Mk upgrades now follow the same per-copy price ramp as buying (first two per ship cheap, then +60% each).";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {

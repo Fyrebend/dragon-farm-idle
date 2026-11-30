@@ -493,7 +493,13 @@ function upgradeFacility(s, k) {
   return true;
 }
 function workshopDiscount(s) { return 1 - 0.06 * (s.base ? s.base.workshop : 0); }
-function upgradeCostFor(s, base, tier) { const c = upgradeCost(base, tier), out = {}; for (const k in c) out[k] = k === "iso" ? c[k] : Math.round(c[k] * workshopDiscount(s)); return out; }
+// Upgrades follow the same per-copy ramp as buying: the first two copies (per ship) at a tier are cheap, each one after costs 60% more
+function copiesAtTier(s, base, tier) { let n = 0; const ok = m => baseOf(m) === base && tierOf(m) >= tier;
+  for (const sh of s.ships) for (const m of sh.grid) if (m && ok(m)) n++; for (const k in s.inv) if (s.inv[k] > 0 && ok(k)) n += s.inv[k]; return n; }
+function upgradeCostFor(s, base, tier) {
+  const per = copiesAtTier(s, base, tier + 1) / Math.max(1, s.ships.length), mult = per < SF.freeCopies ? 1 : Math.pow(SF.costRamp, Math.floor(per) - SF.freeCopies + 1);
+  const c = upgradeCost(base, tier), out = {}; for (const k in c) out[k] = k === "iso" ? c[k] : Math.round(c[k] * mult * workshopDiscount(s)); return out;
+}
 function stepBase(s, dt) {
   if (!s.base) return;
   if (s.base.labarray) s.data += 0.02 * s.base.labarray * dt;
