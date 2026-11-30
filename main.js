@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "Starfarer v3.0: the Mothership (Base tab). Level up a Power core, Refinery (how far out ore is refined), Drydock (ship size), Hangar (second ship), Lab array and Workshop. Data now comes from labs over time.";
+const LATEST_UPDATE = "Starfarer v3.1: the sector now has 14 rings, the Refinery reaches all of them, and reaching distance 10 reveals a black hole at distance 15 (dives coming next).";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {

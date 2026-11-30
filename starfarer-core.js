@@ -19,7 +19,8 @@ const SF = {
   },
   flyTime: 14,                    // each way: 14 s × distance ÷ speed
   rateFalloff: 0.95,              // harvest rate × this per distance step (above 1 = far zones are richer to harvest)
-  distDanger: [0, 0, 0, 1, 1, 2, 2, 3],   // extra danger by distance (index = distance): the outer rings need shields
+  distDanger: [0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6],   // extra danger by distance (index = distance): the outer rings need shields
+  rings: 14, blackHoleD: 15, teaserD: 10,   // zones out to ring 14; the black hole sits beyond at 15 and is detected when a ship reaches ring 10
   oddsStep: 0.09,                 // ...but each step adds 9% to the odds of the zone's special material
   specialGrade: 0.25,             // exotic and data units (and lab data) are worth +30% per step too
   metalGrade: 0.65,               // ...and richer ore: each metal unit is worth +80% per step (1, 1.8, 2.6, 3.4...), so better ships mine farther out
@@ -63,34 +64,41 @@ const SF = {
     ember:     { name: "Rad Ember",         icon: "🔥", desc: "+10% harvest speed in radiation belts" },
   },
 };
-SF.zoneNames = ["Kestrel", "Ophir", "Vanta", "Mire", "Halcyon", "Tethys", "Corvid", "Zenith", "Umbra", "Lyra", "Pyxis", "Draco", "Nadir", "Cinder", "Aster", "Orrery"];
+SF.zoneNames = ["Kestrel", "Ophir", "Vanta", "Mire", "Halcyon", "Tethys", "Corvid", "Zenith", "Umbra", "Lyra", "Pyxis", "Draco", "Nadir", "Cinder", "Aster",
+  "Vesper", "Talon", "Morrow", "Selene", "Quill", "Rook", "Ember", "Solace", "Thorne", "Wraith", "Icarus", "Juno", "Kepler", "Lumen", "Obsidian", "Perigee", "Ravel", "Sable", "Tycho", "Vega", "Wyrm", "Xenon", "Ymir", "Zephyr", "Orrery"];
 SF.shipNames = ["Wayfarer", "Lantern"];
 
 // ----- Random numbers that can be seeded (so the sector is the same every load) -----
 function seeded(seed) { let x = seed % 2147483647; if (x <= 0) x += 2147483646; return () => (x = x * 16807 % 2147483647) / 2147483647; }
 
 // ----- The sector -----
-function makeSector(seed) {
-  const r = seeded(seed), types = Object.keys(SF.zoneTypes), zones = [];
-  for (let d = 1; d <= 7; d++) {
-    const n = d <= 2 ? 2 : 3, start = r() * Math.PI * 2;   // spread each ring's zones evenly so they never overlap
-    for (let k = 0; k < n; k++) {
-      // dangerous types get more common in the outer rings
-      const w = { asteroid: 3, nebula: 3, anomaly: 2, rad: d <= 2 ? 0.5 : d - 1 }, tw = types.reduce((n, x) => n + w[x], 0);
-      let roll = r() * tw, pick = types[0]; for (const x of types) { if ((roll -= w[x]) < 0) { pick = x; break; } }
-      const t = d === 1 && k === 0 ? "asteroid" : d === 1 ? "nebula" : pick;
-      const ang = start + k * (Math.PI * 2 / n) + (r() - 0.5) * 0.6;
-      zones.push({ id: zones.length, d, type: t, name: SF.zoneNames[zones.length % SF.zoneNames.length] + " " + ["I", "II", "III", "IV"][Math.floor(r() * 4)],
-        x: Math.cos(ang) * d, y: Math.sin(ang) * d, rich: 0.92 + r() * 0.16, known: d === 1 });   // small, hidden variety between zones
-    }
+function makeRing(r, d, zones) {
+  const types = Object.keys(SF.zoneTypes), n = d <= 2 ? 2 : 3, start = r() * Math.PI * 2;   // spread each ring's zones evenly so they never overlap
+  for (let k = 0; k < n; k++) {
+    // dangerous types get more common in the outer rings
+    const w = { asteroid: 3, nebula: 3, anomaly: 2, rad: d <= 2 ? 0.5 : Math.min(5, d - 1) }, tw = types.reduce((m, x) => m + w[x], 0);
+    let roll = r() * tw, pick = types[0]; for (const x of types) { if ((roll -= w[x]) < 0) { pick = x; break; } }
+    const ty = d === 1 && k === 0 ? "asteroid" : d === 1 ? "nebula" : pick;
+    const ang = start + k * (Math.PI * 2 / n) + (r() - 0.5) * 0.6;
+    zones.push({ id: zones.length, d, type: ty, name: SF.zoneNames[zones.length % SF.zoneNames.length] + " " + ["I", "II", "III", "IV"][Math.floor(r() * 4)],
+      x: Math.cos(ang) * d, y: Math.sin(ang) * d, rich: 0.92 + r() * 0.16, known: d === 1 });   // small, hidden variety between zones
   }
+}
+function makeSector(seed) {
+  const r = seeded(seed), zones = [];
+  for (let d = 1; d <= SF.rings; d++) makeRing(r, d, zones);
   zones.find(z => z.d === 2).known = true;
   return zones;
 }
-
+function extendSector(s) {   // older saves had 7 rings: add the outer rings (hidden until discovered)
+  const have = Math.max(...s.zones.filter(z => !z.chart).map(z => z.d)); if (have >= SF.rings) return false;
+  const r = seeded(s.seed * 7 + 3); for (let d = have + 1; d <= SF.rings; d++) makeRing(r, d, s.zones);
+  return true;
+}
+function newBlackHole(seed) { const a = seeded(seed * 11 + 5)() * Math.PI * 2; return { d: SF.blackHoleD, x: Math.cos(a) * SF.blackHoleD, y: Math.sin(a) * SF.blackHoleD, known: false }; }
 function newSF() {
   const s = { metal: 30, exotic: 0, data: 0, time: 0, seed: 1 + Math.floor(Math.random() * 1e6), ships: [], inv: {}, research: {}, failStreak: 0, log: [], bp: {}, relics: {}, chart: null, loadouts: [], base: null };
-  s.base = newBase();
+  s.base = newBase(); s.blackHole = newBlackHole(s.seed);
   s.zones = makeSector(s.seed);
   s.ships.push(newShip(0));
   // starter layout: engine + fuel side by side, a scanner, two cargo bays together
@@ -344,7 +352,11 @@ function stepSF(s, dt, rng) {
     const run = ship.run; if (!run) continue;
     if (run.signal) { run.signal.left -= dt; if (run.signal.left <= 0) answerSignal(s, ship, false, rng); }
     run.t += dt;
-    if (run.phase === "out") { if (run.t >= run.fly) { run.phase = "harvest"; run.t = 0; run.arrived = true; } continue; }
+    if (run.phase === "out") {
+      if (run.t >= run.fly) { run.phase = "harvest"; run.t = 0; run.arrived = true;
+        if (s.blackHole && !s.blackHole.known && s.zones[run.zone].d >= SF.teaserD) { s.blackHole.known = true; s.newBlackHole = true; } }   // the teaser
+      continue;
+    }
     if (run.phase === "harvest") {
       const z = s.zones[run.zone], st = shipStats(s, ship), cap = st.cargo, T = SF.zoneTypes[z.type];
       if (run.pause > 0) { run.pause -= dt; continue; }
@@ -401,8 +413,8 @@ function upgradeHull(s, ship) {
 }
 // ----- Mothership: facilities levelled with resources, limited by the power core's budget -----
 SF.facilities = {
-  power:     { name: "Power core",  icon: "⚡", max: 8,  start: 1, cost: { metal: 150, exotic: 30 }, mult: 2.0, desc: "+3 power per level" },
-  refinery:  { name: "Refinery",    icon: "🔥", max: 5,  start: 0, cost: { metal: 200, exotic: 40, data: 10 }, mult: 2.4, power: 1, desc: "Each level refines ore from one more ring out" },
+  power:     { name: "Power core",  icon: "⚡", max: 10, start: 1, cost: { metal: 150, exotic: 30 }, mult: 2.0, desc: "+3 power per level" },
+  refinery:  { name: "Refinery",    icon: "🔥", max: 12, start: 0, cost: { metal: 200, exotic: 40, data: 10 }, mult: 1.75, power: 1, desc: "Each level refines ore from one more ring out" },
   drydock:   { name: "Drydock",     icon: "🏗", max: 3,  start: 1, levels: [null, null, { metal: 400, exotic: 120, data: 25 }, { metal: 2400, exotic: 800, data: 200 }], power: 2, desc: "Hull size for every ship" },
   hangar:    { name: "Hangar",      icon: "🛬", max: 2,  start: 1, levels: [null, null, { metal: 720, exotic: 200, data: 40 }], power: 2, desc: "Each level adds a ship" },
   labarray:  { name: "Lab array",   icon: "🧪", max: 8,  start: 0, cost: { metal: 100, data: 15 }, mult: 1.9, power: 1, desc: "Passive data, even while ships are docked" },
@@ -488,4 +500,4 @@ function doResearch(s, id) {
 
 if (typeof module !== "undefined") module.exports = { SF, seeded, makeSector, newSF, newShip, gridSize, neighbors, shipStats, canReach, runTime, zoneLoot, launch, flyTime, harvestRate, specialOdds, recall, runProgress, timeLeft, loadTotal,
   makeSignal, answerSignal, finishRun, stepSF, afford, pay, moduleUnlocked, buyModule, placeModule, removeModule, moveModule, buyAndPlace, upgradeHull, buySecondShip, doResearch,
-  fragDist, builtTier, saveLoadout, loadoutPlan, applyLoadout, buyMissingAndApply, zoneDanger, oreGrade, specialGrade, baseOf, tierOf, modKey, modDef, bpTier, tierCost, upgradeCost, storedCount, bestStored, relic, upgradeModule, rollFind, applyFind, rareChance, buyCost, ownedCount, clearShip, setRepeat, newBase, powerBudget, powerUsed, facilityCost, facilityPowerOk, upgradeFacility, workshopDiscount, upgradeCostFor, refineReach, resizeShip };
+  fragDist, builtTier, saveLoadout, loadoutPlan, applyLoadout, buyMissingAndApply, zoneDanger, oreGrade, specialGrade, baseOf, tierOf, modKey, modDef, bpTier, tierCost, upgradeCost, storedCount, bestStored, relic, upgradeModule, rollFind, applyFind, rareChance, buyCost, ownedCount, clearShip, setRepeat, newBase, powerBudget, powerUsed, facilityCost, facilityPowerOk, upgradeFacility, workshopDiscount, upgradeCostFor, refineReach, resizeShip, extendSector, newBlackHole, makeRing };

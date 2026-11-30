@@ -58,6 +58,7 @@
   #ringnav { position:absolute; top:6px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:6px; background:rgba(12,17,30,.88); border:1px solid var(--line); border-radius:999px; padding:3px 4px; font-size:.78rem; font-weight:700; z-index:2; }
   #ringnav button { width:30px; height:26px; padding:0; border-radius:999px; font-size:.8rem; min-height:0; }
   #ringnav span { min-width:84px; text-align:center; }
+  #ringnav button.bh { color:#d9c6ff; border-color:#7a5ac9; background:#1a1230; }
   #ringnav button.hot { color:#ffd27a; border-color:#c9922e; background:#2a2010; }
   #trips { position:absolute; top:42px; left:6px; right:6px; display:flex; flex-direction:column; gap:4px; pointer-events:none; }
   .trip { pointer-events:auto; background:rgba(12,17,30,.88); border:1px solid var(--line); border-radius:10px; padding:5px 8px 6px; backdrop-filter:blur(3px); }
@@ -174,7 +175,7 @@
     <li>The <b>Base</b> tab is your Mothership: level up facilities instantly, within your Power core's budget. The Refinery decides how far out ore is fully refined, the Drydock sets ship size, and a second Hangar adds a ship.</li>
     <li>On longer trips, ships may send a <b>signal</b>: a gamble with the odds shown. The ship keeps flying while you decide, and ignoring is always safe. Your modules improve the odds.</li>
     <li><b>Refit</b> ships in the Shipyard while they are docked: tap a slot to build, remove or replace, or drag modules to move and swap them. Placement matters: modules next to the right partners work better (marked ✦).</li>
-    <li>Dangerous zones slow harvesting unless you bring enough shields, and danger grows in the outer rings (+1 at distance 3–4, +2 at 5–6). Far zones are richer in everything, so a deep-space build trades cargo slots for fuel and shields. Scanners improve rare odds and find new zones.</li>
+    <li>Dangerous zones slow harvesting unless you bring enough shields, and danger grows in the outer rings (+1 at distance 3–4, +2 at 5–6, and so on out to ring 14). Far zones are richer in everything, so a deep-space build trades cargo slots for fuel and shields. Scanners improve rare odds and find new zones.</li>
     <li><b>Module prices</b> rise as you own more of the same type: the first two per ship cost the base price, then each extra copy costs 60% more. Upgrading to Mk II/III is priced by tier, not by how many you own.</li>
     <li><b>Loadouts</b> (Shipyard) save a ship's layout so you can switch between, say, a mining build and a research build. Applying one uses your best tier of each module and can buy whatever is missing.</li>
     <li><b>Rare finds</b> can turn up with any unit you harvest (bigger holds mean more chances, scanners improve the odds). They are 🧩 blueprint fragments, 🗺 star charts or 🏺 relics. Blueprints unlock stronger Mk II and Mk III modules (Mk II drops best at distance 2+, Mk III at 4+ once you have built a Mk II; farther out is better). Star charts reveal a rich hot zone for a few trips. Relics are permanent bonuses (see the Fleet tab).</li>
@@ -204,12 +205,12 @@
   </section>
   <section class="page" id="page-fleet"><div id="hull"></div></section>
   <section class="page" id="page-lab"><div id="research"></div></section>
-  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v3.0</span><button id="reset">Restart prototype</button></footer>
+  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v3.1</span><button id="reset">Restart prototype</button></footer>
 </main>
 <div class="sheet-bg" id="sheet-bg"><div class="sheet" id="sheet"></div></div>
 <div class="toast" id="toast"></div>
 
-<script src="starfarer-core.js?v=280"></script>
+<script src="starfarer-core.js?v=281"></script>
 <script>
 const SAVE_KEY = "dragonFarmIdle_sfproto";
 const $ = id => document.getElementById(id);
@@ -240,6 +241,8 @@ function load() {
         st.ships.forEach(sh => resizeShip(sh, st.base.drydock - 1));
         while (powerUsed(st) > powerBudget(st)) st.base.power++;
       }
+      extendSector(st);   // older sectors had 7 rings
+      if (!st.blackHole) { st.blackHole = newBlackHole(st.seed); if (st.zones.some(z => z.visited && z.d >= SF.teaserD)) st.blackHole.known = true; }
       if (!st.richV2) { st.zones.forEach(z => { if (!z.chart && z.rich > 0) z.rich = 0.92 + Math.max(0, Math.min(1, (z.rich - 0.8) / 0.5)) * 0.16; }); st.richV2 = true; }   // older sectors had wider swings   // saves from before repeat sessions   // runs from before harvesting existed: bring the ship home
       const away = Math.min((Date.now() - (d.savedAt || Date.now())) / 1000, 8 * 3600);
       awaySummary = catchUp(st, away);   // offline: runs finish, signals take the safe default
@@ -256,7 +259,7 @@ function modName(k) { const t = tierOf(k); return modDef(k).name + (t > 1 ? " " 
 function costText(c) { return Object.keys(c).map(k => `${fmt(c[k])} ${k === "metal" ? "⛏" : k === "exotic" ? "✨" : "🧬"}`).join(" "); }
 let toastT; function toast(m) { const t = $("toast"); t.textContent = m; t.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), 2600); }
 
-let mapShip = 0, yardShip = 0, selZone = null, selMod = null, mapFocus = null;
+let mapShip = 0, yardShip = 0, selZone = null, selMod = null, mapFocus = null, selBH = false;
 const shipOf = i => s.ships[Math.min(i, s.ships.length - 1)];
 
 // ----- Actions -----
@@ -279,14 +282,14 @@ $("map-pick").addEventListener("click", e => { const c = e.target.closest(".chip
 $("map-pick").onclick = e => { const b = e.target.closest("button[data-s]"); if (b) { mapShip = +b.dataset.s; const sh = shipOf(mapShip); if (sh.run) selZone = sh.run.zone; render(true); } };
 $("yard-pick").onclick = e => { const b = e.target.closest("button[data-s]"); if (b) { yardShip = +b.dataset.s; render(true); } };
 $("ringnav").onclick = e => { const b = e.target.closest("button[data-ring]"); if (!b) return; mapFocus = Math.max(1, Math.min(maxRing(), curFocus() + +b.dataset.ring)); render(true); };
-function maxRing() { return Math.max(1, ...s.zones.filter(q => q.known).map(q => q.d)); }
+function maxRing() { return Math.max(1, ...s.zones.filter(q => q.known).map(q => q.d), s.blackHole && s.blackHole.known ? s.blackHole.d : 0); }
 function curFocus() {   // the ring the map centres on: chosen with the arrows, otherwise the ship's current zone, the selected zone, or its range
   if (mapFocus != null) return Math.min(mapFocus, maxRing());
   const sh = shipOf(mapShip), z = sh.run ? s.zones[sh.run.zone] : selZone != null ? s.zones[selZone] : null;
   return Math.max(1, Math.min(maxRing(), z ? z.d : Math.floor(shipStats(s, sh).range)));
 }
-$("map").addEventListener("click", e => { const j = e.target.closest("[data-jump]"); if (j) { const z = s.zones[+j.dataset.jump]; mapFocus = z.d; selZone = z.id; render(true); } });
-$("map").onclick = e => { const g = e.target.closest("[data-z]"); if (g) { selZone = +g.dataset.z; render(true); } };
+$("map").addEventListener("click", e => { const j = e.target.closest("[data-jump]"); if (j) { const z = s.zones[+j.dataset.jump]; mapFocus = z.d; selZone = z.id; selBH = false; render(true); } });
+$("map").onclick = e => { if (e.target.closest("[data-bh]")) { selBH = true; mapFocus = s.blackHole.d; render(true); return; } const g = e.target.closest("[data-z]"); if (g) { selZone = +g.dataset.z; selBH = false; render(true); } };
 $("zinfo").onchange = e => {
   const c = e.target.closest("input[data-repeat]"); if (!c) return;
   const sh = s.ships[+c.dataset.repeat]; setRepeat(s, sh, c.checked);
@@ -338,6 +341,12 @@ function drawPop() {
     openSheet(`<h4>🔁 Repeat run finished</h4><div class="sub">${sh.name} · ${R.zone} · ${h ? h + "h " : ""}${m}m · ${R.trips} trip${R.trips > 1 ? "s" : ""}</div>${summaryBody({ got: R.got, finds: R.finds, found: R.found })}
       ${sh.run ? "" : `<button class="opt" data-sh="again" data-ship="${pop.ship}" style="border-color:var(--good);margin-top:10px"><span class="ic">🔁</span><span class="tx">Send again: ${R.zone}</span></button>`}
       <button class="opt" data-sh="close"><span class="ic">👍</span><span class="tx">OK</span></button>`, "repeat");
+  } else if (pop.type === "bh") {
+    openSheet(`<h4>📡 Gravity well detected</h4><div class="sub">Your ship's scanners picked up something enormous at the edge of the sector.</div>
+      <div class="result win" style="margin-top:0;background:#1a1230;border-color:#7a5ac9;color:#d9c6ff">🌑 A black hole at distance ${SF.blackHoleD}. It's on your map now.</div>
+      <div class="sub" style="margin-top:8px">Reaching it will take a ship built for range and heavy shielding. Dives arrive in the next update.</div>
+      <button class="opt" data-sh="bh-show" style="border-color:#7a5ac9;margin-top:6px"><span class="ic">🔭</span><span class="tx">Show me on the map</span></button>
+      <button class="opt" data-sh="close"><span class="ic">👍</span><span class="tx">OK</span></button>`, "bh");
   } else if (pop.type === "away") {
     const S = pop.sum, h = Math.floor(S.secs / 3600), m = Math.round(S.secs % 3600 / 60);
     openSheet(`<h4>🌙 While you were away</h4><div class="sub">${h ? h + "h " : ""}${m}m · ${S.trips} trip${S.trips > 1 ? "s" : ""} completed</div>
@@ -453,6 +462,7 @@ $("sheet").onclick = e => {
     if (r && r.result === "ignored") { closeSheet(); render(true); return; }
     pop = { type: "sigres", ship: +b.dataset.ship }; drawPop(); render(true); return;
   }
+  if (b.dataset.sh === "bh-show") { selBH = true; mapFocus = s.blackHole.d; closeSheet(); openTab("map"); return; }
   if (b.dataset.sh === "again") {
     const sh = s.ships[+b.dataset.ship], z = sh.last && s.zones.find(q => q.name === sh.last.zone);
     if (z && launch(s, sh, z)) { toast(`${sh.name} launched to ${z.name}`); mapShip = +b.dataset.ship; selZone = z.id; }
@@ -553,6 +563,7 @@ function render(force) {
     if (!sh.repeat || fs.some(f => f.big)) { showPop({ type: "return", ship: si, last: JSON.parse(JSON.stringify(sh.last)) }); continue; }
     toast(`${nm} returned: +${g.metal} ⛏ +${g.exotic} ✨ +${g.data} 🧬${fs.map(f => " · " + f.icon + " " + f.text).join("")}${sh.last.found.length ? " · discovered " + sh.last.found.join(", ") : ""}`);
   }
+  if (s.newBlackHole) { s.newBlackHole = false; showPop({ type: "bh" }); }
   if (s.newSignal) {
     if (navigator.vibrate) navigator.vibrate(60); const si = s.ships.findIndex(x => x.name === s.newSignal); s.newSignal = null; force = true;
     if (si >= 0) showPop({ type: "signal", ship: si });
@@ -600,10 +611,11 @@ function render(force) {
     const hot = s.chart && s.zones[s.chart.zone] && s.zones[s.chart.zone].known ? s.zones[s.chart.zone] : null;
     const prevB = $("ringnav").querySelector('[data-ring="-1"]'), nextB = $("ringnav").querySelector('[data-ring="1"]');
     prevB.disabled = foc <= 1; nextB.disabled = foc >= top;
-    prevB.classList.toggle("hot", !!(hot && hot.d < lo)); nextB.classList.toggle("hot", !!(hot && hot.d > hi));   // gold arrow points to the charted hot zone
+    prevB.classList.toggle("hot", !!(hot && hot.d < lo)); nextB.classList.toggle("hot", !!(hot && hot.d > hi));
+    nextB.classList.toggle("bh", !!(s.blackHole && s.blackHole.known && s.blackHole.d > hi && !(hot && hot.d > hi)));   // gold arrow points to the charted hot zone
     const bt = 0.08 + 0.1 * s.ships.length, bl = 0.06, bb = bt + bl, pad = 2 * R * bb / (1 - bb), padTop = pad * bt / bb;
     $("map").setAttribute("viewBox", `${-R - pad / 2} ${-R - padTop} ${2 * R + pad} ${2 * R + pad}`);
-    let svg = "";
+    let svg = `<defs><radialGradient id="bhg"><stop offset="35%" stop-color="#b08cff" stop-opacity=".55"/><stop offset="100%" stop-color="#b08cff" stop-opacity="0"/></radialGradient></defs>`;
     if (r0) svg += `<circle cx="0" cy="0" r="${r0}" fill="#141d33" stroke="#1d2640" stroke-width="${0.03 * f}" stroke-dasharray="${0.08 * f} ${0.08 * f}"/>`;
     for (let d = lo; d <= hi; d++) svg += `<circle cx="0" cy="0" r="${rad(d)}" fill="none" stroke="${d <= range ? "#3a5a8a" : "#1d2640"}" stroke-width="${(d === range ? 0.07 : d === foc ? 0.05 : 0.03) * f}" ${d === range ? `stroke-dasharray="${0.2 * f} ${0.15 * f}"` : ""}/>
       <text x="${0.18 * f}" y="${-rad(d) - 0.06 * f}" font-size="${0.24 * f}" fill="#5a6a8a" text-anchor="middle" style="pointer-events:none">${d}</text>`;
@@ -624,6 +636,13 @@ function render(force) {
         <text x="${hx}" y="${hy + 0.1 * f}" font-size="${0.3 * f}" text-anchor="middle" style="pointer-events:none">🗺</text>
         <text x="${hx}" y="${hy + 0.62 * f}" font-size="${0.22 * f}" fill="#ffd27a" font-weight="700" text-anchor="middle" style="pointer-events:none">${hot.d}</text></g>`;
     }
+    const bh = s.blackHole && s.blackHole.known ? s.blackHole : null;
+    if (bh && bh.d <= hi) { const [bx, by] = pos(bh);
+      svg += `<g data-bh="1" style="cursor:pointer"><circle cx="${bx}" cy="${by}" r="${0.62 * f}" fill="url(#bhg)"/><circle cx="${bx}" cy="${by}" r="${0.3 * f}" fill="#05030a" stroke="${selBH ? "#fff" : "#b08cff"}" stroke-width="${0.05 * f}"><animate attributeName="r" values="${0.28 * f};${0.33 * f};${0.28 * f}" dur="3s" repeatCount="indefinite"/></circle>
+        <text x="${bx}" y="${by + 0.85 * f}" font-size="${0.26 * f}" fill="#d9c6ff" font-weight="700" text-anchor="middle" style="pointer-events:none">Black hole</text></g>`; }
+    else if (bh) { const a = Math.atan2(bh.y, bh.x), r = radTab[hi] + 0.3, bx = Math.cos(a) * r, by = Math.sin(a) * r;
+      svg += `<g data-bh="1" style="cursor:pointer"><circle cx="${bx}" cy="${by}" r="${0.32 * f}" fill="#05030a" stroke="#b08cff" stroke-width="${0.05 * f}"><animate attributeName="stroke-opacity" values="1;.3;1" dur="2.2s" repeatCount="indefinite"/></circle>
+        <text x="${bx}" y="${by + 0.62 * f}" font-size="${0.22 * f}" fill="#d9c6ff" font-weight="700" text-anchor="middle" style="pointer-events:none">${bh.d}</text></g>`; }
     if (hot && hot.d < lo) { const [hx, hy] = pos(hot); svg += `<circle cx="${hx}" cy="${hy}" r="${0.2 * f}" fill="none" stroke="#ffd27a" stroke-width="${0.04 * f}" data-z="${hot.id}" style="cursor:pointer"/>`; }
     svg += `<g id="rk" style="pointer-events:none"></g>`;
     setHTML("map", svg, force);
@@ -636,7 +655,12 @@ function render(force) {
     if (selZone == null && ship.last) { const lz = s.zones.find(q => q.name === ship.last.zone); if (lz) selZone = lz.id; }
     if (selZone != null && !s.zones[selZone].known) selZone = null;
     const z = selZone != null ? s.zones[selZone] : null;
-    if (!z) setHTML("zinfo", `<span class="dim">Tap a zone, then send ${ship.name} from here. Solid zones are in range (${range}); faded ones need more fuel tanks. Explore to discover more zones.</span>`);
+    if (selBH && s.blackHole && s.blackHole.known) {
+      const need = SF.blackHoleD, st = shipStats(s, ship);
+      setHTML("zinfo", `<h4 style="color:#d9c6ff">🌑 Black hole</h4><div class="dim" style="font-size:.8rem">Distance ${need} · the edge of the sector</div>
+        <div style="font-size:.85rem;margin-top:6px">A massive gravity well. Dives into it are coming in the next update: dangerous, but they bring back singularity matter for opening a wormhole.</div>
+        <div style="font-size:.8rem;margin-top:6px">To reach it: range ${need} <span class="${st.range >= need ? "good" : "bad"}">(${ship.name} has ${Math.floor(st.range)})</span>. Expect heavy shielding to matter.</div>`);
+    } else if (!z) setHTML("zinfo", `<span class="dim">Tap a zone, then send ${ship.name} from here. Solid zones are in range (${range}); faded ones need more fuel tanks. Explore to discover more zones.</span>`);
     else {
       const T = SF.zoneTypes[z.type], L = zoneLoot(s, ship, z), reach = canReach(s, ship, z), st = shipStats(s, ship);
       const spIcon = T.special === "data" ? "🧬 data" : "✨ exotic";
