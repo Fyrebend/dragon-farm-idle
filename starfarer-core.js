@@ -316,7 +316,13 @@ function finishRun(s, ship, rng) {
   ship.last = { zone: z.name, got, raw, grade, found, finds };
   ship.run = null;
   s.justReturned = (s.justReturned || []).concat([ship.name]);
+  // repeat sessions: add this trip to the running total; the session ends when repeat is turned off or the ship can't relaunch
+  if (ship.repeatLog) {
+    const R = ship.repeatLog; R.trips++; R.zone = z.name; for (const k in got) if (k in R.got) R.got[k] += got[k];
+    R.finds.push(...finds); R.found.push(...found);
+  }
   if (ship.repeat && z.known) launch(s, ship, z, rng);
+  if (ship.repeatLog && !ship.run) { ship.repeatDone = Object.assign(ship.repeatLog, { ended: s.time }); ship.repeatLog = null; }
 }
 function stepSF(s, dt, rng) {
   rng = rng || Math.random;
@@ -404,6 +410,11 @@ function applyLoadout(s, ship, L) {
   L.grid.forEach((b, i) => { if (!b) return; const k = bestStored(s, b); if (k) { ship.grid[loadoutCell(L, i, n)] = k; s.inv[k]--; } });
   return true;
 }
+function setRepeat(s, ship, on) {   // turning repeat on starts a session log; turning it off lets the current trip finish, then the session closes
+  ship.repeat = on;
+  if (on && !ship.repeatLog) ship.repeatLog = { since: s.time, trips: 0, got: { metal: 0, exotic: 0, data: 0 }, finds: [], found: [] };
+  if (!on && ship.repeatLog && !ship.run) { if (ship.repeatLog.trips) ship.repeatDone = Object.assign(ship.repeatLog, { ended: s.time }); ship.repeatLog = null; }
+}
 function clearShip(s, ship) {   // every module back to storage (free)
   if (ship.run) return false;
   ship.grid.forEach((m, i) => { if (m) { s.inv[m] = (s.inv[m] || 0) + 1; ship.grid[i] = null; } });
@@ -425,4 +436,4 @@ function doResearch(s, id) {
 
 if (typeof module !== "undefined") module.exports = { SF, seeded, makeSector, newSF, newShip, gridSize, neighbors, shipStats, canReach, runTime, zoneLoot, launch, flyTime, harvestRate, specialOdds, recall, runProgress, timeLeft, loadTotal,
   makeSignal, answerSignal, finishRun, stepSF, afford, pay, moduleUnlocked, buyModule, placeModule, removeModule, moveModule, buyAndPlace, upgradeHull, buySecondShip, doResearch,
-  fragDist, builtTier, saveLoadout, loadoutPlan, applyLoadout, buyMissingAndApply, zoneDanger, oreGrade, specialGrade, baseOf, tierOf, modKey, modDef, bpTier, tierCost, upgradeCost, storedCount, bestStored, relic, upgradeModule, rollFind, applyFind, rareChance, buyCost, ownedCount, clearShip };
+  fragDist, builtTier, saveLoadout, loadoutPlan, applyLoadout, buyMissingAndApply, zoneDanger, oreGrade, specialGrade, baseOf, tierOf, modKey, modDef, bpTier, tierCost, upgradeCost, storedCount, bestStored, relic, upgradeModule, rollFind, applyFind, rareChance, buyCost, ownedCount, clearShip, setRepeat };
