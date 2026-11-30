@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "Starfarer v3.1.2: no haul popups during a Repeat route run (finds show as a toast and in the end-of-run summary).";
+const LATEST_UPDATE = "Starfarer v3.1.3: fixed: used-up hot zones no longer get rediscovered as normal zones.";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {

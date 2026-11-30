@@ -329,7 +329,7 @@ function finishRun(s, ship, rng) {
   const arrived = run.arrived || loadTotal(run) > 0;
   if (arrived && z.chart && s.chart && s.chart.zone === z.id && --s.chart.runs <= 0) { z.known = false; z.expired = true; s.chart = null; }
   const found = [];
-  const hidden = s.zones.filter(q => !q.known && q.d <= z.d + 1);
+  const hidden = s.zones.filter(q => !q.known && !q.chart && !q.expired && q.d <= z.d + 1);   // used-up hot zones never come back
   for (let k = 0; k < (run.spotted || 0) && hidden.length; k++) { const q = hidden.splice(Math.floor(rng() * hidden.length), 1)[0]; q.known = true; found.push(q.name); }   // zones spotted while harvesting
   if (arrived) z.visited = true;
   ship.last = { zone: z.name, got, raw, grade, found, finds };
