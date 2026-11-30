@@ -72,16 +72,23 @@ SF.shipNames = ["Wayfarer", "Lantern"];
 function seeded(seed) { let x = seed % 2147483647; if (x <= 0) x += 2147483646; return () => (x = x * 16807 % 2147483647) / 2147483647; }
 
 // ----- The sector -----
+// Ring layout: ring 1 = asteroid + nebula, ring 2 = asteroid + nebula + anomaly. From ring 3 on, the type missing from the ring
+// before is guaranteed and the rest are random (no repeats), so no zone type is ever missing for more than one ring in a row.
+function ringTypes(r, d, zones) {
+  if (d === 1) return ["asteroid", "nebula"];
+  if (d === 2) return ["asteroid", "nebula", "anomaly"];
+  const all = Object.keys(SF.zoneTypes), prev = zones.filter(q => q.d === d - 1 && !q.chart).map(q => q.type), out = all.filter(x => !prev.includes(x));
+  const w = { asteroid: 3, nebula: 3, anomaly: 2, rad: Math.min(5, d - 1) };   // dangerous types get more common farther out
+  while (out.length < 3) { const left = all.filter(x => !out.includes(x)), tw = left.reduce((m, x) => m + w[x], 0); let roll = r() * tw, pick = left[0];
+    for (const x of left) { if ((roll -= w[x]) < 0) { pick = x; break; } } out.push(pick); }
+  for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }   // shuffle positions
+  return out.slice(0, 3);
+}
 function makeRing(r, d, zones) {
-  const types = Object.keys(SF.zoneTypes), n = d <= 2 ? 2 : 3, start = r() * Math.PI * 2;   // spread each ring's zones evenly so they never overlap
+  const tys = ringTypes(r, d, zones), n = tys.length, start = r() * Math.PI * 2;   // spread each ring's zones evenly so they never overlap
   for (let k = 0; k < n; k++) {
-    // dangerous types get more common in the outer rings
-    const used = zones.filter(q => q.d === d).map(q => q.type), left = types.filter(x => !used.includes(x));   // no repeated type within a ring
-    const w = { asteroid: 3, nebula: 3, anomaly: 2, rad: d <= 2 ? 0.5 : Math.min(5, d - 1) }, tw = left.reduce((m, x) => m + w[x], 0);
-    let roll = r() * tw, pick = left[0]; for (const x of left) { if ((roll -= w[x]) < 0) { pick = x; break; } }
-    const ty = d === 1 && k === 0 ? "asteroid" : d === 1 ? "nebula" : pick;
     const ang = start + k * (Math.PI * 2 / n) + (r() - 0.5) * 0.6;
-    zones.push({ id: zones.length, d, type: ty, name: SF.zoneNames[zones.length % SF.zoneNames.length] + " " + ["I", "II", "III", "IV"][Math.floor(r() * 4)],
+    zones.push({ id: zones.length, d, type: tys[k], name: SF.zoneNames[zones.length % SF.zoneNames.length] + " " + ["I", "II", "III", "IV"][Math.floor(r() * 4)],
       x: Math.cos(ang) * d, y: Math.sin(ang) * d, rich: 0.92 + r() * 0.16, known: d === 1 });   // small, hidden variety between zones
   }
 }
@@ -95,6 +102,25 @@ function extendSector(s) {   // older saves had 7 rings: add the outer rings (hi
   const have = Math.max(...s.zones.filter(z => !z.chart).map(z => z.d)); if (have >= SF.rings) return false;
   const r = seeded(s.seed * 7 + 3); for (let d = have + 1; d <= SF.rings; d++) makeRing(r, d, s.zones);
   return true;
+}
+function fixRingRule(s) {   // bring an older sector in line with the ring layout rule, changing only zones you haven't discovered
+  const all = Object.keys(SF.zoneTypes), busy = new Set(s.ships.filter(sh => sh.run).map(sh => sh.run.zone)), r = seeded(s.seed * 13 + 1);
+  const ring = d => s.zones.filter(z => z.d === d && !z.chart);
+  if (!ring(2).some(z => z.type === "anomaly")) {   // ring 2 should offer a lab zone
+    const free = ring(2).find(z => !z.known && !busy.has(z.id) && ring(2).filter(q => q.type === z.type).length > 1);   // only reuse a duplicate
+    if (free) free.type = "anomaly";
+    else { const a = r() * Math.PI * 2; s.zones.push({ id: s.zones.length, d: 2, type: "anomaly", name: SF.zoneNames[s.zones.length % SF.zoneNames.length] + " II", x: Math.cos(a) * 2, y: Math.sin(a) * 2, rich: 0.92 + r() * 0.16, known: false }); }
+  }
+  for (let d = 3; d <= SF.rings; d++) {
+    const prevTypes = ring(d - 1).map(z => z.type), zs = ring(d);
+    for (const need of all.filter(x => !prevTypes.includes(x))) {
+      if (zs.some(z => z.type === need)) continue;
+      const counts = {}; zs.forEach(z => counts[z.type] = (counts[z.type] || 0) + 1);
+      const swap = zs.find(z => !z.known && !busy.has(z.id) && (counts[z.type] > 1 || prevTypes.includes(z.type))) || zs.find(z => !z.known && !busy.has(z.id));
+      if (swap) swap.type = need;
+    }
+  }
+  fixRingDuplicates(s);
 }
 function fixRingDuplicates(s) {   // older sectors could repeat a zone type within a ring: re-type the repeats (not a zone a ship is working)
   const types = Object.keys(SF.zoneTypes), busy = new Set(s.ships.filter(sh => sh.run).map(sh => sh.run.zone)); let changed = 0;
@@ -518,4 +544,4 @@ function doResearch(s, id) {
 
 if (typeof module !== "undefined") module.exports = { SF, seeded, makeSector, newSF, newShip, gridSize, neighbors, shipStats, canReach, runTime, zoneLoot, launch, flyTime, harvestRate, specialOdds, recall, runProgress, timeLeft, loadTotal,
   makeSignal, answerSignal, finishRun, stepSF, afford, pay, moduleUnlocked, buyModule, placeModule, removeModule, moveModule, buyAndPlace, upgradeHull, buySecondShip, doResearch,
-  fragDist, builtTier, saveLoadout, loadoutPlan, applyLoadout, buyMissingAndApply, zoneDanger, oreGrade, specialGrade, baseOf, tierOf, modKey, modDef, bpTier, tierCost, upgradeCost, storedCount, bestStored, relic, upgradeModule, rollFind, applyFind, rareChance, buyCost, ownedCount, clearShip, setRepeat, newBase, powerBudget, powerUsed, facilityCost, facilityPowerOk, upgradeFacility, workshopDiscount, upgradeCostFor, refineReach, resizeShip, extendSector, newBlackHole, makeRing, fixRingDuplicates };
+  fragDist, builtTier, saveLoadout, loadoutPlan, applyLoadout, buyMissingAndApply, zoneDanger, oreGrade, specialGrade, baseOf, tierOf, modKey, modDef, bpTier, tierCost, upgradeCost, storedCount, bestStored, relic, upgradeModule, rollFind, applyFind, rareChance, buyCost, ownedCount, clearShip, setRepeat, newBase, powerBudget, powerUsed, facilityCost, facilityPowerOk, upgradeFacility, workshopDiscount, upgradeCostFor, refineReach, resizeShip, extendSector, newBlackHole, makeRing, fixRingDuplicates, fixRingRule };

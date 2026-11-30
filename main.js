@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "Starfarer v3.2.2: no ring has the same zone type twice (existing sectors fixed too); the isotope counter only shows when you have some.";
+const LATEST_UPDATE = "Starfarer v3.2.3: ring layouts follow a rule: the zone type missing from one ring always appears on the next, so no type is skipped twice in a row. Ring 2 always has a lab zone.";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {
