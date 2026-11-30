@@ -14,7 +14,7 @@ const SF = {
   zoneTypes: {
     asteroid: { name: "Asteroid field", icon: "⛏", color: "#c9a26b", special: "exotic", odds: 0.03, rate: 1.4, danger: 0, oddsStep: 0.04 },   // far asteroids stay mostly metal
     nebula:   { name: "Nebula",         icon: "✨", color: "#b08cff", special: "exotic", odds: 0.25, rate: 1.0, danger: 1 },
-    anomaly:  { name: "Anomaly",        icon: "🧬", color: "#62e0d0", special: "data",   odds: 0.30, rate: 0.8, danger: 1 },
+    anomaly:  { name: "Anomaly",        icon: "🧬", color: "#62e0d0", special: "exotic", odds: 0.10, rate: 0.9, danger: 1, labBoost: 3, rareBoost: 1.4 },   // the lab zone: labs collect data much faster here
     rad:      { name: "Radiation belt", icon: "☢", color: "#ff7a5c", special: "exotic", odds: 0.45, rate: 1.0, danger: 2 },
   },
   flyTime: 14,                    // each way: 14 s × distance ÷ speed
@@ -32,6 +32,10 @@ const SF = {
     warp:    { name: "Warp tuning",      cost: 250, desc: "All ships 25% faster" },
     holds:   { name: "Compressed holds", cost: 200, desc: "Cargo bays carry 50% more" },
     charts:  { name: "Deep charts",      cost: 120, desc: "Reveals two distant zones" },
+    labeff:  { name: "Lab efficiency",   cost: 180, desc: "Labs collect 30% more data" },
+    refining:{ name: "Advanced refining", cost: 300, desc: "+1 refinery reach (refines ore from one more ring out)" },
+    fragments:{ name: "Fragment analysis", cost: 400, desc: "Rare finds 15% more often" },
+    longrange:{ name: "Long-range nav",   cost: 260, desc: "+1 range on every ship" },
     signals: { name: "Signal analysis",  cost: 160, desc: "+15% success on every signal gamble" },
   },
   signalChance: 0.65, signalWindow: 15, signalMinRun: 45,   // signals only on trips of 45 s or more, and the ship keeps flying while you decide
@@ -85,7 +89,8 @@ function makeSector(seed) {
 }
 
 function newSF() {
-  const s = { metal: 30, exotic: 0, data: 0, time: 0, seed: 1 + Math.floor(Math.random() * 1e6), ships: [], inv: {}, research: {}, failStreak: 0, log: [], bp: {}, relics: {}, chart: null, loadouts: [] };
+  const s = { metal: 30, exotic: 0, data: 0, time: 0, seed: 1 + Math.floor(Math.random() * 1e6), ships: [], inv: {}, research: {}, failStreak: 0, log: [], bp: {}, relics: {}, chart: null, loadouts: [], base: null };
+  s.base = newBase();
   s.zones = makeSector(s.seed);
   s.ships.push(newShip(0));
   // starter layout: engine + fuel side by side, a scanner, two cargo bays together
@@ -114,7 +119,7 @@ function ownedCount(s, base) { let n = storedCount(s, base); for (const sh of s.
 function buyCost(s, base, extra) {
   base = baseOf(base); const per = (ownedCount(s, base) + (extra || 0)) / Math.max(1, s.ships.length);
   const mult = per < SF.freeCopies ? 1 : Math.pow(SF.costRamp, Math.floor(per) - SF.freeCopies + 1), c = tierCost(base, bpTier(s, base)), out = {};
-  for (const k in c) out[k] = Math.round(c[k] * mult);
+  for (const k in c) out[k] = Math.round(c[k] * mult * workshopDiscount(s));
   return out;
 }
 function upgradeCost(base, tier) {   // pay the difference to lift a placed module one tier
@@ -149,6 +154,7 @@ function shipStats(s, ship) {
     if (m === "drill") st.drill += 1 * (has("cargo") ? 1.25 : 1) * boost;
   });
   if (s.research.warp) st.speed *= 1.25;
+  if (s.research.longrange) st.range += 1;
   if (relic(s, "crate")) st.cargo *= 1.1;
   if (relic(s, "plating")) st.shield += 0.5;
   return st;
@@ -163,25 +169,30 @@ function harvestRate(s, ship, z) {   // units per second
   return (SF.baseHarvest + SF.drillHarvest * st.drill) * T.rate * Math.pow(SF.rateFalloff, z.d - 1) * z.rich * danger * rel;
 }
 function zoneDanger(z) { return SF.zoneTypes[z.type].danger + (SF.distDanger[z.d] || 0); }
-function oreGrade(z) { return 1 + SF.metalGrade * (z.d - 1); }
-function specialGrade(z) { return 1 + SF.specialGrade * (z.d - 1); }
+// far-zone refining: a modest bonus per distance step, strengthened by each Mothership refinery level
+// refinery reach: ore is refined by distance, but only out to the refinery's reach (level 0 = distance 2, +1 ring per level)
+function refineReach(s) { return 2 + (s && s.base ? s.base.refinery : 0) + (s && s.research && s.research.refining ? 1 : 0); }
+function gradeDist(z, s) { return Math.min(z.d, refineReach(s)); }
+function oreGrade(z, s) { return 1 + SF.metalGrade * (gradeDist(z, s) - 1); }
+function specialGrade(z, s) { return 1 + SF.specialGrade * (gradeDist(z, s) - 1); }
 function specialOdds(s, ship, z) {   // chance each unit is the zone's special material instead of metal
   const st = shipStats(s, ship), T = SF.zoneTypes[z.type];
   return Math.min(0.9, T.odds + (T.oddsStep != null ? T.oddsStep : SF.oddsStep) * (z.d - 1) + 0.03 * st.scan + (z.bonusOdds || 0) + (relic(s, "lens") && z.type === "nebula" ? 0.05 : 0));
 }
-function labData(s, st, z) { return st.lab * 0.055 * (z.type === "anomaly" ? 3 : 1) * (relic(s, "prism") ? 1.25 : 1); }
+SF.labRate = 0.09;   // data per second per point of Lab while harvesting (more at anomalies); data is a slow byproduct, not cargo
+function labData(s, st, z) { return st.lab * SF.labRate * (SF.zoneTypes[z.type].labBoost || 1) * (relic(s, "prism") ? 1.25 : 1) * (s.research.labeff ? 1.3 : 1); }
 function rareChance(s, st, z) {   // chance per unit harvested
   const R = SF.rare;
-  return R.unit * (1 + R.perScan * st.scan) * (1 + R.perDist * (z.d - 1)) * (z.chart ? 1.6 : 1) * (relic(s, "tornmap") ? 1.1 : 1);
+  return R.unit * (1 + R.perScan * st.scan) * (1 + R.perDist * (z.d - 1)) * (z.chart ? 1.6 : 1) * (relic(s, "tornmap") ? 1.1 : 1) * (SF.zoneTypes[z.type].rareBoost || 1) * (s.research.fragments ? 1.15 : 1);
 }
 function dangerSlow(s, ship, z) { const st = shipStats(s, ship); return Math.max(0, zoneDanger(z) - st.shield); }
 function runTime(s, ship, z) { return 2 * flyTime(s, ship, z) + shipStats(s, ship).cargo / harvestRate(s, ship, z); }
 // expected haul for one trip (also used to preview a zone)
 function zoneLoot(s, ship, z) {
   const st = shipStats(s, ship), T = SF.zoneTypes[z.type], p = specialOdds(s, ship, z), cap = st.cargo;
-  const out = { metal: cap * (1 - p) * oreGrade(z), exotic: 0, data: 0 };
-  out[T.special] += cap * p * specialGrade(z);
-  out.data += cap * labData(s, st, z) * specialGrade(z);
+  const out = { metal: cap * (1 - p) * oreGrade(z, s), exotic: 0, data: 0 };
+  out[T.special] += cap * p * specialGrade(z, s);
+  out.data += labData(s, st, z) * (cap / harvestRate(s, ship, z));
   out.rate = harvestRate(s, ship, z); out.odds = p; out.slow = dangerSlow(s, ship, z);
   out.fly = flyTime(s, ship, z); out.harvest = cap / out.rate;
   return out;
@@ -302,8 +313,8 @@ function finishRun(s, ship, rng) {
   const run = ship.run, z = s.zones[run.zone], st = shipStats(s, ship);
   // the hold carries raw crates; richer far-zone ore is refined on return (ore grade for metal, special grade for exotic and data)
   const raw = { metal: Math.round(run.load.metal), exotic: Math.round(run.load.exotic), data: Math.round(run.load.data) };
-  const grade = { metal: oreGrade(z), special: specialGrade(z) };
-  const got = { metal: Math.round(raw.metal * grade.metal), exotic: Math.round(raw.exotic * grade.special), data: Math.round(raw.data * grade.special) };
+  const grade = { metal: oreGrade(z, s), special: specialGrade(z, s) };
+  const got = { metal: Math.round(raw.metal * grade.metal), exotic: Math.round(raw.exotic * grade.special), data: Math.round(raw.data) };   // data is not refined
   for (const k of ["metal", "exotic", "data"]) s[k] += got[k];
   const finds = (run.finds || (run.find ? [run.find] : [])).map(f => applyFind(s, f, rng)).filter(Boolean);
   // a ship recalled before it reached the zone did not explore anything; old saves' runs (no flag) count if they harvested
@@ -321,12 +332,14 @@ function finishRun(s, ship, rng) {
     const R = ship.repeatLog; R.trips++; R.zone = z.name; for (const k in got) if (k in R.got) R.got[k] += got[k];
     R.finds.push(...finds); R.found.push(...found);
   }
+  if (s.base && ship.hull < s.base.drydock - 1) resizeShip(ship, s.base.drydock - 1);   // pick up a drydock upgrade while docked
   if (ship.repeat && z.known) launch(s, ship, z, rng);
   if (ship.repeatLog && !ship.run) { ship.repeatDone = Object.assign(ship.repeatLog, { ended: s.time }); ship.repeatLog = null; }
 }
 function stepSF(s, dt, rng) {
   rng = rng || Math.random;
   s.time += dt;
+  stepBase(s, dt);
   for (const ship of s.ships) {
     const run = ship.run; if (!run) continue;
     if (run.signal) { run.signal.left -= dt; if (run.signal.left <= 0) answerSignal(s, ship, false, rng); }
@@ -337,13 +350,13 @@ function stepSF(s, dt, rng) {
       if (run.pause > 0) { run.pause -= dt; continue; }
       // harvesting happens in ticks: every unit pulled aboard is rolled (e.g. 95% metal, 5% exotic)
       run.acc = (run.acc || 0) + harvestRate(s, ship, z) * run.mult.rate * dt;
-      const p = specialOdds(s, ship, z), dataChance = labData(s, st, z), rareP = rareChance(s, st, z);
+      const p = specialOdds(s, ship, z), rareP = rareChance(s, st, z);
+      run.load.data += labData(s, st, z) * dt;   // labs collect data over time while the ship harvests
       while (run.acc >= 1 && loadTotal(run) < cap) {
         run.acc -= 1; if (run.used != null) run.used++;
         const special = rng() < p;
         if (special) { if (T.special === "data") { run.load.data++; run.filled++; } else run.load.exotic++; run.lastDrop = { kind: T.special, at: s.time }; }
         else { run.load.metal++; if (!run.lastDrop || s.time - run.lastDrop.at > 0.8) run.lastDrop = { kind: "metal", at: s.time }; }
-        if (rng() < dataChance) { run.load.data++; run.lastDrop = { kind: "data", at: s.time }; }   // labs pick up data alongside
         if (!run.spotted && rng() < SF.discoverUnit * (1 + 0.5 * st.scan) * (relic(s, "compass") ? 1.15 : 1)) run.spotted = (run.spotted || 0) + 1;
         if (rng() < rareP) { run.finds = run.finds || []; const f = rollFind(s, ship, z, rng, run.finds); if (f) { run.finds.push(f); run.lastDrop = { kind: "rare", at: s.time, find: f.kind }; } }
       }
@@ -371,7 +384,7 @@ function placeModule(s, ship, i, id) {   // id can be a base name ("drill": uses
 }
 function upgradeModule(s, ship, i) {
   const m = ship.grid[i]; if (ship.run || !m) return false;
-  const b = baseOf(m), t = tierOf(m); if (t >= bpTier(s, b) || !pay(s, upgradeCost(b, t))) return false;
+  const b = baseOf(m), t = tierOf(m); if (t >= bpTier(s, b) || !pay(s, upgradeCostFor(s, b, t))) return false;
   ship.grid[i] = modKey(b, t + 1); noteBuilt(s, ship.grid[i]); return true;
 }
 function moveModule(s, ship, from, to) {   // move to an empty slot, or swap two modules
@@ -386,6 +399,45 @@ function upgradeHull(s, ship) {
   ship.grid.forEach((m, i) => { const x = i % old, y = Math.floor(i / old); g[y * n + x] = m; });
   ship.grid = g; ship.hull++; return true;
 }
+// ----- Mothership: facilities levelled with resources, limited by the power core's budget -----
+SF.facilities = {
+  power:     { name: "Power core",  icon: "⚡", max: 8,  start: 1, cost: { metal: 150, exotic: 30 }, mult: 2.0, desc: "+3 power per level" },
+  refinery:  { name: "Refinery",    icon: "🔥", max: 5,  start: 0, cost: { metal: 200, exotic: 40, data: 10 }, mult: 2.4, power: 1, desc: "Each level refines ore from one more ring out" },
+  drydock:   { name: "Drydock",     icon: "🏗", max: 3,  start: 1, levels: [null, null, { metal: 400, exotic: 120, data: 25 }, { metal: 2400, exotic: 800, data: 200 }], power: 2, desc: "Hull size for every ship" },
+  hangar:    { name: "Hangar",      icon: "🛬", max: 2,  start: 1, levels: [null, null, { metal: 720, exotic: 200, data: 40 }], power: 2, desc: "Each level adds a ship" },
+  labarray:  { name: "Lab array",   icon: "🧪", max: 8,  start: 0, cost: { metal: 100, data: 15 }, mult: 1.9, power: 1, desc: "Passive data, even while ships are docked" },
+  workshop:  { name: "Workshop",    icon: "🔧", max: 5,  start: 0, cost: { metal: 150, exotic: 40 }, mult: 1.9, power: 1, desc: "Cheaper modules and Mk upgrades" },
+};
+function newBase() { const b = {}; for (const k in SF.facilities) b[k] = SF.facilities[k].start; return b; }
+function powerBudget(s) { return 3 * s.base.power; }
+function powerUsed(s) { let u = 0; for (const k in SF.facilities) { const F = SF.facilities[k]; if (F.power) u += F.power * Math.max(0, s.base[k] - F.start); } return u; }
+function facilityCost(s, k) {
+  const F = SF.facilities[k], L = s.base[k]; if (L >= F.max) return null;
+  if (F.levels) return Object.assign({}, F.levels[L + 1]);
+  const m = Math.pow(F.mult, L - F.start), out = {}; for (const r in F.cost) out[r] = Math.round(F.cost[r] * m); return out;
+}
+function facilityPowerOk(s, k) { const F = SF.facilities[k]; return !F.power || powerUsed(s) + F.power <= powerBudget(s); }
+function resizeShip(ship, hull) {
+  const old = gridSize(ship), n = SF.hulls[hull].size; if (n === old) return;
+  const g = Array(n * n).fill(null); ship.grid.forEach((m, i) => { const x = i % old, y = Math.floor(i / old); g[y * n + x] = m; });
+  ship.grid = g; ship.hull = hull;
+}
+function upgradeFacility(s, k) {
+  const c = facilityCost(s, k); if (!c || !facilityPowerOk(s, k)) return false;
+  if (!pay(s, c)) return false;
+  s.base[k]++;
+  if (k === "drydock") s.ships.forEach(sh => { if (!sh.run) resizeShip(sh, s.base.drydock - 1); });   // ships that are out grow when they dock
+  if (k === "hangar" && s.ships.length < s.base.hangar) { const sh = newShip(s.ships.length); resizeShip(sh, s.base.drydock - 1); s.ships.push(sh); }
+  return true;
+}
+function workshopDiscount(s) { return 1 - 0.06 * (s.base ? s.base.workshop : 0); }
+function upgradeCostFor(s, base, tier) { const c = upgradeCost(base, tier), out = {}; for (const k in c) out[k] = Math.round(c[k] * workshopDiscount(s)); return out; }
+function stepBase(s, dt) {
+  if (!s.base) return;
+  if (s.base.labarray) s.data += 0.02 * s.base.labarray * dt;
+  for (const sh of s.ships) if (!sh.run && sh.hull < s.base.drydock - 1) resizeShip(sh, s.base.drydock - 1);   // a docked ship picks up a drydock upgrade
+}
+
 // ----- Loadouts: saved layouts by module type; applying one uses your best tier of each type -----
 SF.loadoutSlots = 3;
 function saveLoadout(s, ship, slot, name) {
@@ -436,4 +488,4 @@ function doResearch(s, id) {
 
 if (typeof module !== "undefined") module.exports = { SF, seeded, makeSector, newSF, newShip, gridSize, neighbors, shipStats, canReach, runTime, zoneLoot, launch, flyTime, harvestRate, specialOdds, recall, runProgress, timeLeft, loadTotal,
   makeSignal, answerSignal, finishRun, stepSF, afford, pay, moduleUnlocked, buyModule, placeModule, removeModule, moveModule, buyAndPlace, upgradeHull, buySecondShip, doResearch,
-  fragDist, builtTier, saveLoadout, loadoutPlan, applyLoadout, buyMissingAndApply, zoneDanger, oreGrade, specialGrade, baseOf, tierOf, modKey, modDef, bpTier, tierCost, upgradeCost, storedCount, bestStored, relic, upgradeModule, rollFind, applyFind, rareChance, buyCost, ownedCount, clearShip, setRepeat };
+  fragDist, builtTier, saveLoadout, loadoutPlan, applyLoadout, buyMissingAndApply, zoneDanger, oreGrade, specialGrade, baseOf, tierOf, modKey, modDef, bpTier, tierCost, upgradeCost, storedCount, bestStored, relic, upgradeModule, rollFind, applyFind, rareChance, buyCost, ownedCount, clearShip, setRepeat, newBase, powerBudget, powerUsed, facilityCost, facilityPowerOk, upgradeFacility, workshopDiscount, upgradeCostFor, refineReach, resizeShip };

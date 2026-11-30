@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "Starfarer v2.21.1: zones vary much less in hidden richness (was ±25%, now ±8%), including in existing sectors.";
+const LATEST_UPDATE = "Starfarer v3.0: the Mothership (Base tab). Level up a Power core, Refinery (how far out ore is refined), Drydock (ship size), Hangar (second ship), Lab array and Workshop. Data now comes from labs over time.";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {
