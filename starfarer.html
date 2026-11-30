@@ -53,6 +53,7 @@
   #ringnav { position:absolute; top:6px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:6px; background:rgba(12,17,30,.88); border:1px solid var(--line); border-radius:999px; padding:3px 4px; font-size:.78rem; font-weight:700; z-index:2; }
   #ringnav button { width:30px; height:26px; padding:0; border-radius:999px; font-size:.8rem; min-height:0; }
   #ringnav span { min-width:84px; text-align:center; }
+  #ringnav button.hot { color:#ffd27a; border-color:#c9922e; background:#2a2010; }
   #trips { position:absolute; top:42px; left:6px; right:6px; display:flex; flex-direction:column; gap:4px; pointer-events:none; }
   .trip { pointer-events:auto; background:rgba(12,17,30,.88); border:1px solid var(--line); border-radius:10px; padding:5px 8px 6px; backdrop-filter:blur(3px); }
   .trip.sig { border-color:#c9922e; animation:pulse 1.2s ease-in-out infinite; cursor:pointer; }
@@ -196,12 +197,12 @@
   </section>
   <section class="page" id="page-fleet"><div id="hull"></div></section>
   <section class="page" id="page-lab"><div id="research"></div></section>
-  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v2.18</span><button id="reset">Restart prototype</button></footer>
+  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v2.18.1</span><button id="reset">Restart prototype</button></footer>
 </main>
 <div class="sheet-bg" id="sheet-bg"><div class="sheet" id="sheet"></div></div>
 <div class="toast" id="toast"></div>
 
-<script src="starfarer-core.js?v=270"></script>
+<script src="starfarer-core.js?v=271"></script>
 <script>
 const SAVE_KEY = "dragonFarmIdle_sfproto";
 const $ = id => document.getElementById(id);
@@ -550,8 +551,7 @@ function render(force) {
     const hot = s.chart && s.zones[s.chart.zone] && s.zones[s.chart.zone].known ? s.zones[s.chart.zone] : null;
     const prevB = $("ringnav").querySelector('[data-ring="-1"]'), nextB = $("ringnav").querySelector('[data-ring="1"]');
     prevB.disabled = foc <= 1; nextB.disabled = foc >= top;
-    prevB.textContent = hot && hot.d < lo ? "◀🗺" : "◀"; nextB.textContent = hot && hot.d > hi ? "🗺▶" : "▶";
-    prevB.style.width = prevB.textContent.length > 1 ? "46px" : ""; nextB.style.width = nextB.textContent.length > 1 ? "46px" : "";
+    prevB.classList.toggle("hot", !!(hot && hot.d < lo)); nextB.classList.toggle("hot", !!(hot && hot.d > hi));   // gold arrow points to the charted hot zone
     const bt = 0.08 + 0.1 * s.ships.length, bl = 0.06, bb = bt + bl, pad = 2 * R * bb / (1 - bb), padTop = pad * bt / bb;
     $("map").setAttribute("viewBox", `${-R - pad / 2} ${-R - padTop} ${2 * R + pad} ${2 * R + pad}`);
     let svg = "";

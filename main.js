@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "Starfarer v2.18: bigger star map; a charted hot zone outside the visible rings shows a gold 🗺 marker at the edge (tap to jump there).";
+const LATEST_UPDATE = "Starfarer v2.18.1: the map arrow turns gold when your charted hot zone lies that way.";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {
