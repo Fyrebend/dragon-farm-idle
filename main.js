@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "Starfarer v4.0.1: fixed: lots of scanners no longer turn every zone into 90% exotic. Scanners add up to +10%, and each zone type has its own ceiling.";
+const LATEST_UPDATE = "Starfarer v4.0.2: scanners no longer change the metal/exotic mix; they boost rare finds, discoveries and signal odds.";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {

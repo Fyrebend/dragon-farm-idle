@@ -6,7 +6,7 @@ const SF = {
     fuel:    { name: "Fuel tank", icon: "⛽", color: "#f2c75c", cost: { metal: 23 },               desc: "Range: reach farther zones. +20% for each Fuel tank next to it (stacks)" },
     drill:   { name: "Drill",     icon: "⛏", color: "#d0b080", cost: { metal: 38 },               desc: "Harvests faster. +25% next to a Cargo bay (one is enough)" },
     cargo:   { name: "Cargo bay", icon: "📦", color: "#a07850", cost: { metal: 23 },               desc: "Hold size: the ship harvests until it is full. +20% for each Cargo bay next to it (stacks)" },
-    scanner: { name: "Scanner",   icon: "📡", color: "#7cc4ff", cost: { metal: 15, exotic: 8 },    desc: "Better odds of rare materials, finds new zones, better signal odds. +50% next to a Lab (one is enough)" },
+    scanner: { name: "Scanner",   icon: "📡", color: "#7cc4ff", cost: { metal: 15, exotic: 8 },    desc: "Better rare-find and discovery odds, better signal odds. +50% next to a Lab (one is enough)" },
     shield:  { name: "Shield",    icon: "🛡", color: "#62d394", cost: { metal: 30, exotic: 8 },    desc: "Keeps harvesting at full speed in dangerous zones, better storm odds. +40% next to a Reactor (one is enough; on top of the Reactor's own boost)" },
     lab:     { name: "Lab",       icon: "🧪", color: "#c792ff", cost: { metal: 15, exotic: 15 },   desc: "Collects research data while harvesting (much more at anomalies). +50% next to a Scanner (one is enough)" },
     anchor:  { name: "Gravity anchor", icon: "⚓", color: "#9a8cff", cost: { metal: 80, exotic: 40 }, desc: "Black hole dives: +2.5 protection each. +30% next to a Shield (one is enough)", bh: true },
@@ -227,13 +227,12 @@ function refineReach(s) { return 2 + (s && s.base ? s.base.refinery : 0) + (s &&
 function gradeDist(z, s) { return Math.min(z.d, refineReach(s)); }
 function oreGrade(z, s) { return (1 + SF.metalGrade * (gradeDist(z, s) - 1)) * (s ? sectorBonus(s) : 1); }
 function specialGrade(z, s) { return (1 + SF.specialGrade * (gradeDist(z, s) - 1)) * (s ? sectorBonus(s) : 1); }
-SF.oddsCap = { asteroid: 0.25, nebula: 0.6, anomaly: 0.3, rad: 0.75 };   // most special material a zone type gives before scanners (asteroids stay mostly metal)
+SF.oddsCap = { asteroid: 0.3, nebula: 0.7, anomaly: 0.35, rad: 0.85 };   // most special material a zone type gives before scanners (asteroids stay mostly metal)
 function specialOdds(s, ship, z) {   // chance each unit is the zone's special material instead of metal
   const st = shipStats(s, ship), T = SF.zoneTypes[z.type];
-  // the zone's own share grows with distance up to a ceiling per type; scanners add a little, tapering off (max +10%)
+  // the zone's own share grows with distance up to a ceiling per type (scanners don't change the mix: they're for rare finds and discovery)
   const base = Math.min(SF.oddsCap[z.type] || 0.85, T.odds + (T.oddsStep != null ? T.oddsStep : SF.oddsStep) * (z.d - 1));
-  const scanBonus = 0.1 * (1 - Math.exp(-st.scan / 3));
-  return Math.min(0.9, base + scanBonus + (z.bonusOdds || 0) + (relic(s, "lens") && z.type === "nebula" ? 0.05 : 0));
+  return Math.min(0.9, base + (z.bonusOdds || 0) + (relic(s, "lens") && z.type === "nebula" ? 0.05 : 0));
 }
 SF.labRate = 0.09;   // data per second per point of Lab while harvesting (more at anomalies); data is a slow byproduct, not cargo
 function labData(s, st, z) { return st.lab * SF.labRate * (SF.zoneTypes[z.type].labBoost || 1) * (relic(s, "prism") ? 1.25 : 1) * (s.research.labeff ? 1.3 : 1); }
