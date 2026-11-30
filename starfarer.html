@@ -205,12 +205,12 @@
   </section>
   <section class="page" id="page-fleet"><div id="hull"></div></section>
   <section class="page" id="page-lab"><div id="research"></div></section>
-  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v3.1</span><button id="reset">Restart prototype</button></footer>
+  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v3.1.1</span><button id="reset">Restart prototype</button></footer>
 </main>
 <div class="sheet-bg" id="sheet-bg"><div class="sheet" id="sheet"></div></div>
 <div class="toast" id="toast"></div>
 
-<script src="starfarer-core.js?v=281"></script>
+<script src="starfarer-core.js?v=282"></script>
 <script>
 const SAVE_KEY = "dragonFarmIdle_sfproto";
 const $ = id => document.getElementById(id);
@@ -325,7 +325,7 @@ function summaryBody(S) {   // totals, big finds boxed, fragments grouped, disco
 function drawPop() {
   const sh = s.ships[pop.ship || 0];
   if (pop.type === "signal") {
-    const sg = sh.run && sh.run.signal; if (!sg) { pop.type = "sigres"; return drawPop(); }
+    const sg = sh.run && sh.run.signal; if (!sg) { closeSheet(); return; }   // it expired: nothing to show (no guilt for missed signals)
     openSheet(`<h4>📶 ${sg.title}</h4><div class="sub">${sh.name} at ${s.zones[sh.run.zone].name} · <span id="pop-t"></span></div>
       <div style="font-size:.95rem;margin-bottom:8px">${sg.act}?</div>
       <div class="odds" style="font-size:.88rem;margin-bottom:10px"><span class="good">${Math.round(sg.p * 100)}%: ${sg.win}</span><br><span class="bad">${Math.round((1 - sg.p) * 100)}%: ${sg.lose}</span></div>
@@ -358,7 +358,7 @@ function drawPop() {
       <button class="opt" data-sh="close" style="margin-top:10px"><span class="ic">👍</span><span class="tx">OK</span></button>`, "away");
   } else if (pop.type === "return") {
     const L = pop.last, g = L.got;
-    openSheet(`<h4>🚀 ${sh.name} is home</h4><div class="sub">Haul from ${L.zone}</div>
+    openSheet(`<h4>🚀 ${sh.run ? `${sh.name}'s latest haul` : `${sh.name} is home`}</h4><div class="sub">Haul from ${L.zone}${sh.run ? " · already heading back out (Repeat route)" : ""}</div>
       ${L.raw && (L.grade.metal > 1 || L.grade.special > 1) ? `<div class="refine">${[["metal", "⛏", L.grade.metal], ["exotic", "✨", L.grade.special]].filter(([k]) => L.raw[k] > 0)
         .map(([k, ic, gr]) => `<div><span>${fmt(L.raw[k])} ${ic} crates</span><b class="mult">×${gr.toFixed(1)}</b><span style="color:var(--${k})">= +${fmt(g[k])} ${ic}</span></div>`).join("")}${g.data ? `<div><span>🧪 Lab data</span><b></b><span style="color:var(--data)">+${fmt(g.data)} 🧬</span></div>` : ""}<small>Far-zone ore is richer: refined on return</small></div>`
         : `<div class="bigloot"><span style="color:var(--metal)">⛏ +${fmt(g.metal)}</span><span style="color:var(--exotic)">✨ +${fmt(g.exotic)}</span><span style="color:var(--data)">🧬 +${fmt(g.data)}</span></div>`}
@@ -591,7 +591,7 @@ function render(force) {
     else if (s.ships.length > 1) name = `${sh.name} · ` + name;
     $("tn-" + i).textContent = name; $("tt-" + i).textContent = tm; $("tb-" + i).style.width = Math.min(100, pct * 100) + "%";
   });
-  if (pop && pop.type === "signal") { const sh = s.ships[pop.ship]; if (!(sh.run && sh.run.signal)) { pop.type = "sigres"; drawPop(); } else if ($("pop-t")) $("pop-t").textContent = `${fmtT(sh.run.signal.left)} to answer`; }
+  if (pop && pop.type === "signal") { const sh = s.ships[pop.ship]; if (!(sh.run && sh.run.signal)) closeSheet(); else if ($("pop-t")) $("pop-t").textContent = `${fmtT(sh.run.signal.left)} to answer`; }
 
   // map
   if ($("page-map").classList.contains("on")) {
