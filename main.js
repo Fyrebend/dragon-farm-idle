@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "Starfarer v4.0: black hole dives (pick a depth, pay isotopes, risk shown up front) bring back singularity matter; spend it on wormhole upgrades and open a wormhole to start a richer sector.";
+const LATEST_UPDATE = "Starfarer v4.0.1: fixed: lots of scanners no longer turn every zone into 90% exotic. Scanners add up to +10%, and each zone type has its own ceiling.";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {

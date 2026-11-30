@@ -227,9 +227,13 @@ function refineReach(s) { return 2 + (s && s.base ? s.base.refinery : 0) + (s &&
 function gradeDist(z, s) { return Math.min(z.d, refineReach(s)); }
 function oreGrade(z, s) { return (1 + SF.metalGrade * (gradeDist(z, s) - 1)) * (s ? sectorBonus(s) : 1); }
 function specialGrade(z, s) { return (1 + SF.specialGrade * (gradeDist(z, s) - 1)) * (s ? sectorBonus(s) : 1); }
+SF.oddsCap = { asteroid: 0.25, nebula: 0.6, anomaly: 0.3, rad: 0.75 };   // most special material a zone type gives before scanners (asteroids stay mostly metal)
 function specialOdds(s, ship, z) {   // chance each unit is the zone's special material instead of metal
   const st = shipStats(s, ship), T = SF.zoneTypes[z.type];
-  return Math.min(0.9, T.odds + (T.oddsStep != null ? T.oddsStep : SF.oddsStep) * (z.d - 1) + 0.03 * st.scan + (z.bonusOdds || 0) + (relic(s, "lens") && z.type === "nebula" ? 0.05 : 0));
+  // the zone's own share grows with distance up to a ceiling per type; scanners add a little, tapering off (max +10%)
+  const base = Math.min(SF.oddsCap[z.type] || 0.85, T.odds + (T.oddsStep != null ? T.oddsStep : SF.oddsStep) * (z.d - 1));
+  const scanBonus = 0.1 * (1 - Math.exp(-st.scan / 3));
+  return Math.min(0.9, base + scanBonus + (z.bonusOdds || 0) + (relic(s, "lens") && z.type === "nebula" ? 0.05 : 0));
 }
 SF.labRate = 0.09;   // data per second per point of Lab while harvesting (more at anomalies); data is a slow byproduct, not cargo
 function labData(s, st, z) { return st.lab * SF.labRate * (SF.zoneTypes[z.type].labBoost || 1) * (relic(s, "prism") ? 1.25 : 1) * (s.research.labeff ? 1.3 : 1); }
