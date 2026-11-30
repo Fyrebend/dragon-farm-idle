@@ -178,7 +178,7 @@
     <li><b>Refit</b> ships in the Shipyard while they are docked: tap a slot to build, remove or replace, or drag modules to move and swap them. Placement matters: modules next to the right partners work better (marked ✦).</li>
     <li>Dangerous zones slow harvesting unless you bring enough shields, and danger grows in the outer rings (+1 at distance 3–4, +2 at 5–6, and so on out to ring 14). Far zones are richer in everything, so a deep-space build trades cargo slots for fuel and shields. Scanners improve rare odds and find new zones.</li>
     <li><b>Module prices</b> rise as you own more of the same type: the first two per ship cost the base price, then each extra copy costs 60% more. Upgrading to Mk II/III is priced by tier, not by how many you own.</li>
-    <li><b>Radiation belts</b> are the most dangerous exotic zones, but they occasionally yield ☢ isotopes (needed for black hole dives) and have better rare-find odds.</li>
+    <li><b>Radiation belts</b> are the most dangerous exotic zones, but they occasionally yield ☢ isotopes (needed for Mk III modules, refinery levels past distance 7, and later black hole dives) and have better rare-find odds.</li>
     <li><b>Loadouts</b> (Shipyard) save a ship's layout so you can switch between, say, a mining build and a research build. Applying one uses your best tier of each module and can buy whatever is missing.</li>
     <li><b>Rare finds</b> can turn up with any unit you harvest (bigger holds mean more chances, scanners improve the odds). They are 🧩 blueprint fragments, 🗺 star charts or 🏺 relics. Blueprints unlock stronger Mk II and Mk III modules (Mk II drops best at distance 2+, Mk III at 4+ once you have built a Mk II; farther out is better). Star charts reveal a rich hot zone for a few trips. Relics are permanent bonuses (see the Fleet tab).</li>
     <li>This prototype uses short runs (a few minutes) so you can feel the loop quickly. A ❔ on the trip bar means something rare is aboard: you find out what when the ship gets home.</li>
@@ -207,12 +207,12 @@
   </section>
   <section class="page" id="page-fleet"><div id="hull"></div></section>
   <section class="page" id="page-lab"><div id="research"></div></section>
-  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v3.2</span><button id="reset">Restart prototype</button></footer>
+  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v3.2.1</span><button id="reset">Restart prototype</button></footer>
 </main>
 <div class="sheet-bg" id="sheet-bg"><div class="sheet" id="sheet"></div></div>
 <div class="toast" id="toast"></div>
 
-<script src="starfarer-core.js?v=285"></script>
+<script src="starfarer-core.js?v=286"></script>
 <script>
 const SAVE_KEY = "dragonFarmIdle_sfproto";
 const $ = id => document.getElementById(id);
@@ -259,7 +259,7 @@ function fmt(n) { n = Math.round(n); if (n < 10000) return String(n); const u = 
 function fmtT(t) { t = Math.max(0, Math.ceil(t)); return t >= 60 ? Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0") : t + "s"; }
 const TN = ["", "II", "III"];
 function modName(k) { const t = tierOf(k); return modDef(k).name + (t > 1 ? " " + TN[t - 1] : ""); }
-function costText(c) { return Object.keys(c).map(k => `${fmt(c[k])} ${k === "metal" ? "⛏" : k === "exotic" ? "✨" : "🧬"}`).join(" "); }
+function costText(c) { return Object.keys(c).map(k => `${fmt(c[k])} ${k === "metal" ? "⛏" : k === "exotic" ? "✨" : k === "iso" ? "☢" : "🧬"}`).join(" "); }
 let toastT; function toast(m) { const t = $("toast"); t.textContent = m; t.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), 2600); }
 
 let mapShip = 0, yardShip = 0, selZone = null, selMod = null, mapFocus = null, selBH = false;
@@ -557,7 +557,8 @@ function lootHTML(L) { return `<span style="color:var(--metal)">⛏ ${fmt(L.meta
 
 function render(force) {
   $("metal").textContent = fmt(s.metal); $("exotic").textContent = fmt(s.exotic); $("data").textContent = fmt(s.data);
-  $("iso-stat").hidden = !s.iso; if (s.iso) $("iso").textContent = fmt(s.iso);
+  const isoSeen = s.iso || s.base.refinery >= 5 || Object.values(s.bp).some(b => b.tier >= 3);   // show once isotopes are found or needed
+  $("iso-stat").hidden = !isoSeen; if (isoSeen) $("iso").textContent = fmt(s.iso || 0);
   // returns + signals
   while (s.justReturned && s.justReturned.length) {
     const nm = s.justReturned.shift(), si = s.ships.findIndex(x => x.name === nm), sh = s.ships[si], g = sh.last.got;
@@ -672,7 +673,7 @@ function render(force) {
       setHTML("zinfo", `<h4 style="color:${T.color}">${T.icon} ${z.name}</h4>${z.chart && s.chart ? `<div style="font-size:.8rem;color:#ffd27a;font-weight:700">🗺 Charted hot zone · ${s.chart.runs} trip${s.chart.runs > 1 ? "s" : ""} left · much richer than normal zones</div>` : ""}<div class="dim" style="font-size:.8rem">${T.name} · distance ${z.d} · danger ${"⚠".repeat(zoneDanger(z)) || "none"}${L.slow ? ` <span class="bad">(needs ${zoneDanger(z)} shield, you have ${st.shield.toFixed(1)}: harvesting slowed)</span>` : zoneDanger(z) ? ` <span class="good">(shields OK)</span>` : ""}</div>
         <div style="font-size:.85rem;margin-top:6px">Harvest <b>${L.rate.toFixed(1)}/s</b> · <span style="color:var(--metal)">⛏ Metal ${100 - Math.round(L.odds * 100)}%${oreGrade(z, s) > 1 ? ` <b>(×${oreGrade(z, s).toFixed(1)})</b>` : ""}</span> · <span style="color:var(--exotic)">✨ Exotic ${Math.round(L.odds * 100)}%${specialGrade(z, s) > 1 ? ` <b>(×${specialGrade(z, s).toFixed(1)})</b>` : ""}</span></div>
         ${z.d > refineReach(s) ? `<div style="font-size:.78rem;color:#ffb09c;margin-top:3px">🔥 Beyond your refinery's reach (distance ${refineReach(s)}): ore here only refines like distance ${refineReach(s)}. Upgrade the Refinery at Base.</div>` : ""}
-        ${T.isotopes ? `<div style="font-size:.8rem;margin-top:3px;color:#ff9a6c">☢ Occasional isotopes (for black hole dives) and better rare-find odds</div>` : ""}
+        ${T.isotopes ? `<div style="font-size:.8rem;margin-top:3px;color:#ff9a6c">☢ Occasional isotopes (for Mk III upgrades, deep refinery levels and later black hole dives) and better rare-find odds</div>` : ""}
         ${st.lab > 0 || T.labBoost ? `<div style="font-size:.8rem;margin-top:3px;color:var(--data)">🧪 ${T.labBoost ? `Lab zone: labs collect data ${T.labBoost}× faster here. ` : ""}${st.lab > 0 ? `~${fmt(L.data)} data per trip` : "Bring a lab to collect data"}</div>` : ""}
         <div class="dim" style="font-size:.8rem;margin-top:4px">Trip: fly ${fmtT(L.fly)} · harvest ~${fmtT(L.harvest)} · fly back ${fmtT(L.fly)}${reach ? "" : ` · <span class="bad">out of range (needs ${z.d}, has ${range})</span>`}</div>
         ${`<div class="ship-row" style="margin-top:8px"><button class="go-btn" data-send="1" ${reach && !ship.run ? "" : "disabled"}>${ship.run ? `${ship.name} is out` : `Send ${ship.name}`}</button>

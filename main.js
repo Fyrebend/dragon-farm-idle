@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "Starfarer v3.2: radiation belts now occasionally yield ☢ isotopes (for black hole dives) and have better rare-find odds.";
+const LATEST_UPDATE = "Starfarer v3.2.1: isotopes now have a use: Mk III modules cost 3 ☢, and Refinery levels past distance 7 need isotopes (black hole dives will use them later too).";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {

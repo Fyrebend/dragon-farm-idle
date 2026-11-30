@@ -97,7 +97,7 @@ function extendSector(s) {   // older saves had 7 rings: add the outer rings (hi
 }
 function newBlackHole(seed) { const a = seeded(seed * 11 + 5)() * Math.PI * 2; return { d: SF.blackHoleD, x: Math.cos(a) * SF.blackHoleD, y: Math.sin(a) * SF.blackHoleD, known: false }; }
 function newSF() {
-  const s = { metal: 30, exotic: 0, data: 0, time: 0, seed: 1 + Math.floor(Math.random() * 1e6), ships: [], inv: {}, research: {}, failStreak: 0, log: [], bp: {}, relics: {}, chart: null, loadouts: [], base: null };
+  const s = { metal: 30, exotic: 0, data: 0, time: 0, seed: 1 + Math.floor(Math.random() * 1e6), ships: [], inv: {}, research: {}, failStreak: 0, log: [], bp: {}, relics: {}, chart: null, loadouts: [], base: null, iso: 0 };
   s.base = newBase(); s.blackHole = newBlackHole(s.seed);
   s.zones = makeSector(s.seed);
   s.ships.push(newShip(0));
@@ -119,7 +119,7 @@ function tierCost(base, tier) {
   const c = SF.modules[base].cost;
   if (tier === 1) return Object.assign({}, c);
   if (tier === 2) return { metal: c.metal * 3, exotic: (c.exotic || 0) * 3 + 15 };
-  return { metal: c.metal * 8, exotic: (c.exotic || 0) * 8 + 60, data: 40 };
+  return { metal: c.metal * 8, exotic: (c.exotic || 0) * 8 + 60, data: 40, iso: 3 };   // Mk III needs a few isotopes (radiation belts)
 }
 // Buying more of the same module gets pricier: the first two (per ship) cost the base price, then each copy is 60% more than the last
 SF.costRamp = 1.6; SF.freeCopies = 2;
@@ -127,7 +127,7 @@ function ownedCount(s, base) { let n = storedCount(s, base); for (const sh of s.
 function buyCost(s, base, extra) {
   base = baseOf(base); const per = (ownedCount(s, base) + (extra || 0)) / Math.max(1, s.ships.length);
   const mult = per < SF.freeCopies ? 1 : Math.pow(SF.costRamp, Math.floor(per) - SF.freeCopies + 1), c = tierCost(base, bpTier(s, base)), out = {};
-  for (const k in c) out[k] = Math.round(c[k] * mult * workshopDiscount(s));
+  for (const k in c) out[k] = k === "iso" ? c[k] : Math.round(c[k] * mult * workshopDiscount(s));   // isotopes stay flat
   return out;
 }
 function upgradeCost(base, tier) {   // pay the difference to lift a placed module one tier
@@ -428,7 +428,9 @@ function powerUsed(s) { let u = 0; for (const k in SF.facilities) { const F = SF
 function facilityCost(s, k) {
   const F = SF.facilities[k], L = s.base[k]; if (L >= F.max) return null;
   if (F.levels) return Object.assign({}, F.levels[L + 1]);
-  const m = Math.pow(F.mult, L - F.start), out = {}; for (const r in F.cost) out[r] = Math.round(F.cost[r] * m); return out;
+  const m = Math.pow(F.mult, L - F.start), out = {}; for (const r in F.cost) out[r] = Math.round(F.cost[r] * m);
+  if (k === "refinery" && L >= 5) out.iso = 2 * (L - 4);   // reaching past distance 7 needs isotopes from radiation belts
+  return out;
 }
 function facilityPowerOk(s, k) { const F = SF.facilities[k]; return !F.power || powerUsed(s) + F.power <= powerBudget(s); }
 function resizeShip(ship, hull) {
@@ -445,7 +447,7 @@ function upgradeFacility(s, k) {
   return true;
 }
 function workshopDiscount(s) { return 1 - 0.06 * (s.base ? s.base.workshop : 0); }
-function upgradeCostFor(s, base, tier) { const c = upgradeCost(base, tier), out = {}; for (const k in c) out[k] = Math.round(c[k] * workshopDiscount(s)); return out; }
+function upgradeCostFor(s, base, tier) { const c = upgradeCost(base, tier), out = {}; for (const k in c) out[k] = k === "iso" ? c[k] : Math.round(c[k] * workshopDiscount(s)); return out; }
 function stepBase(s, dt) {
   if (!s.base) return;
   if (s.base.labarray) s.data += 0.02 * s.base.labarray * dt;
