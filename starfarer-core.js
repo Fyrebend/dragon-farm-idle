@@ -77,7 +77,7 @@ function makeSector(seed) {
       const t = d === 1 && k === 0 ? "asteroid" : d === 1 ? "nebula" : pick;
       const ang = start + k * (Math.PI * 2 / n) + (r() - 0.5) * 0.6;
       zones.push({ id: zones.length, d, type: t, name: SF.zoneNames[zones.length % SF.zoneNames.length] + " " + ["I", "II", "III", "IV"][Math.floor(r() * 4)],
-        x: Math.cos(ang) * d, y: Math.sin(ang) * d, rich: 0.8 + r() * 0.5, known: d === 1 });
+        x: Math.cos(ang) * d, y: Math.sin(ang) * d, rich: 0.92 + r() * 0.16, known: d === 1 });   // small, hidden variety between zones
     }
   }
   zones.find(z => z.d === 2).known = true;

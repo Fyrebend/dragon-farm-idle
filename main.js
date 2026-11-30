@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "Starfarer v2.21: turning off Repeat route shows the whole run once the last trip is home: time, trips, total haul, finds and discoveries.";
+const LATEST_UPDATE = "Starfarer v2.21.1: zones vary much less in hidden richness (was ±25%, now ±8%), including in existing sectors.";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {
