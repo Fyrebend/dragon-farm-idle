@@ -15,7 +15,7 @@ const SF = {
     asteroid: { name: "Asteroid field", icon: "⛏", color: "#c9a26b", special: "exotic", odds: 0.03, rate: 1.4, danger: 0, oddsStep: 0.04 },   // far asteroids stay mostly metal
     nebula:   { name: "Nebula",         icon: "✨", color: "#b08cff", special: "exotic", odds: 0.25, rate: 1.0, danger: 1 },
     anomaly:  { name: "Anomaly",        icon: "🧬", color: "#62e0d0", special: "exotic", odds: 0.10, rate: 0.9, danger: 1, labBoost: 3, rareBoost: 1.4 },   // the lab zone: labs collect data much faster here
-    rad:      { name: "Radiation belt", icon: "☢", color: "#ff7a5c", special: "exotic", odds: 0.45, rate: 1.0, danger: 2 },
+    rad:      { name: "Radiation belt", icon: "☢", color: "#ff7a5c", special: "exotic", odds: 0.45, rate: 1.0, danger: 2, rareBoost: 1.3, isotopes: 0.004 },   // rare isotopes (black hole prep) and better rare-find odds
   },
   flyTime: 14,                    // each way: 14 s × distance ÷ speed
   rateFalloff: 0.95,              // harvest rate × this per distance step (above 1 = far zones are richer to harvest)
@@ -323,6 +323,7 @@ function finishRun(s, ship, rng) {
   const raw = { metal: Math.round(run.load.metal), exotic: Math.round(run.load.exotic), data: Math.round(run.load.data) };
   const grade = { metal: oreGrade(z, s), special: specialGrade(z, s) };
   const got = { metal: Math.round(raw.metal * grade.metal), exotic: Math.round(raw.exotic * grade.special), data: Math.round(raw.data) };   // data is not refined
+  if (run.iso) { got.iso = run.iso; s.iso = (s.iso || 0) + run.iso; }   // isotopes: rare, counted as found
   for (const k of ["metal", "exotic", "data"]) s[k] += got[k];
   const finds = (run.finds || (run.find ? [run.find] : [])).map(f => applyFind(s, f, rng)).filter(Boolean);
   // a ship recalled before it reached the zone did not explore anything; old saves' runs (no flag) count if they harvested
@@ -337,7 +338,7 @@ function finishRun(s, ship, rng) {
   s.justReturned = (s.justReturned || []).concat([ship.name]);
   // repeat sessions: add this trip to the running total; the session ends when repeat is turned off or the ship can't relaunch
   if (ship.repeatLog) {
-    const R = ship.repeatLog; R.trips++; R.zone = z.name; for (const k in got) if (k in R.got) R.got[k] += got[k];
+    const R = ship.repeatLog; R.trips++; R.zone = z.name; if (got.iso) R.got.iso = (R.got.iso || 0) + got.iso; for (const k in got) if (k in R.got && k !== "iso") R.got[k] += got[k];
     R.finds.push(...finds); R.found.push(...found);
   }
   if (s.base && ship.hull < s.base.drydock - 1) resizeShip(ship, s.base.drydock - 1);   // pick up a drydock upgrade while docked
@@ -370,6 +371,7 @@ function stepSF(s, dt, rng) {
         if (special) { if (T.special === "data") { run.load.data++; run.filled++; } else run.load.exotic++; run.lastDrop = { kind: T.special, at: s.time }; }
         else { run.load.metal++; if (!run.lastDrop || s.time - run.lastDrop.at > 0.8) run.lastDrop = { kind: "metal", at: s.time }; }
         if (!run.spotted && rng() < SF.discoverUnit * (1 + 0.5 * st.scan) * (relic(s, "compass") ? 1.15 : 1)) run.spotted = (run.spotted || 0) + 1;
+        if (T.isotopes && rng() < T.isotopes * (1 + 0.15 * (z.d - 1))) run.iso = (run.iso || 0) + 1;   // radiation belts: an occasional isotope
         if (rng() < rareP) { run.finds = run.finds || []; const f = rollFind(s, ship, z, rng, run.finds); if (f) { run.finds.push(f); run.lastDrop = { kind: "rare", at: s.time, find: f.kind }; } }
       }
       if (!run.signalDone && !run.signal && run.signalAt != null && run.t >= run.signalAt) { run.signal = makeSignal(s, ship, rng); s.newSignal = ship.name; }

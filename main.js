@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "Starfarer v3.1.3: fixed: used-up hot zones no longer get rediscovered as normal zones.";
+const LATEST_UPDATE = "Starfarer v3.2: radiation belts now occasionally yield ☢ isotopes (for black hole dives) and have better rare-find odds.";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {

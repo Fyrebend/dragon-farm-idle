@@ -166,6 +166,7 @@
     <div class="stat"><span class="v" id="metal" style="color:var(--metal)">0</span><span class="l">⛏ Metal</span></div>
     <div class="stat"><span class="v" id="exotic" style="color:var(--exotic)">0</span><span class="l">✨ Exotic</span></div>
     <div class="stat"><span class="v" id="data" style="color:var(--data)">0</span><span class="l">🧬 Data</span></div>
+    <div class="stat" id="iso-stat" hidden><span class="v" id="iso" style="color:#ff9a6c">0</span><span class="l">☢ Isotopes</span></div>
     <div class="spacer"></div><button class="icon-btn" id="help-btn">?</button>
   </div>
   <div class="card help" id="help"><b>How it works</b><ul>
@@ -177,6 +178,7 @@
     <li><b>Refit</b> ships in the Shipyard while they are docked: tap a slot to build, remove or replace, or drag modules to move and swap them. Placement matters: modules next to the right partners work better (marked ✦).</li>
     <li>Dangerous zones slow harvesting unless you bring enough shields, and danger grows in the outer rings (+1 at distance 3–4, +2 at 5–6, and so on out to ring 14). Far zones are richer in everything, so a deep-space build trades cargo slots for fuel and shields. Scanners improve rare odds and find new zones.</li>
     <li><b>Module prices</b> rise as you own more of the same type: the first two per ship cost the base price, then each extra copy costs 60% more. Upgrading to Mk II/III is priced by tier, not by how many you own.</li>
+    <li><b>Radiation belts</b> are the most dangerous exotic zones, but they occasionally yield ☢ isotopes (needed for black hole dives) and have better rare-find odds.</li>
     <li><b>Loadouts</b> (Shipyard) save a ship's layout so you can switch between, say, a mining build and a research build. Applying one uses your best tier of each module and can buy whatever is missing.</li>
     <li><b>Rare finds</b> can turn up with any unit you harvest (bigger holds mean more chances, scanners improve the odds). They are 🧩 blueprint fragments, 🗺 star charts or 🏺 relics. Blueprints unlock stronger Mk II and Mk III modules (Mk II drops best at distance 2+, Mk III at 4+ once you have built a Mk II; farther out is better). Star charts reveal a rich hot zone for a few trips. Relics are permanent bonuses (see the Fleet tab).</li>
     <li>This prototype uses short runs (a few minutes) so you can feel the loop quickly. A ❔ on the trip bar means something rare is aboard: you find out what when the ship gets home.</li>
@@ -205,12 +207,12 @@
   </section>
   <section class="page" id="page-fleet"><div id="hull"></div></section>
   <section class="page" id="page-lab"><div id="research"></div></section>
-  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v3.1.3</span><button id="reset">Restart prototype</button></footer>
+  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v3.2</span><button id="reset">Restart prototype</button></footer>
 </main>
 <div class="sheet-bg" id="sheet-bg"><div class="sheet" id="sheet"></div></div>
 <div class="toast" id="toast"></div>
 
-<script src="starfarer-core.js?v=284"></script>
+<script src="starfarer-core.js?v=285"></script>
 <script>
 const SAVE_KEY = "dragonFarmIdle_sfproto";
 const $ = id => document.getElementById(id);
@@ -219,14 +221,14 @@ let s = load();
 // Run the game forward (closed or in the background) and collect what happened for a "while you were away" popup
 function catchUp(st, secs) {
   if (secs < 5) return null;
-  const before = { metal: st.metal, exotic: st.exotic, data: st.data }, sum = { secs, trips: 0, finds: [], found: [] };
+  const before = { metal: st.metal, exotic: st.exotic, data: st.data, iso: st.iso || 0 }, sum = { secs, trips: 0, finds: [], found: [] };
   st.justReturned = [];
   for (let t = 0; t < secs; t += 1) {
     stepSF(st, Math.min(1, secs - t));
     while (st.justReturned.length) { const sh = st.ships.find(x => x.name === st.justReturned.shift()); sum.trips++; sum.finds.push(...(sh.last.finds || [])); sum.found.push(...sh.last.found); }
   }
   st.newSignal = null;
-  sum.got = { metal: st.metal - before.metal, exotic: st.exotic - before.exotic, data: st.data - before.data };
+  sum.got = { metal: st.metal - before.metal, exotic: st.exotic - before.exotic, data: st.data - before.data, iso: (st.iso || 0) - (before.iso || 0) };
   return sum.trips ? sum : null;
 }
 function load() {
@@ -318,7 +320,7 @@ function nextPop() {
 }
 function summaryBody(S) {   // totals, big finds boxed, fragments grouped, discoveries
   const fr = {}; S.finds.filter(f => !f.big && f.kind === "bp").forEach(f => { const k = f.text.replace(/ blueprint fragment.*/, ""); fr[k] = (fr[k] || 0) + 1; });
-  return `<div class="bigloot"><span style="color:var(--metal)">⛏ +${fmt(S.got.metal)}</span><span style="color:var(--exotic)">✨ +${fmt(S.got.exotic)}</span><span style="color:var(--data)">🧬 +${fmt(S.got.data)}</span></div>`
+  return `<div class="bigloot"><span style="color:var(--metal)">⛏ +${fmt(S.got.metal)}</span><span style="color:var(--exotic)">✨ +${fmt(S.got.exotic)}</span><span style="color:var(--data)">🧬 +${fmt(S.got.data)}</span>${S.got.iso ? `<span style="color:#ff9a6c">☢ +${S.got.iso}</span>` : ""}</div>`
     + S.finds.filter(f => f.big).map(f => `<div class="result win" style="margin-top:6px"><small>Rare find</small>${f.icon} ${f.text}</div>`).join("")
     + (Object.keys(fr).length ? `<div class="result win" style="margin-top:6px"><small>Blueprint fragments</small>🧩 ${Object.keys(fr).map(k => `${k} ×${fr[k]}`).join(", ")}</div>` : "")
     + (S.found.length ? `<div class="result win" style="margin-top:6px">🔭 Discovered ${S.found.join(", ")}</div>` : "");
@@ -361,8 +363,8 @@ function drawPop() {
     const L = pop.last, g = L.got;
     openSheet(`<h4>🚀 ${sh.run ? `${sh.name}'s latest haul` : `${sh.name} is home`}</h4><div class="sub">Haul from ${L.zone}${sh.run ? " · already heading back out (Repeat route)" : ""}</div>
       ${L.raw && (L.grade.metal > 1 || L.grade.special > 1) ? `<div class="refine">${[["metal", "⛏", L.grade.metal], ["exotic", "✨", L.grade.special]].filter(([k]) => L.raw[k] > 0)
-        .map(([k, ic, gr]) => `<div><span>${fmt(L.raw[k])} ${ic} crates</span><b class="mult">×${gr.toFixed(1)}</b><span style="color:var(--${k})">= +${fmt(g[k])} ${ic}</span></div>`).join("")}${g.data ? `<div><span>🧪 Lab data</span><b></b><span style="color:var(--data)">+${fmt(g.data)} 🧬</span></div>` : ""}<small>Far-zone ore is richer: refined on return</small></div>`
-        : `<div class="bigloot"><span style="color:var(--metal)">⛏ +${fmt(g.metal)}</span><span style="color:var(--exotic)">✨ +${fmt(g.exotic)}</span><span style="color:var(--data)">🧬 +${fmt(g.data)}</span></div>`}
+        .map(([k, ic, gr]) => `<div><span>${fmt(L.raw[k])} ${ic} crates</span><b class="mult">×${gr.toFixed(1)}</b><span style="color:var(--${k})">= +${fmt(g[k])} ${ic}</span></div>`).join("")}${g.data ? `<div><span>🧪 Lab data</span><b></b><span style="color:var(--data)">+${fmt(g.data)} 🧬</span></div>` : ""}${g.iso ? `<div><span>☢ Isotopes</span><b></b><span style="color:#ff9a6c">+${g.iso} ☢</span></div>` : ""}<small>Far-zone ore is richer: refined on return</small></div>`
+        : `<div class="bigloot"><span style="color:var(--metal)">⛏ +${fmt(g.metal)}</span><span style="color:var(--exotic)">✨ +${fmt(g.exotic)}</span><span style="color:var(--data)">🧬 +${fmt(g.data)}</span>${g.iso ? `<span style="color:#ff9a6c">☢ +${g.iso}</span>` : ""}</div>`}
       ${(L.finds || []).map(f => `<div class="result win" style="margin-top:6px"><small>Rare find</small>${f.icon} ${f.text}</div>`).join("")}
       ${L.found.length ? `<div class="result win">🔭 Discovered ${L.found.join(", ")}</div>` : ""}
       ${sh.run ? "" : `<button class="opt" data-sh="again" data-ship="${pop.ship}" style="border-color:var(--good);margin-top:10px"><span class="ic">🔁</span><span class="tx">Send again: ${L.zone}</span></button>`}
@@ -555,15 +557,16 @@ function lootHTML(L) { return `<span style="color:var(--metal)">⛏ ${fmt(L.meta
 
 function render(force) {
   $("metal").textContent = fmt(s.metal); $("exotic").textContent = fmt(s.exotic); $("data").textContent = fmt(s.data);
+  $("iso-stat").hidden = !s.iso; if (s.iso) $("iso").textContent = fmt(s.iso);
   // returns + signals
   while (s.justReturned && s.justReturned.length) {
     const nm = s.justReturned.shift(), si = s.ships.findIndex(x => x.name === nm), sh = s.ships[si], g = sh.last.got;
     const fs = sh.last.finds || [];
     if (sh.repeatDone) { showPop({ type: "repeat", ship: si, log: sh.repeatDone }); sh.repeatDone = null; continue; }
     // on Repeat route: just a toast; every find shows in the run summary when repeat is turned off
-    if (sh.repeatLog) { toast(`${nm} returned: +${g.metal} ⛏ +${g.exotic} ✨ +${g.data} 🧬${fs.map(f => " · " + f.icon + " " + f.text).join("")} · run so far: ${sh.repeatLog.trips} trips`); continue; }
+    if (sh.repeatLog) { toast(`${nm} returned: +${g.metal} ⛏ +${g.exotic} ✨ +${g.data} 🧬${g.iso ? ` +${g.iso} ☢` : ""}${fs.map(f => " · " + f.icon + " " + f.text).join("")} · run so far: ${sh.repeatLog.trips} trips`); continue; }
     if (!sh.repeat || fs.some(f => f.big)) { showPop({ type: "return", ship: si, last: JSON.parse(JSON.stringify(sh.last)) }); continue; }
-    toast(`${nm} returned: +${g.metal} ⛏ +${g.exotic} ✨ +${g.data} 🧬${fs.map(f => " · " + f.icon + " " + f.text).join("")}${sh.last.found.length ? " · discovered " + sh.last.found.join(", ") : ""}`);
+    toast(`${nm} returned: +${g.metal} ⛏ +${g.exotic} ✨ +${g.data} 🧬${g.iso ? ` +${g.iso} ☢` : ""}${fs.map(f => " · " + f.icon + " " + f.text).join("")}${sh.last.found.length ? " · discovered " + sh.last.found.join(", ") : ""}`);
   }
   if (s.newBlackHole) { s.newBlackHole = false; showPop({ type: "bh" }); }
   if (s.newSignal) {
@@ -669,6 +672,7 @@ function render(force) {
       setHTML("zinfo", `<h4 style="color:${T.color}">${T.icon} ${z.name}</h4>${z.chart && s.chart ? `<div style="font-size:.8rem;color:#ffd27a;font-weight:700">🗺 Charted hot zone · ${s.chart.runs} trip${s.chart.runs > 1 ? "s" : ""} left · much richer than normal zones</div>` : ""}<div class="dim" style="font-size:.8rem">${T.name} · distance ${z.d} · danger ${"⚠".repeat(zoneDanger(z)) || "none"}${L.slow ? ` <span class="bad">(needs ${zoneDanger(z)} shield, you have ${st.shield.toFixed(1)}: harvesting slowed)</span>` : zoneDanger(z) ? ` <span class="good">(shields OK)</span>` : ""}</div>
         <div style="font-size:.85rem;margin-top:6px">Harvest <b>${L.rate.toFixed(1)}/s</b> · <span style="color:var(--metal)">⛏ Metal ${100 - Math.round(L.odds * 100)}%${oreGrade(z, s) > 1 ? ` <b>(×${oreGrade(z, s).toFixed(1)})</b>` : ""}</span> · <span style="color:var(--exotic)">✨ Exotic ${Math.round(L.odds * 100)}%${specialGrade(z, s) > 1 ? ` <b>(×${specialGrade(z, s).toFixed(1)})</b>` : ""}</span></div>
         ${z.d > refineReach(s) ? `<div style="font-size:.78rem;color:#ffb09c;margin-top:3px">🔥 Beyond your refinery's reach (distance ${refineReach(s)}): ore here only refines like distance ${refineReach(s)}. Upgrade the Refinery at Base.</div>` : ""}
+        ${T.isotopes ? `<div style="font-size:.8rem;margin-top:3px;color:#ff9a6c">☢ Occasional isotopes (for black hole dives) and better rare-find odds</div>` : ""}
         ${st.lab > 0 || T.labBoost ? `<div style="font-size:.8rem;margin-top:3px;color:var(--data)">🧪 ${T.labBoost ? `Lab zone: labs collect data ${T.labBoost}× faster here. ` : ""}${st.lab > 0 ? `~${fmt(L.data)} data per trip` : "Bring a lab to collect data"}</div>` : ""}
         <div class="dim" style="font-size:.8rem;margin-top:4px">Trip: fly ${fmtT(L.fly)} · harvest ~${fmtT(L.harvest)} · fly back ${fmtT(L.fly)}${reach ? "" : ` · <span class="bad">out of range (needs ${z.d}, has ${range})</span>`}</div>
         ${`<div class="ship-row" style="margin-top:8px"><button class="go-btn" data-send="1" ${reach && !ship.run ? "" : "disabled"}>${ship.run ? `${ship.name} is out` : `Send ${ship.name}`}</button>
