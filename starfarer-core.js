@@ -2,14 +2,14 @@
 // Design ships on a module grid, send them into the sector, answer mid-run signals, spend the loot.
 const SF = {
   modules: {
-    engine:  { name: "Engine",    icon: "🔥", color: "#ff8a3d", cost: { metal: 30 },               desc: "Speed. +50% next to a Fuel tank" },
-    fuel:    { name: "Fuel tank", icon: "⛽", color: "#f2c75c", cost: { metal: 23 },               desc: "Range: reach farther zones. +20% for each Fuel tank next to it" },
-    drill:   { name: "Drill",     icon: "⛏", color: "#d0b080", cost: { metal: 38 },               desc: "Harvests faster. +25% next to a Cargo bay" },
-    cargo:   { name: "Cargo bay", icon: "📦", color: "#a07850", cost: { metal: 23 },               desc: "Hold size: the ship harvests until it is full. +20% for each Cargo bay next to it" },
-    scanner: { name: "Scanner",   icon: "📡", color: "#7cc4ff", cost: { metal: 15, exotic: 8 },    desc: "Better odds of rare materials, finds new zones, better signal odds. +50% next to a Lab" },
-    shield:  { name: "Shield",    icon: "🛡", color: "#62d394", cost: { metal: 30, exotic: 8 },    desc: "Keeps harvesting at full speed in dangerous zones, better storm odds. +40% next to a Reactor (on top of the Reactor's own boost)" },
-    lab:     { name: "Lab",       icon: "🧪", color: "#c792ff", cost: { metal: 15, exotic: 15 },   desc: "Collects research data while harvesting (much more at anomalies). +50% next to a Scanner" },
-    reactor: { name: "Reactor",   icon: "⚛", color: "#ff5d8f", cost: { metal: 60, exotic: 30 },   desc: "Every module next to it works 30% better", research: "reactor" },
+    engine:  { name: "Engine",    icon: "🔥", color: "#ff8a3d", cost: { metal: 30 },               desc: "Speed. +50% next to a Fuel tank (one is enough)" },
+    fuel:    { name: "Fuel tank", icon: "⛽", color: "#f2c75c", cost: { metal: 23 },               desc: "Range: reach farther zones. +20% for each Fuel tank next to it (stacks)" },
+    drill:   { name: "Drill",     icon: "⛏", color: "#d0b080", cost: { metal: 38 },               desc: "Harvests faster. +25% next to a Cargo bay (one is enough)" },
+    cargo:   { name: "Cargo bay", icon: "📦", color: "#a07850", cost: { metal: 23 },               desc: "Hold size: the ship harvests until it is full. +20% for each Cargo bay next to it (stacks)" },
+    scanner: { name: "Scanner",   icon: "📡", color: "#7cc4ff", cost: { metal: 15, exotic: 8 },    desc: "Better odds of rare materials, finds new zones, better signal odds. +50% next to a Lab (one is enough)" },
+    shield:  { name: "Shield",    icon: "🛡", color: "#62d394", cost: { metal: 30, exotic: 8 },    desc: "Keeps harvesting at full speed in dangerous zones, better storm odds. +40% next to a Reactor (one is enough; on top of the Reactor's own boost)" },
+    lab:     { name: "Lab",       icon: "🧪", color: "#c792ff", cost: { metal: 15, exotic: 15 },   desc: "Collects research data while harvesting (much more at anomalies). +50% next to a Scanner (one is enough)" },
+    reactor: { name: "Reactor",   icon: "⚛", color: "#ff5d8f", cost: { metal: 60, exotic: 30 },   desc: "Every module next to it works 30% better (stacks: a module between two Reactors gets +60%)", research: "reactor" },
   },
   zoneTypes: {
     asteroid: { name: "Asteroid field", icon: "⛏", color: "#c9a26b", special: "exotic", odds: 0.03, rate: 1.4, danger: 0, oddsStep: 0.04 },   // far asteroids stay mostly metal

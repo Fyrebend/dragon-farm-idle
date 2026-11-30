@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "Starfarer v2.19: module prices up 50%, and each extra copy of the same module costs 60% more than the last (first two per ship at base price).";
+const LATEST_UPDATE = "Starfarer v2.19.1: module descriptions now say whether a neighbour bonus stacks or needs just one partner.";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {
