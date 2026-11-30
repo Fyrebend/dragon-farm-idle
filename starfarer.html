@@ -196,12 +196,12 @@
   </section>
   <section class="page" id="page-fleet"><div id="hull"></div></section>
   <section class="page" id="page-lab"><div id="research"></div></section>
-  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v2.17</span><button id="reset">Restart prototype</button></footer>
+  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v2.18</span><button id="reset">Restart prototype</button></footer>
 </main>
 <div class="sheet-bg" id="sheet-bg"><div class="sheet" id="sheet"></div></div>
 <div class="toast" id="toast"></div>
 
-<script src="starfarer-core.js?v=269"></script>
+<script src="starfarer-core.js?v=270"></script>
 <script>
 const SAVE_KEY = "dragonFarmIdle_sfproto";
 const $ = id => document.getElementById(id);
@@ -270,6 +270,7 @@ function curFocus() {   // the ring the map centres on: chosen with the arrows, 
   const sh = shipOf(mapShip), z = sh.run ? s.zones[sh.run.zone] : selZone != null ? s.zones[selZone] : null;
   return Math.max(1, Math.min(maxRing(), z ? z.d : Math.floor(shipStats(s, sh).range)));
 }
+$("map").addEventListener("click", e => { const j = e.target.closest("[data-jump]"); if (j) { const z = s.zones[+j.dataset.jump]; mapFocus = z.d; selZone = z.id; render(true); } });
 $("map").onclick = e => { const g = e.target.closest("[data-z]"); if (g) { selZone = +g.dataset.z; render(true); } };
 $("zinfo").onchange = e => { const c = e.target.closest("input[data-repeat]"); if (c) s.ships[+c.dataset.repeat].repeat = c.checked; };
 $("zinfo").onclick = e => {
@@ -544,10 +545,14 @@ function render(force) {
     const radTab = {}; { let r = r0; for (let d = lo; d <= hi; d++) { r += gap(d); radTab[d] = r; } }
     const rad = d => d < lo ? r0 * d / lo : d > hi ? radTab[hi] + 0.9 : radTab[d];
     const pos = q => { const a = Math.atan2(q.y, q.x), r = rad(q.d); return [Math.cos(a) * r, Math.sin(a) * r]; };
-    const R = rad(hi) + 1.2, f = Math.max(0.75, R / 8.5 * 1.6);
+    const R = rad(hi) + 0.75, f = Math.max(0.75, R / 8.5 * 1.6);
     $("ring-lbl").textContent = `Distance ${foc}`;
-    $("ringnav").querySelector('[data-ring="-1"]').disabled = foc <= 1; $("ringnav").querySelector('[data-ring="1"]').disabled = foc >= top;
-    const bt = 0.1 + 0.12 * s.ships.length, bl = 0.08, bb = bt + bl, pad = 2 * R * bb / (1 - bb), padTop = pad * bt / bb;
+    const hot = s.chart && s.zones[s.chart.zone] && s.zones[s.chart.zone].known ? s.zones[s.chart.zone] : null;
+    const prevB = $("ringnav").querySelector('[data-ring="-1"]'), nextB = $("ringnav").querySelector('[data-ring="1"]');
+    prevB.disabled = foc <= 1; nextB.disabled = foc >= top;
+    prevB.textContent = hot && hot.d < lo ? "◀🗺" : "◀"; nextB.textContent = hot && hot.d > hi ? "🗺▶" : "▶";
+    prevB.style.width = prevB.textContent.length > 1 ? "46px" : ""; nextB.style.width = nextB.textContent.length > 1 ? "46px" : "";
+    const bt = 0.08 + 0.1 * s.ships.length, bl = 0.06, bb = bt + bl, pad = 2 * R * bb / (1 - bb), padTop = pad * bt / bb;
     $("map").setAttribute("viewBox", `${-R - pad / 2} ${-R - padTop} ${2 * R + pad} ${2 * R + pad}`);
     let svg = "";
     if (r0) svg += `<circle cx="0" cy="0" r="${r0}" fill="#141d33" stroke="#1d2640" stroke-width="${0.03 * f}" stroke-dasharray="${0.08 * f} ${0.08 * f}"/>`;
@@ -564,6 +569,13 @@ function render(force) {
         <text x="${zx}" y="${zy + 0.11 * f * zs}" font-size="${0.3 * f * zs}" text-anchor="middle" opacity="${reach ? 1 : 0.4}" style="pointer-events:none">${T.icon}</text>
         ${sel ? `<text x="${zx}" y="${zy + 0.72 * f}" font-size="${0.3 * f}" fill="#fff" font-weight="700" text-anchor="middle" style="pointer-events:none">${z.name}</text>` : ""}</g>`;
     }
+    if (hot && hot.d > hi) {   // the charted hot zone is beyond the rings shown: pin it to the edge, tap to jump there
+      const a = Math.atan2(hot.y, hot.x), r = radTab[hi] + 0.42, hx = Math.cos(a) * r, hy = Math.sin(a) * r;
+      svg += `<g data-jump="${hot.id}" style="cursor:pointer"><circle cx="${hx}" cy="${hy}" r="${0.34 * f}" fill="#2a2010" stroke="#ffd27a" stroke-width="${0.05 * f}"><animate attributeName="stroke-opacity" values="1;.3;1" dur="1.6s" repeatCount="indefinite"/></circle>
+        <text x="${hx}" y="${hy + 0.1 * f}" font-size="${0.3 * f}" text-anchor="middle" style="pointer-events:none">🗺</text>
+        <text x="${hx}" y="${hy + 0.62 * f}" font-size="${0.22 * f}" fill="#ffd27a" font-weight="700" text-anchor="middle" style="pointer-events:none">${hot.d}</text></g>`;
+    }
+    if (hot && hot.d < lo) { const [hx, hy] = pos(hot); svg += `<circle cx="${hx}" cy="${hy}" r="${0.2 * f}" fill="none" stroke="#ffd27a" stroke-width="${0.04 * f}" data-z="${hot.id}" style="cursor:pointer"/>`; }
     svg += `<g id="rk" style="pointer-events:none"></g>`;
     setHTML("map", svg, force);
     // ships moving on the map: redrawn every frame in their own layer so taps on zones are never lost

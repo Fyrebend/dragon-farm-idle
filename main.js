@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "Starfarer v2.17: the star map shows your focus ring and the next ring out at full size, with the two rings inside smaller for context.";
+const LATEST_UPDATE = "Starfarer v2.18: bigger star map; a charted hot zone outside the visible rings shows a gold 🗺 marker at the edge (tap to jump there).";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {
