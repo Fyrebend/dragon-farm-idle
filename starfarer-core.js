@@ -338,7 +338,7 @@ function stepSF(s, dt, rng) {
         if (special) { if (T.special === "data") { run.load.data++; run.filled++; } else run.load.exotic++; run.lastDrop = { kind: T.special, at: s.time }; }
         else { run.load.metal++; if (!run.lastDrop || s.time - run.lastDrop.at > 0.8) run.lastDrop = { kind: "metal", at: s.time }; }
         if (rng() < dataChance) { run.load.data++; run.lastDrop = { kind: "data", at: s.time }; }   // labs pick up data alongside
-        if ((run.spotted || 0) < 2 && rng() < SF.discoverUnit * (1 + 0.5 * st.scan) * (relic(s, "compass") ? 1.15 : 1)) run.spotted = (run.spotted || 0) + 1;
+        if (!run.spotted && rng() < SF.discoverUnit * (1 + 0.5 * st.scan) * (relic(s, "compass") ? 1.15 : 1)) run.spotted = (run.spotted || 0) + 1;
         if (rng() < rareP) { run.finds = run.finds || []; const f = rollFind(s, ship, z, rng, run.finds); if (f) { run.finds.push(f); run.lastDrop = { kind: "rare", at: s.time, find: f.kind }; } }
       }
       if (!run.signalDone && !run.signal && run.signalAt != null && run.t >= run.signalAt) { run.signal = makeSignal(s, ship, rng); s.newSignal = ship.name; }

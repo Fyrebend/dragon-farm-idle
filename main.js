@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "Starfarer v2.20.2: zone discovery now rolls per unit harvested (like rare finds), boosted by scanners, so tiny-hold trips cannot farm it.";
+const LATEST_UPDATE = "Starfarer v2.20.3: at most one zone discovery per trip.";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {
