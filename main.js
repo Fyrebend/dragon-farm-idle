@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "Starfarer v3.1.1: expired signals no longer show a popup; haul popups for ships on Repeat route say the ship is already heading back out.";
+const LATEST_UPDATE = "Starfarer v3.1.2: no haul popups during a Repeat route run (finds show as a toast and in the end-of-run summary).";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {

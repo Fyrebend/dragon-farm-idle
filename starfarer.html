@@ -205,12 +205,12 @@
   </section>
   <section class="page" id="page-fleet"><div id="hull"></div></section>
   <section class="page" id="page-lab"><div id="research"></div></section>
-  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v3.1.1</span><button id="reset">Restart prototype</button></footer>
+  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v3.1.2</span><button id="reset">Restart prototype</button></footer>
 </main>
 <div class="sheet-bg" id="sheet-bg"><div class="sheet" id="sheet"></div></div>
 <div class="toast" id="toast"></div>
 
-<script src="starfarer-core.js?v=282"></script>
+<script src="starfarer-core.js?v=283"></script>
 <script>
 const SAVE_KEY = "dragonFarmIdle_sfproto";
 const $ = id => document.getElementById(id);
@@ -559,7 +559,8 @@ function render(force) {
     const nm = s.justReturned.shift(), si = s.ships.findIndex(x => x.name === nm), sh = s.ships[si], g = sh.last.got;
     const fs = sh.last.finds || [];
     if (sh.repeatDone) { showPop({ type: "repeat", ship: si, log: sh.repeatDone }); sh.repeatDone = null; continue; }
-    if (sh.repeatLog && !fs.some(f => f.big)) { toast(`${nm} returned: +${g.metal} ⛏ +${g.exotic} ✨ +${g.data} 🧬${fs.map(f => " · " + f.icon + " " + f.text).join("")} · run so far: ${sh.repeatLog.trips} trips`); continue; }
+    // on Repeat route: just a toast; every find shows in the run summary when repeat is turned off
+    if (sh.repeatLog) { toast(`${nm} returned: +${g.metal} ⛏ +${g.exotic} ✨ +${g.data} 🧬${fs.map(f => " · " + f.icon + " " + f.text).join("")} · run so far: ${sh.repeatLog.trips} trips`); continue; }
     if (!sh.repeat || fs.some(f => f.big)) { showPop({ type: "return", ship: si, last: JSON.parse(JSON.stringify(sh.last)) }); continue; }
     toast(`${nm} returned: +${g.metal} ⛏ +${g.exotic} ✨ +${g.data} 🧬${fs.map(f => " · " + f.icon + " " + f.text).join("")}${sh.last.found.length ? " · discovered " + sh.last.found.join(", ") : ""}`);
   }
