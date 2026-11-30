@@ -169,6 +169,7 @@
     <li>On longer trips, ships may send a <b>signal</b>: a gamble with the odds shown. The ship keeps flying while you decide, and ignoring is always safe. Your modules improve the odds.</li>
     <li><b>Refit</b> ships in the Shipyard while they are docked: tap a slot to build, remove or replace, or drag modules to move and swap them. Placement matters: modules next to the right partners work better (marked ✦).</li>
     <li>Dangerous zones slow harvesting unless you bring enough shields, and danger grows in the outer rings (+1 at distance 3–4, +2 at 5–6). Far zones are richer in everything, so a deep-space build trades cargo slots for fuel and shields. Scanners improve rare odds and find new zones.</li>
+    <li><b>Module prices</b> rise as you own more of the same type: the first two per ship cost the base price, then each extra copy costs 60% more. Upgrading to Mk II/III is priced by tier, not by how many you own.</li>
     <li><b>Loadouts</b> (Shipyard) save a ship's layout so you can switch between, say, a mining build and a research build. Applying one uses your best tier of each module and can buy whatever is missing.</li>
     <li><b>Rare finds</b> can turn up with any unit you harvest (bigger holds mean more chances, scanners improve the odds). They are 🧩 blueprint fragments, 🗺 star charts or 🏺 relics. Blueprints unlock stronger Mk II and Mk III modules (Mk II drops best at distance 2+, Mk III at 4+ once you have built a Mk II; farther out is better). Star charts reveal a rich hot zone for a few trips. Relics are permanent bonuses (see the Fleet tab).</li>
     <li>This prototype uses short runs (a few minutes) so you can feel the loop quickly. A ❔ on the trip bar means something rare is aboard: you find out what when the ship gets home.</li>
@@ -197,12 +198,12 @@
   </section>
   <section class="page" id="page-fleet"><div id="hull"></div></section>
   <section class="page" id="page-lab"><div id="research"></div></section>
-  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v2.18.1</span><button id="reset">Restart prototype</button></footer>
+  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v2.19</span><button id="reset">Restart prototype</button></footer>
 </main>
 <div class="sheet-bg" id="sheet-bg"><div class="sheet" id="sheet"></div></div>
 <div class="toast" id="toast"></div>
 
-<script src="starfarer-core.js?v=271"></script>
+<script src="starfarer-core.js?v=272"></script>
 <script>
 const SAVE_KEY = "dragonFarmIdle_sfproto";
 const $ = id => document.getElementById(id);
@@ -341,8 +342,8 @@ function bonusText(ship, i) {
   return out.length ? "Bonuses now: " + out.join(", ") : "No neighbour bonus right now.";
 }
 function confirmBuy(id, i) {   // i = slot to place into, or -1 to just put it in storage
-  id = baseOf(id); const M = SF.modules[id], tier = bpTier(s, id), cost = tierCost(id, tier), ok = afford(s, cost);
-  openSheet(`<h4>Buy ${M.icon} ${modName(modKey(id, tier))}?</h4><div class="sub">${M.desc}${tier > 1 ? ` (Mk ${TN[tier - 1]}: ${Math.round(SF.tierMult[tier - 1] * 100)}% strength)` : ""}<br>Cost: <b>${costText(cost)}</b>${i >= 0 ? " · placed in the slot you chose" : " · goes to storage"}</div>
+  id = baseOf(id); const M = SF.modules[id], tier = bpTier(s, id), cost = buyCost(s, id), ok = afford(s, cost), own = ownedCount(s, id);
+  openSheet(`<h4>Buy ${M.icon} ${modName(modKey(id, tier))}?</h4><div class="sub">${M.desc}${tier > 1 ? ` (Mk ${TN[tier - 1]}: ${Math.round(SF.tierMult[tier - 1] * 100)}% strength)` : ""}<br>Cost: <b>${costText(cost)}</b>${own >= SF.freeCopies * s.ships.length ? ` <span class="dim">(you own ${own}; each extra copy costs more)</span>` : ""}${i >= 0 ? " · placed in the slot you chose" : " · goes to storage"}</div>
     <button class="opt" data-sh="confirm" data-id="${id}" data-i="${i}" ${ok ? "" : "disabled"} style="border-color:var(--good)"><span class="ic">✓</span><span class="tx">${ok ? "Buy" : "Not enough resources"}</span></button>
     <button class="opt" data-sh="close"><span class="ic">✕</span><span class="tx">Cancel</span></button>`);
 }
@@ -353,7 +354,7 @@ function slotMenu(i) {
   const keys = []; bases.forEach(b => { for (let tt = 3; tt >= 1; tt--) if ((s.inv[modKey(b, tt)] || 0) > 0) keys.push(modKey(b, tt)); });   // stored, best tier first
   const buyable = bases.filter(b => !storedCount(s, b));
   const optOwned = k => `<button class="opt" data-sh="place" data-id="${k}" data-i="${i}"><span class="ic">${modDef(k).icon}</span><span class="tx">${m ? "Swap in" : "Place"} ${modName(k)}<small>${s.inv[k]} in storage</small></span></button>`;
-  const optBuy = b => { const tt = bpTier(s, b), c = tierCost(b, tt), M = SF.modules[b];
+  const optBuy = b => { const tt = bpTier(s, b), c = buyCost(s, b), M = SF.modules[b];
     return `<button class="opt" data-sh="buy" data-id="${b}" data-i="${i}" ${afford(s, c) ? "" : "disabled"}><span class="ic">${M.icon}</span><span class="tx">Buy and ${m ? "swap in" : "place"} ${modName(modKey(b, tt))}<small>${costText(c)} · ${M.desc}</small></span></button>`; };
   if (!m) openSheet(`<h4>Empty slot</h4><div class="sub">Choose a module for this slot.</div>${keys.map(optOwned).join("")}${buyable.map(optBuy).join("")}<button class="opt" data-sh="close"><span class="ic">✕</span><span class="tx">Cancel</span></button>`);
   else {
@@ -619,7 +620,7 @@ function render(force) {
       : "Tap a slot to build, remove or replace. Drag modules to move or swap them, or pull one down from the shop onto a slot. ✦ = neighbour bonus.";
     setHTML("modinfo", selMod ? `<b style="color:var(--text)">${SF.modules[selMod].icon} ${modName(modKey(selMod, bpTier(s, selMod)))}:</b> ${SF.modules[selMod].desc}. ${storedCount(s, selMod) > 0 ? "Pull it down onto a slot, or tap a slot." : "Pull it down onto a slot to buy and place it."}` : "Tap a module above to see what it does, or pull it down onto the grid.");
     setHTML("inv", Object.keys(SF.modules).filter(id => moduleUnlocked(s, id)).map(id => {
-      const M = SF.modules[id], have = storedCount(s, id), tt = bpTier(s, id), c = tierCost(id, tt), bp = s.bp[id];
+      const M = SF.modules[id], have = storedCount(s, id), tt = bpTier(s, id), c = buyCost(s, id), bp = s.bp[id];
       const frag = tt < 3 && bp && bp.frag ? `<span class="frag">🧩 ${bp.frag}/${SF.tierFrags[tt + 1]} → ${TN[tt]}</span>` : "";
       return `<div class="chip ${selMod === id ? "sel" : ""}" data-mod="${id}"><div class="ic">${M.icon}</div><b>${M.name}${tt > 1 ? `<span class="tierb">${TN[tt - 1]}</span>` : ""}</b>${have ? `<span class="own">×${have} ready</span>` : costText(c)}${frag}
         <button data-buy="${id}" ${afford(s, c) ? "" : "disabled"}>${have ? "Buy another" : "Buy"}</button></div>`;

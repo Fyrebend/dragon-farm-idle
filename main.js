@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "Starfarer v2.18.1: the map arrow turns gold when your charted hot zone lies that way.";
+const LATEST_UPDATE = "Starfarer v2.19: module prices up 50%, and each extra copy of the same module costs 60% more than the last (first two per ship at base price).";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {

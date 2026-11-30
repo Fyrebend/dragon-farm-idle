@@ -2,14 +2,14 @@
 // Design ships on a module grid, send them into the sector, answer mid-run signals, spend the loot.
 const SF = {
   modules: {
-    engine:  { name: "Engine",    icon: "🔥", color: "#ff8a3d", cost: { metal: 20 },               desc: "Speed. +50% next to a Fuel tank" },
-    fuel:    { name: "Fuel tank", icon: "⛽", color: "#f2c75c", cost: { metal: 15 },               desc: "Range: reach farther zones. +20% for each Fuel tank next to it" },
-    drill:   { name: "Drill",     icon: "⛏", color: "#d0b080", cost: { metal: 25 },               desc: "Harvests faster. +25% next to a Cargo bay" },
-    cargo:   { name: "Cargo bay", icon: "📦", color: "#a07850", cost: { metal: 15 },               desc: "Hold size: the ship harvests until it is full. +20% for each Cargo bay next to it" },
-    scanner: { name: "Scanner",   icon: "📡", color: "#7cc4ff", cost: { metal: 10, exotic: 5 },    desc: "Better odds of rare materials, finds new zones, better signal odds. +50% next to a Lab" },
-    shield:  { name: "Shield",    icon: "🛡", color: "#62d394", cost: { metal: 20, exotic: 5 },    desc: "Keeps harvesting at full speed in dangerous zones, better storm odds. +40% next to a Reactor (on top of the Reactor's own boost)" },
-    lab:     { name: "Lab",       icon: "🧪", color: "#c792ff", cost: { metal: 10, exotic: 10 },   desc: "Collects research data while harvesting (much more at anomalies). +50% next to a Scanner" },
-    reactor: { name: "Reactor",   icon: "⚛", color: "#ff5d8f", cost: { metal: 40, exotic: 20 },   desc: "Every module next to it works 30% better", research: "reactor" },
+    engine:  { name: "Engine",    icon: "🔥", color: "#ff8a3d", cost: { metal: 30 },               desc: "Speed. +50% next to a Fuel tank" },
+    fuel:    { name: "Fuel tank", icon: "⛽", color: "#f2c75c", cost: { metal: 23 },               desc: "Range: reach farther zones. +20% for each Fuel tank next to it" },
+    drill:   { name: "Drill",     icon: "⛏", color: "#d0b080", cost: { metal: 38 },               desc: "Harvests faster. +25% next to a Cargo bay" },
+    cargo:   { name: "Cargo bay", icon: "📦", color: "#a07850", cost: { metal: 23 },               desc: "Hold size: the ship harvests until it is full. +20% for each Cargo bay next to it" },
+    scanner: { name: "Scanner",   icon: "📡", color: "#7cc4ff", cost: { metal: 15, exotic: 8 },    desc: "Better odds of rare materials, finds new zones, better signal odds. +50% next to a Lab" },
+    shield:  { name: "Shield",    icon: "🛡", color: "#62d394", cost: { metal: 30, exotic: 8 },    desc: "Keeps harvesting at full speed in dangerous zones, better storm odds. +40% next to a Reactor (on top of the Reactor's own boost)" },
+    lab:     { name: "Lab",       icon: "🧪", color: "#c792ff", cost: { metal: 15, exotic: 15 },   desc: "Collects research data while harvesting (much more at anomalies). +50% next to a Scanner" },
+    reactor: { name: "Reactor",   icon: "⚛", color: "#ff5d8f", cost: { metal: 60, exotic: 30 },   desc: "Every module next to it works 30% better", research: "reactor" },
   },
   zoneTypes: {
     asteroid: { name: "Asteroid field", icon: "⛏", color: "#c9a26b", special: "exotic", odds: 0.03, rate: 1.4, danger: 0, oddsStep: 0.04 },   // far asteroids stay mostly metal
@@ -106,6 +106,15 @@ function tierCost(base, tier) {
   if (tier === 1) return Object.assign({}, c);
   if (tier === 2) return { metal: c.metal * 3, exotic: (c.exotic || 0) * 3 + 15 };
   return { metal: c.metal * 8, exotic: (c.exotic || 0) * 8 + 60, data: 40 };
+}
+// Buying more of the same module gets pricier: the first two (per ship) cost the base price, then each copy is 60% more than the last
+SF.costRamp = 1.6; SF.freeCopies = 2;
+function ownedCount(s, base) { let n = storedCount(s, base); for (const sh of s.ships) for (const m of sh.grid) if (baseOf(m) === base) n++; return n; }
+function buyCost(s, base, extra) {
+  base = baseOf(base); const per = (ownedCount(s, base) + (extra || 0)) / Math.max(1, s.ships.length);
+  const mult = per < SF.freeCopies ? 1 : Math.pow(SF.costRamp, Math.floor(per) - SF.freeCopies + 1), c = tierCost(base, bpTier(s, base)), out = {};
+  for (const k in c) out[k] = Math.round(c[k] * mult);
+  return out;
 }
 function upgradeCost(base, tier) {   // pay the difference to lift a placed module one tier
   const a = tierCost(base, tier), b = tierCost(base, tier + 1), out = {};
@@ -342,7 +351,7 @@ function pay(s, cost) { if (!afford(s, cost)) return false; for (const k in cost
 function moduleUnlocked(s, id) { const m = SF.modules[id]; return !m.research || s.research[m.research]; }
 function buyModule(s, base) {   // always buys the best tier you have the blueprint for; returns the storage key
   base = baseOf(base); const t = bpTier(s, base), k = modKey(base, t);
-  if (!moduleUnlocked(s, base) || !pay(s, tierCost(base, t))) return false; s.inv[k] = (s.inv[k] || 0) + 1; noteBuilt(s, k); return k;
+  if (!moduleUnlocked(s, base) || !pay(s, buyCost(s, base))) return false; s.inv[k] = (s.inv[k] || 0) + 1; noteBuilt(s, k); return k;
 }
 function placeModule(s, ship, i, id) {   // id can be a base name ("drill": uses the best one in storage) or an exact key
   const k = s.inv[id] > 0 ? id : bestStored(s, baseOf(id));
@@ -380,7 +389,7 @@ function loadoutPlan(s, ship, L) {   // what applying would use and what is miss
   L.grid.forEach(b => { if (b) need[b] = (need[b] || 0) + 1; });
   for (const b in need) {
     have[b] = storedCount(s, b) + ship.grid.filter(m => baseOf(m) === b).length;
-    if (need[b] > have[b]) { missing[b] = need[b] - have[b]; const c = tierCost(b, bpTier(s, b)); for (const k in c) cost[k] = (cost[k] || 0) + c[k] * missing[b]; }
+    if (need[b] > have[b]) { missing[b] = need[b] - have[b]; for (let j = 0; j < missing[b]; j++) { const c = buyCost(s, b, j); for (const k in c) cost[k] = (cost[k] || 0) + c[k]; } }
   }
   return { fits, need, missing, cost, any: Object.keys(missing).length > 0 };
 }
@@ -407,4 +416,4 @@ function doResearch(s, id) {
 
 if (typeof module !== "undefined") module.exports = { SF, seeded, makeSector, newSF, newShip, gridSize, neighbors, shipStats, canReach, runTime, zoneLoot, launch, flyTime, harvestRate, specialOdds, recall, runProgress, timeLeft, loadTotal,
   makeSignal, answerSignal, finishRun, stepSF, afford, pay, moduleUnlocked, buyModule, placeModule, removeModule, moveModule, buyAndPlace, upgradeHull, buySecondShip, doResearch,
-  fragDist, builtTier, saveLoadout, loadoutPlan, applyLoadout, buyMissingAndApply, zoneDanger, oreGrade, specialGrade, baseOf, tierOf, modKey, modDef, bpTier, tierCost, upgradeCost, storedCount, bestStored, relic, upgradeModule, rollFind, applyFind, rareChance };
+  fragDist, builtTier, saveLoadout, loadoutPlan, applyLoadout, buyMissingAndApply, zoneDanger, oreGrade, specialGrade, baseOf, tierOf, modKey, modDef, bpTier, tierCost, upgradeCost, storedCount, bestStored, relic, upgradeModule, rollFind, applyFind, rareChance, buyCost, ownedCount };
