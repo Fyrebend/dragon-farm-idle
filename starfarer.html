@@ -196,12 +196,12 @@
   </section>
   <section class="page" id="page-fleet"><div id="hull"></div></section>
   <section class="page" id="page-lab"><div id="research"></div></section>
-  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v2.16</span><button id="reset">Restart prototype</button></footer>
+  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v2.17</span><button id="reset">Restart prototype</button></footer>
 </main>
 <div class="sheet-bg" id="sheet-bg"><div class="sheet" id="sheet"></div></div>
 <div class="toast" id="toast"></div>
 
-<script src="starfarer-core.js?v=268"></script>
+<script src="starfarer-core.js?v=269"></script>
 <script>
 const SAVE_KEY = "dragonFarmIdle_sfproto";
 const $ = id => document.getElementById(id);
@@ -538,8 +538,11 @@ function render(force) {
         + c("⛽", "Range", Math.floor(st.range)) + c("🔥", "Speed", st.speed.toFixed(1)) + c("📦", "Cargo", Math.round(st.cargo)) + c("⛏", "Drill", st.drill.toFixed(1)) + c("🛡", "Shield", st.shield.toFixed(1)) + c("📡", "Scan", st.scan.toFixed(1))); }
     const ship = shipOf(mapShip), range = Math.floor(shipStats(s, ship).range);
     // ring navigator: focus one ring with one either side; inner rings squeeze into a band near home, outer ones are hidden
-    const top = maxRing(), foc = curFocus(), lo = top <= 3 ? 1 : Math.max(1, Math.min(foc - 1, top - 2)), hi = top <= 3 ? top : Math.min(top, lo + 2);
-    const r0 = lo > 1 ? 0.9 : 0, rad = d => d < lo ? r0 * d / lo : d > hi ? r0 + (hi - lo + 1) + 0.9 : r0 + (d - lo + 1);
+    // focus ring + one ring out at full spacing; two rings in at 60% spacing (context); anything closer squeezes into a band near home
+    const top = maxRing(), foc = curFocus(), hi = Math.min(top, foc + 1), lo = Math.max(1, foc - 2), r0 = lo > 1 ? 0.7 : 0;
+    const gap = d => d < foc ? 0.6 : 1, small = d => d < foc && top > 3;
+    const radTab = {}; { let r = r0; for (let d = lo; d <= hi; d++) { r += gap(d); radTab[d] = r; } }
+    const rad = d => d < lo ? r0 * d / lo : d > hi ? radTab[hi] + 0.9 : radTab[d];
     const pos = q => { const a = Math.atan2(q.y, q.x), r = rad(q.d); return [Math.cos(a) * r, Math.sin(a) * r]; };
     const R = rad(hi) + 1.2, f = Math.max(0.75, R / 8.5 * 1.6);
     $("ring-lbl").textContent = `Distance ${foc}`;
@@ -555,9 +558,10 @@ function render(force) {
       if (!z.known || z.d > hi) continue;
       const T = SF.zoneTypes[z.type], reach = z.d <= range, sel = selZone === z.id, [zx, zy] = pos(z);
       if (z.d < lo) { svg += `<circle cx="${zx}" cy="${zy}" r="${0.1 * f}" fill="${T.color}" opacity="${sel ? 0.9 : 0.45}" data-z="${z.id}" style="cursor:pointer"/>`; continue; }
-      svg += `<g data-z="${z.id}" style="cursor:pointer"><circle cx="${zx}" cy="${zy}" r="${0.6 * f}" fill="transparent"/>${z.chart ? `<circle cx="${zx}" cy="${zy}" r="${0.5 * f}" fill="none" stroke="#ffd27a" stroke-width="${0.05 * f}" stroke-dasharray="${0.12 * f} ${0.1 * f}"><animate attributeName="r" values="${0.42 * f};${0.58 * f};${0.42 * f}" dur="2s" repeatCount="indefinite"/></circle>` : ""}
-        <circle cx="${zx}" cy="${zy}" r="${(sel ? 0.36 : 0.28) * f}" fill="${T.color}" opacity="${reach ? 1 : 0.3}" stroke="${sel ? "#fff" : z.visited ? "#ffffff55" : "none"}" stroke-width="${0.05 * f}"/>
-        <text x="${zx}" y="${zy + 0.11 * f}" font-size="${0.3 * f}" text-anchor="middle" opacity="${reach ? 1 : 0.4}" style="pointer-events:none">${T.icon}</text>
+      const zs = small(z.d) ? 0.72 : 1;
+      svg += `<g data-z="${z.id}" style="cursor:pointer"><circle cx="${zx}" cy="${zy}" r="${0.6 * f * zs}" fill="transparent"/>${z.chart ? `<circle cx="${zx}" cy="${zy}" r="${0.5 * f}" fill="none" stroke="#ffd27a" stroke-width="${0.05 * f}" stroke-dasharray="${0.12 * f} ${0.1 * f}"><animate attributeName="r" values="${0.42 * f};${0.58 * f};${0.42 * f}" dur="2s" repeatCount="indefinite"/></circle>` : ""}
+        <circle cx="${zx}" cy="${zy}" r="${(sel ? 0.36 : 0.28) * f * zs}" fill="${T.color}" opacity="${reach ? 1 : 0.3}" stroke="${sel ? "#fff" : z.visited ? "#ffffff55" : "none"}" stroke-width="${0.05 * f}"/>
+        <text x="${zx}" y="${zy + 0.11 * f * zs}" font-size="${0.3 * f * zs}" text-anchor="middle" opacity="${reach ? 1 : 0.4}" style="pointer-events:none">${T.icon}</text>
         ${sel ? `<text x="${zx}" y="${zy + 0.72 * f}" font-size="${0.3 * f}" fill="#fff" font-weight="700" text-anchor="middle" style="pointer-events:none">${z.name}</text>` : ""}</g>`;
     }
     svg += `<g id="rk" style="pointer-events:none"></g>`;
