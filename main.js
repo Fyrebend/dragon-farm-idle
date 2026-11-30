@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "Starfarer v2.20.1: fixed: recalling a ship before it reaches a zone no longer discovers new zones; discovery odds scale with how full the hold was.";
+const LATEST_UPDATE = "Starfarer v2.20.2: zone discovery now rolls per unit harvested (like rare finds), boosted by scanners, so tiny-hold trips cannot farm it.";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {

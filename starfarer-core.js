@@ -37,6 +37,7 @@ const SF = {
   signalChance: 0.65, signalWindow: 15, signalMinRun: 45,   // signals only on trips of 45 s or more, and the ship keeps flying while you decide
   // ----- Rare finds: at most one per trip. Rolls a blueprint fragment, a star chart or a relic -----
   // every unit harvested gets its own tiny roll: bigger holds = more rolls, scanners raise the odds of each roll
+  discoverUnit: 0.014,            // chance per unit harvested to spot a hidden zone (× 1 + 0.5 per Scan): big holds explore more, tiny holds can't farm it
   rare: { unit: 0.00065, perScan: 0.6, perDist: 0.25, weights: { bp: 62, chart: 30, relic: 8 } },
   tierMult: [1, 1.5, 2.2],           // Mk I / II / III strength
   tierFrags: { 2: 3, 3: 5 },         // fragments needed to unlock Mk II / Mk III
@@ -306,11 +307,11 @@ function finishRun(s, ship, rng) {
   for (const k of ["metal", "exotic", "data"]) s[k] += got[k];
   const finds = (run.finds || (run.find ? [run.find] : [])).map(f => applyFind(s, f, rng)).filter(Boolean);
   // a ship recalled before it reached the zone did not explore anything; old saves' runs (no flag) count if they harvested
-  const arrived = run.arrived || loadTotal(run) > 0, fill = Math.min(1, loadTotal(run) / Math.max(1, st.cargo));
+  const arrived = run.arrived || loadTotal(run) > 0;
   if (arrived && z.chart && s.chart && s.chart.zone === z.id && --s.chart.runs <= 0) { z.known = false; z.expired = true; s.chart = null; }
   const found = [];
   const hidden = s.zones.filter(q => !q.known && q.d <= z.d + 1);
-  if (arrived && hidden.length && rng() < (0.35 + 0.2 * st.scan) * (relic(s, "compass") ? 1.15 : 1) * fill) { const q = hidden[Math.floor(rng() * hidden.length)]; q.known = true; found.push(q.name); }
+  for (let k = 0; k < (run.spotted || 0) && hidden.length; k++) { const q = hidden.splice(Math.floor(rng() * hidden.length), 1)[0]; q.known = true; found.push(q.name); }   // zones spotted while harvesting
   if (arrived) z.visited = true;
   ship.last = { zone: z.name, got, raw, grade, found, finds };
   ship.run = null;
@@ -337,6 +338,7 @@ function stepSF(s, dt, rng) {
         if (special) { if (T.special === "data") { run.load.data++; run.filled++; } else run.load.exotic++; run.lastDrop = { kind: T.special, at: s.time }; }
         else { run.load.metal++; if (!run.lastDrop || s.time - run.lastDrop.at > 0.8) run.lastDrop = { kind: "metal", at: s.time }; }
         if (rng() < dataChance) { run.load.data++; run.lastDrop = { kind: "data", at: s.time }; }   // labs pick up data alongside
+        if ((run.spotted || 0) < 2 && rng() < SF.discoverUnit * (1 + 0.5 * st.scan) * (relic(s, "compass") ? 1.15 : 1)) run.spotted = (run.spotted || 0) + 1;
         if (rng() < rareP) { run.finds = run.finds || []; const f = rollFind(s, ship, z, rng, run.finds); if (f) { run.finds.push(f); run.lastDrop = { kind: "rare", at: s.time, find: f.kind }; } }
       }
       if (!run.signalDone && !run.signal && run.signalAt != null && run.t >= run.signalAt) { run.signal = makeSignal(s, ship, rng); s.newSignal = ship.name; }
