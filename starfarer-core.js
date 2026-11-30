@@ -372,7 +372,12 @@ function finishRun(s, ship, rng) {
   if (arrived && z.chart && s.chart && s.chart.zone === z.id && --s.chart.runs <= 0) { z.known = false; z.expired = true; s.chart = null; }
   const found = [];
   const hidden = s.zones.filter(q => !q.known && !q.chart && !q.expired && q.d <= z.d + 1);   // used-up hot zones never come back
-  for (let k = 0; k < (run.spotted || 0) && hidden.length; k++) { const q = hidden.splice(Math.floor(rng() * hidden.length), 1)[0]; q.known = true; found.push(q.name); }   // zones spotted while harvesting
+  // zones spotted while harvesting: most likely on the ring you're working, then closer rings, then the next ring out
+  for (let k = 0; k < (run.spotted || 0) && hidden.length; k++) {
+    const w = hidden.map(q => q.d === z.d ? 4 : q.d < z.d ? 2 : 1), tw = w.reduce((a, b) => a + b, 0); let roll = rng() * tw, i = 0;
+    while ((roll -= w[i]) >= 0 && i < hidden.length - 1) i++;
+    const q = hidden.splice(i, 1)[0]; q.known = true; found.push(q.name);
+  }
   if (arrived) z.visited = true;
   ship.last = { zone: z.name, got, raw, grade, found, finds };
   ship.run = null;

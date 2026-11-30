@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "Starfarer v3.2.4: Mk II and Mk III upgrades cost more exotic (roughly 2–3× before), so exotic is what you save up for.";
+const LATEST_UPDATE = "Starfarer v3.2.5: discoveries favour the ring you are working (then closer rings, then the next ring out).";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {
