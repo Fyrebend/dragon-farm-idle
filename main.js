@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "Starfarer v2.19.1: module descriptions now say whether a neighbour bonus stacks or needs just one partner.";
+const LATEST_UPDATE = "Starfarer v2.20: Clear ship button in the Shipyard (all modules back to storage, with an option to save the layout as a loadout first).";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {

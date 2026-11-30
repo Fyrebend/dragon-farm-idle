@@ -400,6 +400,11 @@ function applyLoadout(s, ship, L) {
   L.grid.forEach((b, i) => { if (!b) return; const k = bestStored(s, b); if (k) { ship.grid[loadoutCell(L, i, n)] = k; s.inv[k]--; } });
   return true;
 }
+function clearShip(s, ship) {   // every module back to storage (free)
+  if (ship.run) return false;
+  ship.grid.forEach((m, i) => { if (m) { s.inv[m] = (s.inv[m] || 0) + 1; ship.grid[i] = null; } });
+  return true;
+}
 function buyMissingAndApply(s, ship, L) {
   if (ship.run) return false;
   const plan = loadoutPlan(s, ship, L); if (!plan.fits || !pay(s, plan.cost)) return false;
@@ -416,4 +421,4 @@ function doResearch(s, id) {
 
 if (typeof module !== "undefined") module.exports = { SF, seeded, makeSector, newSF, newShip, gridSize, neighbors, shipStats, canReach, runTime, zoneLoot, launch, flyTime, harvestRate, specialOdds, recall, runProgress, timeLeft, loadTotal,
   makeSignal, answerSignal, finishRun, stepSF, afford, pay, moduleUnlocked, buyModule, placeModule, removeModule, moveModule, buyAndPlace, upgradeHull, buySecondShip, doResearch,
-  fragDist, builtTier, saveLoadout, loadoutPlan, applyLoadout, buyMissingAndApply, zoneDanger, oreGrade, specialGrade, baseOf, tierOf, modKey, modDef, bpTier, tierCost, upgradeCost, storedCount, bestStored, relic, upgradeModule, rollFind, applyFind, rareChance, buyCost, ownedCount };
+  fragDist, builtTier, saveLoadout, loadoutPlan, applyLoadout, buyMissingAndApply, zoneDanger, oreGrade, specialGrade, baseOf, tierOf, modKey, modDef, bpTier, tierCost, upgradeCost, storedCount, bestStored, relic, upgradeModule, rollFind, applyFind, rareChance, buyCost, ownedCount, clearShip };

@@ -198,12 +198,12 @@
   </section>
   <section class="page" id="page-fleet"><div id="hull"></div></section>
   <section class="page" id="page-lab"><div id="research"></div></section>
-  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v2.19.1</span><button id="reset">Restart prototype</button></footer>
+  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v2.20</span><button id="reset">Restart prototype</button></footer>
 </main>
 <div class="sheet-bg" id="sheet-bg"><div class="sheet" id="sheet"></div></div>
 <div class="toast" id="toast"></div>
 
-<script src="starfarer-core.js?v=273"></script>
+<script src="starfarer-core.js?v=274"></script>
 <script>
 const SAVE_KEY = "dragonFarmIdle_sfproto";
 const $ = id => document.getElementById(id);
@@ -391,11 +391,23 @@ function loadoutMenu(slot) {
     <button class="opt danger" data-sh="ld-del" data-slot="${slot}"><span class="ic">🗑</span><span class="tx">Delete loadout</span></button>
     <button class="opt" data-sh="close"><span class="ic">✕</span><span class="tx">Cancel</span></button>`);
 }
-$("loads").onclick = e => { const b = e.target.closest("button[data-load]"); if (b) loadoutMenu(+b.dataset.load); };
+$("loads").onclick = e => {
+  if (e.target.closest("button[data-clear]")) {
+    const ship = shipOf(yardShip); if (ship.run) { toast(`${ship.name} is out. Refit it when it docks.`); return; }
+    const freeSlot = [...Array(SF.loadoutSlots).keys()].find(k => !(s.loadouts || [])[k]);
+    openSheet(`<h4>🧹 Clear ${ship.name}?</h4><div class="sub">Every module goes back to storage for free, so you can lay out a new build.</div>
+      ${freeSlot != null ? `<button class="opt" data-sh="ld-saveclear" data-slot="${freeSlot}" style="border-color:var(--good)"><span class="ic">💾</span><span class="tx">Save as a loadout, then clear<small>Keeps this layout so you can switch back</small></span></button>` : ""}
+      <button class="opt danger" data-sh="ld-clear" data-slot="0"><span class="ic">🧹</span><span class="tx">Clear ship</span></button>
+      <button class="opt" data-sh="close"><span class="ic">✕</span><span class="tx">Cancel</span></button>`); return;
+  }
+  const b = e.target.closest("button[data-load]"); if (b) loadoutMenu(+b.dataset.load);
+};
 $("sheet").onclick = e => {
   const b = e.target.closest("button[data-sh]"); if (!b) return;
   if (b.dataset.sh.startsWith("ld-")) {
     const ship = shipOf(yardShip), slot = +b.dataset.slot, L = s.loadouts[slot], nm = $("ld-name") ? $("ld-name").value.trim() : "", act = b.dataset.sh;
+    if (act === "ld-saveclear") { saveLoadout(s, ship, slot, "Build " + (slot + 1)); clearShip(s, ship); toast(`Saved as "Build ${slot + 1}" and cleared ${ship.name}`); }
+    if (act === "ld-clear") { clearShip(s, ship); toast(`${ship.name} cleared: modules are in storage`); }
     if (act === "ld-save") { saveLoadout(s, ship, slot, nm); toast(`Saved loadout "${s.loadouts[slot].name}"`); }
     if (act === "ld-over") { saveLoadout(s, ship, slot, L.name); toast(`"${L.name}" now matches ${ship.name}'s layout`); }
     if (act === "ld-rename" && nm) L.name = nm.slice(0, 18);
@@ -607,7 +619,8 @@ function render(force) {
     $("grid").style.gridTemplateColumns = `repeat(${n}, 1fr)`;
     { const Ls = s.loadouts || [], firstEmpty = [...Array(SF.loadoutSlots).keys()].find(k => !Ls[k]);
       setHTML("loads", `Loadouts:` + [...Array(SF.loadoutSlots).keys()].filter(k => Ls[k]).map(k => `<button data-load="${k}">📋 ${esc(Ls[k].name)}</button>`).join("")
-        + (firstEmpty != null ? `<button class="add" data-load="${firstEmpty}">+ Save current</button>` : "")); }
+        + (firstEmpty != null ? `<button class="add" data-load="${firstEmpty}">+ Save current</button>` : "")
+        + (ship.grid.some(Boolean) ? `<button data-clear="1" style="margin-left:auto">🧹 Clear ship</button>` : "")); }
     setHTML("grid", ship.grid.map((m, i) => {
       if (!m) return `<div class="cell" data-i="${i}"></div>`;
       const M = modDef(m), tt = tierOf(m);
