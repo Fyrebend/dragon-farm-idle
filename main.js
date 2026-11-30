@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "Starfarer v3.2.6: Mk upgrades now follow the same per-copy price ramp as buying (first two per ship cheap, then +60% each).";
+const LATEST_UPDATE = "Starfarer v4.0: black hole dives (pick a depth, pay isotopes, risk shown up front) bring back singularity matter; spend it on wormhole upgrades and open a wormhole to start a richer sector.";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {

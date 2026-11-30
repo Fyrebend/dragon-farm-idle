@@ -9,6 +9,8 @@ const SF = {
     scanner: { name: "Scanner",   icon: "📡", color: "#7cc4ff", cost: { metal: 15, exotic: 8 },    desc: "Better odds of rare materials, finds new zones, better signal odds. +50% next to a Lab (one is enough)" },
     shield:  { name: "Shield",    icon: "🛡", color: "#62d394", cost: { metal: 30, exotic: 8 },    desc: "Keeps harvesting at full speed in dangerous zones, better storm odds. +40% next to a Reactor (one is enough; on top of the Reactor's own boost)" },
     lab:     { name: "Lab",       icon: "🧪", color: "#c792ff", cost: { metal: 15, exotic: 15 },   desc: "Collects research data while harvesting (much more at anomalies). +50% next to a Scanner (one is enough)" },
+    anchor:  { name: "Gravity anchor", icon: "⚓", color: "#9a8cff", cost: { metal: 80, exotic: 40 }, desc: "Black hole dives: +2.5 protection each. +30% next to a Shield (one is enough)", bh: true },
+    pod:     { name: "Escape pod", icon: "🛟", color: "#ffb36b", cost: { metal: 60, exotic: 20 }, desc: "If a dive destroys the ship, the modules next to the pod survive (one is enough per spot)", bh: true },
     reactor: { name: "Reactor",   icon: "⚛", color: "#ff5d8f", cost: { metal: 60, exotic: 30 },   desc: "Every module next to it works 30% better (stacks: a module between two Reactors gets +60%)", research: "reactor" },
   },
   zoneTypes: {
@@ -135,9 +137,9 @@ function fixRingDuplicates(s) {   // older sectors could repeat a zone type with
   }
   return changed;
 }
-function newBlackHole(seed) { const a = seeded(seed * 11 + 5)() * Math.PI * 2; return { d: SF.blackHoleD, x: Math.cos(a) * SF.blackHoleD, y: Math.sin(a) * SF.blackHoleD, known: false }; }
+function newBlackHole(seed) { const a = seeded(seed * 11 + 5)() * Math.PI * 2; return { d: SF.blackHoleD, x: Math.cos(a) * SF.blackHoleD, y: Math.sin(a) * SF.blackHoleD, known: false, name: "Black hole" }; }
 function newSF() {
-  const s = { metal: 30, exotic: 0, data: 0, time: 0, seed: 1 + Math.floor(Math.random() * 1e6), ships: [], inv: {}, research: {}, failStreak: 0, log: [], bp: {}, relics: {}, chart: null, loadouts: [], base: null, iso: 0 };
+  const s = { metal: 30, exotic: 0, data: 0, time: 0, seed: 1 + Math.floor(Math.random() * 1e6), ships: [], inv: {}, research: {}, failStreak: 0, log: [], bp: {}, relics: {}, chart: null, loadouts: [], base: null, iso: 0, matter: 0, perks: {}, sector: 1 };
   s.base = newBase(); s.blackHole = newBlackHole(s.seed);
   s.zones = makeSector(s.seed);
   s.ships.push(newShip(0));
@@ -187,7 +189,7 @@ function neighbors(ship, i) {
   return out;
 }
 function shipStats(s, ship) {
-  const st = { speed: 1, range: 1, cargo: 0, scan: 0, shield: 0, lab: 0, drill: 0 };
+  const st = { speed: 1, range: 1, cargo: 0, scan: 0, shield: 0, lab: 0, drill: 0, anchor: 0 };
   ship.grid.forEach((cell, i) => {
     if (!cell) return;
     const m = baseOf(cell), tm = SF.tierMult[tierOf(cell) - 1];
@@ -201,6 +203,7 @@ function shipStats(s, ship) {
     if (m === "shield") st.shield += 1 * (has("reactor") ? 1.4 : 1) * boost;
     if (m === "lab") st.lab += 1 * (has("scanner") ? 1.5 : 1) * boost;
     if (m === "drill") st.drill += 1 * (has("cargo") ? 1.25 : 1) * boost;
+    if (m === "anchor") st.anchor += 1 * (has("shield") ? 1.3 : 1) * boost;
   });
   if (s.research.warp) st.speed *= 1.25;
   if (s.research.longrange) st.range += 1;
@@ -222,8 +225,8 @@ function zoneDanger(z) { return SF.zoneTypes[z.type].danger + (SF.distDanger[z.d
 // refinery reach: ore is refined by distance, but only out to the refinery's reach (level 0 = distance 2, +1 ring per level)
 function refineReach(s) { return 2 + (s && s.base ? s.base.refinery : 0) + (s && s.research && s.research.refining ? 1 : 0); }
 function gradeDist(z, s) { return Math.min(z.d, refineReach(s)); }
-function oreGrade(z, s) { return 1 + SF.metalGrade * (gradeDist(z, s) - 1); }
-function specialGrade(z, s) { return 1 + SF.specialGrade * (gradeDist(z, s) - 1); }
+function oreGrade(z, s) { return (1 + SF.metalGrade * (gradeDist(z, s) - 1)) * (s ? sectorBonus(s) : 1); }
+function specialGrade(z, s) { return (1 + SF.specialGrade * (gradeDist(z, s) - 1)) * (s ? sectorBonus(s) : 1); }
 function specialOdds(s, ship, z) {   // chance each unit is the zone's special material instead of metal
   const st = shipStats(s, ship), T = SF.zoneTypes[z.type];
   return Math.min(0.9, T.odds + (T.oddsStep != null ? T.oddsStep : SF.oddsStep) * (z.d - 1) + 0.03 * st.scan + (z.bonusOdds || 0) + (relic(s, "lens") && z.type === "nebula" ? 0.05 : 0));
@@ -260,6 +263,7 @@ function launch(s, ship, z, rng) {
 function loadTotal(run) { return run.used != null ? run.used : run.load.metal + run.load.exotic + (run.filled || 0); }   // hold space used in units (lab data is extra and takes no space)
 function recall(s, ship) {   // head home now with whatever is aboard
   const run = ship.run; if (!run || run.phase === "back") return false;
+  if (run.dive) { run.backT = run.phase === "out" ? run.t : run.fly; run.phase = "back"; run.t = 0; return true; }   // abort: safe, no matter
   if (run.signal) run.signal = null, run.signalDone = true;
   run.backT = run.phase === "out" ? run.t : run.fly; run.phase = "back"; run.t = 0; return true;
 }
@@ -271,11 +275,102 @@ function runProgress(s, ship) {
   return 0.8 + 0.2 * Math.min(1, r.t / (r.backT || r.fly));
 }
 function timeLeft(s, ship) {
-  const r = ship.run; if (!r) return 0; const z = s.zones[r.zone], cap = shipStats(s, ship).cargo;
+  const r = ship.run; if (!r) return 0;
+  if (r.dive) return r.phase === "out" ? r.fly - r.t + r.dur + r.fly : r.phase === "dive" ? r.dur - r.t + r.fly : Math.max(0, (r.backT || r.fly) - r.t);
+  const z = s.zones[r.zone], cap = shipStats(s, ship).cargo;
   if (r.phase === "out") return r.fly - r.t + cap / (harvestRate(s, ship, z) * r.mult.rate) + r.fly;
   if (r.phase === "harvest") return Math.max(0, cap - loadTotal(r)) / (harvestRate(s, ship, z) * r.mult.rate) + r.fly;
   return Math.max(0, (r.backT || r.fly) - r.t);
 }
+
+// ----- Black hole dives: pick a depth, pay isotopes, risk shown up front; success brings back singularity matter 🌌 -----
+SF.dive = { maxDepth: 5, iso: d => 2 * d, time: d => 15 + 10 * d, danger: d => 5 + 5 * d, matter: d => Math.round(3 * Math.pow(d, 1.6)) };
+function diveProtection(s, ship) { const st = shipStats(s, ship); return st.shield + 2.5 * st.anchor; }
+function diveOdds(s, ship, depth) {   // chance the dive fails, and how much of a failure is total loss (the rest are hull breaches)
+  const D = SF.dive.danger(depth), P = diveProtection(s, ship), gap = Math.max(0, D - P);
+  const fail = Math.min(0.9, 0.04 + 0.07 * gap), destroyShare = Math.min(0.6, 1.2 * gap / D);
+  return { fail, destroy: fail * destroyShare, breach: fail * (1 - destroyShare), danger: D, protection: P };
+}
+function canDive(s, ship, depth) {
+  const bh = s.blackHole; if (!bh || !bh.known || ship.run) return false;
+  return shipStats(s, ship).range + 1e-9 >= bh.d && (s.iso || 0) >= SF.dive.iso(depth);
+}
+function launchDive(s, ship, depth) {
+  if (!canDive(s, ship, depth)) return false;
+  s.iso -= SF.dive.iso(depth);
+  const fly = SF.flyTime * s.blackHole.d / shipStats(s, ship).speed * (relic(s, "navigator") ? 0.9 : 1);
+  ship.run = { dive: true, depth, phase: "out", t: 0, fly, dur: SF.dive.time(depth), load: { metal: 0, exotic: 0, data: 0 }, finds: [], used: 0, mult: { rate: 1 } };
+  if (ship.repeat) setRepeat(s, ship, false);   // dives are never repeated automatically
+  return true;
+}
+function runZone(s, run) { return run.dive ? s.blackHole : s.zones[run.zone]; }
+function loseModules(ship, keep, count, rng) {   // remove modules (gone for good) except protected slots; returns the names lost
+  const idx = ship.grid.map((m, i) => i).filter(i => ship.grid[i] && !keep.has(i)), lost = [];
+  for (let k = 0; k < count && idx.length; k++) { const i = idx.splice(Math.floor(rng() * idx.length), 1)[0]; lost.push(ship.grid[i]); ship.grid[i] = null; }
+  return lost;
+}
+function finishDive(s, ship, rng) {
+  const run = ship.run, out = { depth: run.depth };
+  if (!run.dove) out.kind = "aborted";
+  else {
+    const o = run.outcome; out.kind = o;
+    if (o === "success") { out.matter = SF.dive.matter(run.depth); s.matter = (s.matter || 0) + out.matter; s.dives = (s.dives || 0) + 1; }
+    if (o === "breach") out.lost = loseModules(ship, podSafe(ship), 1 + Math.floor(rng() * 3), rng);
+    if (o === "destroy") { const keep = podSafe(ship); out.saved = [...keep].filter(i => ship.grid[i]).map(i => ship.grid[i]); out.lost = loseModules(ship, keep, 999, rng); }
+  }
+  ship.last = { zone: "Black hole", dive: out, got: { metal: 0, exotic: 0, data: 0 }, found: [], finds: [] };
+  ship.run = null; s.justReturned = (s.justReturned || []).concat([ship.name]);
+}
+function podSafe(ship) {   // modules next to an escape pod (and the pod itself) survive
+  const keep = new Set();
+  ship.grid.forEach((m, i) => { if (baseOf(m) === "pod") { keep.add(i); neighbors(ship, i).forEach(j => keep.add(j)); } });
+  return keep;
+}
+function stepDive(s, ship, dt, rng) {
+  const run = ship.run; run.t += dt;
+  if (run.phase === "out") { if (run.t >= run.fly) { run.phase = "dive"; run.t = 0; } return; }
+  if (run.phase === "dive") {
+    if (run.t >= run.dur) {   // the dive resolves at the bottom
+      const o = diveOdds(s, ship, run.depth), r = rng();
+      run.outcome = r < o.destroy ? "destroy" : r < o.fail ? "breach" : "success"; run.dove = true;
+      run.phase = "back"; run.t = 0; run.backT = run.fly;
+    }
+    return;
+  }
+  if (run.t >= (run.backT || run.fly)) finishDive(s, ship, rng);
+}
+
+// ----- Wormhole: spend singularity matter on permanent upgrades, then reset into a new, richer sector -----
+SF.wormholeCost = 15;   // matter needed to open a wormhole (on top of anything spent on upgrades)
+SF.perks = {
+  veteran:  { name: "Veteran crew",     icon: "🎖", max: 2, cost: l => 15 + 25 * l, desc: l => `Starting modules begin at Mk ${["II", "III"][l]}` },
+  refinery: { name: "Pre-built refinery", icon: "🔥", max: 3, cost: l => 10 + 10 * l, desc: l => `Start each sector with refinery level ${l + 1}` },
+  drydock:  { name: "Pre-built drydock", icon: "🏗", max: 1, cost: () => 20, desc: () => "Start each sector with 5×5 hulls" },
+  ore:      { name: "Deep veins",       icon: "⛏", max: 5, cost: l => 8 + 8 * l, desc: l => `Refined ore +${8 * (l + 1)}% everywhere` },
+  isotopes: { name: "Isotope sense",    icon: "☢", max: 3, cost: l => 6 + 6 * l, desc: l => `+${25 * (l + 1)}% isotopes in radiation belts` },
+  stash:    { name: "Supply stash",     icon: "📦", max: 3, cost: l => 5 + 5 * l, desc: l => `Start each sector with ${[300, 1200, 4000][l]} ⛏ and ${[60, 250, 800][l]} ✨` },
+};
+function perk(s, k) { return (s.perks && s.perks[k]) || 0; }
+function perkCost(s, k) { const P = SF.perks[k], l = perk(s, k); return l >= P.max ? null : P.cost(l); }
+function buyPerk(s, k) { const c = perkCost(s, k); if (c == null || (s.matter || 0) < c) return false; s.matter -= c; s.perks = s.perks || {}; s.perks[k] = perk(s, k) + 1; return true; }
+function canOpenWormhole(s) { return (s.matter || 0) >= SF.wormholeCost && !s.ships.some(sh => sh.run); }
+function openWormhole(s) {   // keeps: research, relics, loadouts, perks, unspent matter. Resets: everything else.
+  if (!canOpenWormhole(s)) return false;
+  s.matter -= SF.wormholeCost;
+  const fresh = newSF(), keep = { research: s.research, relics: s.relics, loadouts: s.loadouts, perks: s.perks, matter: s.matter, sector: (s.sector || 1) + 1, dives: s.dives, time: s.time };
+  for (const k of Object.keys(s)) delete s[k];
+  Object.assign(s, fresh, keep);
+  applyPerks(s);
+  return true;
+}
+function applyPerks(s) {   // a new sector's starting state, shaped by wormhole upgrades
+  const v = perk(s, "veteran"); if (v) s.ships[0].grid = s.ships[0].grid.map(m => m ? modKey(baseOf(m), 1 + v) : m);
+  if (perk(s, "refinery")) s.base.refinery = perk(s, "refinery");
+  if (perk(s, "drydock")) { s.base.drydock = 2; s.ships.forEach(sh => resizeShip(sh, 1)); }
+  const st = perk(s, "stash"); if (st) { s.metal += [300, 1200, 4000][st - 1]; s.exotic += [60, 250, 800][st - 1]; }
+  while (powerUsed(s) > powerBudget(s)) s.base.power++;
+}
+function sectorBonus(s) { return (1 + 0.1 * ((s && s.sector) || 1) - 0.1) * (1 + 0.08 * perk(s, "ore")); }   // each sector is 10% richer; Deep veins adds more
 
 // ----- Signals: risk vs reward with open odds; ignoring is always safe; the ship keeps working -----
 function successBonus(s) { return (s.research.signals ? 0.15 : 0) + (s.failStreak >= 2 ? 0.2 : 0) + (relic(s, "idol") ? 0.05 : 0); }
@@ -397,6 +492,7 @@ function stepSF(s, dt, rng) {
   stepBase(s, dt);
   for (const ship of s.ships) {
     const run = ship.run; if (!run) continue;
+    if (run.dive) { stepDive(s, ship, dt, rng); continue; }
     if (run.signal) { run.signal.left -= dt; if (run.signal.left <= 0) answerSignal(s, ship, false, rng); }
     run.t += dt;
     if (run.phase === "out") {
@@ -417,7 +513,7 @@ function stepSF(s, dt, rng) {
         if (special) { if (T.special === "data") { run.load.data++; run.filled++; } else run.load.exotic++; run.lastDrop = { kind: T.special, at: s.time }; }
         else { run.load.metal++; if (!run.lastDrop || s.time - run.lastDrop.at > 0.8) run.lastDrop = { kind: "metal", at: s.time }; }
         if (!run.spotted && rng() < SF.discoverUnit * (1 + 0.5 * st.scan) * (relic(s, "compass") ? 1.15 : 1)) run.spotted = (run.spotted || 0) + 1;
-        if (T.isotopes && rng() < T.isotopes * (1 + 0.15 * (z.d - 1))) run.iso = (run.iso || 0) + 1;   // radiation belts: an occasional isotope
+        if (T.isotopes && rng() < T.isotopes * (1 + 0.15 * (z.d - 1)) * (1 + 0.25 * perk(s, "isotopes"))) run.iso = (run.iso || 0) + 1;   // radiation belts: an occasional isotope
         if (rng() < rareP) { run.finds = run.finds || []; const f = rollFind(s, ship, z, rng, run.finds); if (f) { run.finds.push(f); run.lastDrop = { kind: "rare", at: s.time, find: f.kind }; } }
       }
       if (!run.signalDone && !run.signal && run.signalAt != null && run.t >= run.signalAt) { run.signal = makeSignal(s, ship, rng); s.newSignal = ship.name; }
@@ -431,7 +527,7 @@ function stepSF(s, dt, rng) {
 // ----- Spending -----
 function afford(s, cost) { return Object.keys(cost).every(k => s[k] >= cost[k]); }
 function pay(s, cost) { if (!afford(s, cost)) return false; for (const k in cost) s[k] -= cost[k]; return true; }
-function moduleUnlocked(s, id) { const m = SF.modules[id]; return !m.research || s.research[m.research]; }
+function moduleUnlocked(s, id) { const m = SF.modules[id]; return (!m.research || s.research[m.research]) && (!m.bh || (s.blackHole && s.blackHole.known)); }
 function buyModule(s, base) {   // always buys the best tier you have the blueprint for; returns the storage key
   base = baseOf(base); const t = bpTier(s, base), k = modKey(base, t);
   if (!moduleUnlocked(s, base) || !pay(s, buyCost(s, base))) return false; s.inv[k] = (s.inv[k] || 0) + 1; noteBuilt(s, k); return k;
@@ -556,4 +652,4 @@ function doResearch(s, id) {
 
 if (typeof module !== "undefined") module.exports = { SF, seeded, makeSector, newSF, newShip, gridSize, neighbors, shipStats, canReach, runTime, zoneLoot, launch, flyTime, harvestRate, specialOdds, recall, runProgress, timeLeft, loadTotal,
   makeSignal, answerSignal, finishRun, stepSF, afford, pay, moduleUnlocked, buyModule, placeModule, removeModule, moveModule, buyAndPlace, upgradeHull, buySecondShip, doResearch,
-  fragDist, builtTier, saveLoadout, loadoutPlan, applyLoadout, buyMissingAndApply, zoneDanger, oreGrade, specialGrade, baseOf, tierOf, modKey, modDef, bpTier, tierCost, upgradeCost, storedCount, bestStored, relic, upgradeModule, rollFind, applyFind, rareChance, buyCost, ownedCount, clearShip, setRepeat, newBase, powerBudget, powerUsed, facilityCost, facilityPowerOk, upgradeFacility, workshopDiscount, upgradeCostFor, refineReach, resizeShip, extendSector, newBlackHole, makeRing, fixRingDuplicates, fixRingRule };
+  fragDist, builtTier, saveLoadout, loadoutPlan, applyLoadout, buyMissingAndApply, zoneDanger, oreGrade, specialGrade, baseOf, tierOf, modKey, modDef, bpTier, tierCost, upgradeCost, storedCount, bestStored, relic, upgradeModule, rollFind, applyFind, rareChance, buyCost, ownedCount, clearShip, setRepeat, newBase, powerBudget, powerUsed, facilityCost, facilityPowerOk, upgradeFacility, workshopDiscount, upgradeCostFor, refineReach, resizeShip, extendSector, newBlackHole, makeRing, fixRingDuplicates, fixRingRule, diveOdds, diveProtection, canDive, launchDive, runZone, podSafe, perk, perkCost, buyPerk, canOpenWormhole, openWormhole, applyPerks, sectorBonus };

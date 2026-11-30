@@ -17,6 +17,7 @@
   .topbar { position:sticky; top:0; z-index:5; background:rgba(10,13,22,.95); padding:10px 0 8px; border-bottom:1px solid var(--line); display:flex; gap:16px; align-items:center; }
   .stat { display:flex; flex-direction:column; } .stat .v { font-size:1.2rem; font-weight:800; line-height:1.1; }
   .stat .l { font-size:.66rem; color:var(--dim); text-transform:uppercase; letter-spacing:.06em; } .spacer { flex:1; }
+  .topbar.many { gap:10px; } .topbar.many .stat .v { font-size:1.02rem; } .topbar.many .stat .l { font-size:.56rem; letter-spacing:.02em; white-space:nowrap; }
   .icon-btn { width:36px; height:36px; padding:0; border-radius:50%; font-weight:700; }
   .card { background:var(--panel); border:1px solid var(--line); border-radius:var(--r); padding:12px 14px; margin-top:12px; }
   /* ships */
@@ -50,6 +51,8 @@
   .fac .lv { display:inline-block; font-size:.7rem; font-weight:800; color:#ffd27a; margin-left:4px; } .fac .now { color:var(--good); }
   .fac button { white-space:nowrap; font-size:.75rem; padding:6px 8px; }
   .pwr { display:flex; align-items:center; gap:8px; font-size:.82rem; margin:0 0 8px; } .pwr .tr { flex:1; height:8px; background:#070a12; border-radius:5px; overflow:hidden; } .pwr .tr div { height:100%; background:linear-gradient(90deg, #f2c75c, #ffe39a); }
+  .depths { display:flex; gap:6px; margin-top:8px; } .depths button { flex:1; padding:6px 0; } .depths button.on { border-color:#7a5ac9; background:#2a1a4a; color:#e6d9ff; }
+  .diveinfo { font-size:.8rem; margin-top:8px; background:#0f0b1c; border:1px solid #3a2a6a; border-radius:10px; padding:8px 10px; display:grid; gap:3px; }
   .relics { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; margin-top:6px; }
   .relic { background:#111827; border:1px solid var(--line); border-radius:10px; padding:6px 4px; text-align:center; font-size:.62rem; color:var(--dim); cursor:pointer; }
   .relic .ri { font-size:1.4rem; display:block; } .relic.have { border-color:#6b4f1e; color:var(--text); background:#1d1a12; }
@@ -72,6 +75,7 @@
   .trip .tr > div { height:100%; width:0; transition:width .2s linear; }
   .trip.out .tr > div { background:linear-gradient(90deg, #2f7fd8, #9fd4ff); }
   .trip.harvest .tr > div { background:linear-gradient(90deg, #b8862e, #ffd27a); }
+  .trip.dive .tr > div { background:linear-gradient(90deg, #5a3a9a, #c9a6ff); }
   .trip.back .tr > div { background:linear-gradient(90deg, #2f8a5c, #8ff0b8); }
   .refine { margin:10px 0; background:#0f1626; border:1px solid var(--line); border-radius:12px; padding:8px 12px; }
   .refine div { display:grid; grid-template-columns:1fr auto 1fr; gap:10px; align-items:center; font-size:1rem; padding:3px 0; }
@@ -166,6 +170,7 @@
     <div class="stat"><span class="v" id="metal" style="color:var(--metal)">0</span><span class="l">⛏ Metal</span></div>
     <div class="stat"><span class="v" id="exotic" style="color:var(--exotic)">0</span><span class="l">✨ Exotic</span></div>
     <div class="stat"><span class="v" id="data" style="color:var(--data)">0</span><span class="l">🧬 Data</span></div>
+    <div class="stat" id="matter-stat" hidden><span class="v" id="matter" style="color:#c9a6ff">0</span><span class="l">🌌 Matter</span></div>
     <div class="stat" id="iso-stat" hidden><span class="v" id="iso" style="color:#ff9a6c">0</span><span class="l">☢ Isotopes</span></div>
     <div class="spacer"></div><button class="icon-btn" id="help-btn">?</button>
   </div>
@@ -179,6 +184,7 @@
     <li>Dangerous zones slow harvesting unless you bring enough shields, and danger grows in the outer rings (+1 at distance 3–4, +2 at 5–6, and so on out to ring 14). Far zones are richer in everything, so a deep-space build trades cargo slots for fuel and shields. Scanners improve rare odds and find new zones.</li>
     <li><b>Module prices</b> rise as you own more of the same type: the first two per ship cost the base price, then each extra copy costs 60% more. Upgrading to Mk II/III is priced by tier, not by how many you own.</li>
     <li><b>Radiation belts</b> are the most dangerous exotic zones, but they occasionally yield ☢ isotopes (needed for Mk III modules, refinery levels past distance 7, and later black hole dives) and have better rare-find odds.</li>
+    <li><b>The black hole</b> (distance 15): dive for 🌌 singularity matter. Pick a depth, pay ☢ isotopes, and check the risk: shields and ⚓ gravity anchors protect you, a 🛟 escape pod saves the modules next to it. Spend matter on permanent wormhole upgrades (Base tab) and open a wormhole to start a richer sector.</li>
     <li><b>Loadouts</b> (Shipyard) save a ship's layout so you can switch between, say, a mining build and a research build. Applying one uses your best tier of each module and can buy whatever is missing.</li>
     <li><b>Rare finds</b> can turn up with any unit you harvest (bigger holds mean more chances, scanners improve the odds). They are 🧩 blueprint fragments, 🗺 star charts or 🏺 relics. Blueprints unlock stronger Mk II and Mk III modules (Mk II drops best at distance 2+, Mk III at 4+ once you have built a Mk II; farther out is better). Star charts reveal a rich hot zone for a few trips. Relics are permanent bonuses (see the Fleet tab).</li>
     <li>This prototype uses short runs (a few minutes) so you can feel the loop quickly. A ❔ on the trip bar means something rare is aboard: you find out what when the ship gets home.</li>
@@ -207,12 +213,12 @@
   </section>
   <section class="page" id="page-fleet"><div id="hull"></div></section>
   <section class="page" id="page-lab"><div id="research"></div></section>
-  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v3.2.6</span><button id="reset">Restart prototype</button></footer>
+  <footer><span><a href="index.html">Back to the game</a> · Starfarer prototype v4.0</span><button id="reset">Restart prototype</button></footer>
 </main>
 <div class="sheet-bg" id="sheet-bg"><div class="sheet" id="sheet"></div></div>
 <div class="toast" id="toast"></div>
 
-<script src="starfarer-core.js?v=291"></script>
+<script src="starfarer-core.js?v=292"></script>
 <script>
 const SAVE_KEY = "dragonFarmIdle_sfproto";
 const $ = id => document.getElementById(id);
@@ -264,7 +270,7 @@ function modName(k) { const t = tierOf(k); return modDef(k).name + (t > 1 ? " " 
 function costText(c) { return Object.keys(c).map(k => `${fmt(c[k])} ${k === "metal" ? "⛏" : k === "exotic" ? "✨" : k === "iso" ? "☢" : "🧬"}`).join(" "); }
 let toastT; function toast(m) { const t = $("toast"); t.textContent = m; t.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), 2600); }
 
-let mapShip = 0, yardShip = 0, selZone = null, selMod = null, mapFocus = null, selBH = false;
+let mapShip = 0, yardShip = 0, selZone = null, selMod = null, mapFocus = null, selBH = false, diveDepth = 1;
 const shipOf = i => s.ships[Math.min(i, s.ships.length - 1)];
 
 // ----- Actions -----
@@ -281,16 +287,16 @@ $("trips").onclick = e => {
   const bar = e.target.closest(".trip"); if (!bar) return;
   const i = +bar.dataset.ship, sh = s.ships[i];
   if (sh.run && sh.run.signal) showPop({ type: "signal", ship: i }, true);
-  else { mapShip = i; if (sh.run) selZone = sh.run.zone; render(true); }
+  else { mapShip = i; if (sh.run) { if (sh.run.dive) selBH = true; else { selZone = sh.run.zone; selBH = false; } } render(true); }
 };
 $("map-pick").addEventListener("click", e => { const c = e.target.closest(".chip2"); if (c) toast(c.title + ": " + ({ Range: "how far it can fly (fuel tanks)", Speed: "shorter flights (engines)", Cargo: "hold size (cargo bays)", Drill: "harvest speed (drills)", Shield: "safe in dangerous zones (shields)", Scan: "rare finds and discoveries (scanners)" })[c.title]); });
-$("map-pick").onclick = e => { const b = e.target.closest("button[data-s]"); if (b) { mapShip = +b.dataset.s; const sh = shipOf(mapShip); if (sh.run) selZone = sh.run.zone; render(true); } };
+$("map-pick").onclick = e => { const b = e.target.closest("button[data-s]"); if (b) { mapShip = +b.dataset.s; const sh = shipOf(mapShip); if (sh.run) { if (sh.run.dive) selBH = true; else { selZone = sh.run.zone; selBH = false; } } render(true); } };
 $("yard-pick").onclick = e => { const b = e.target.closest("button[data-s]"); if (b) { yardShip = +b.dataset.s; render(true); } };
 $("ringnav").onclick = e => { const b = e.target.closest("button[data-ring]"); if (!b) return; mapFocus = Math.max(1, Math.min(maxRing(), curFocus() + +b.dataset.ring)); render(true); };
 function maxRing() { return Math.max(1, ...s.zones.filter(q => q.known).map(q => q.d), s.blackHole && s.blackHole.known ? s.blackHole.d : 0); }
 function curFocus() {   // the ring the map centres on: chosen with the arrows, otherwise the ship's current zone, the selected zone, or its range
   if (mapFocus != null) return Math.min(mapFocus, maxRing());
-  const sh = shipOf(mapShip), z = sh.run ? s.zones[sh.run.zone] : selZone != null ? s.zones[selZone] : null;
+  const sh = shipOf(mapShip), z = sh.run ? runZone(s, sh.run) : selZone != null ? s.zones[selZone] : null;
   return Math.max(1, Math.min(maxRing(), z ? z.d : Math.floor(shipStats(s, sh).range)));
 }
 $("map").addEventListener("click", e => { const j = e.target.closest("[data-jump]"); if (j) { const z = s.zones[+j.dataset.jump]; mapFocus = z.d; selZone = z.id; selBH = false; render(true); } });
@@ -302,6 +308,15 @@ $("zinfo").onchange = e => {
   render(true);
 };
 setInterval(() => { s.ships.forEach((sh, i) => { if (sh.repeatDone && !sh.run) { showPop({ type: "repeat", ship: i, log: sh.repeatDone }); sh.repeatDone = null; } }); }, 500);
+$("zinfo").addEventListener("click", e => {
+  const dp = e.target.closest("button[data-depth]"); if (dp) { diveDepth = +dp.dataset.depth; render(true); return; }
+  const dv = e.target.closest("button[data-dive]"); if (!dv) return;
+  const sh = shipOf(mapShip), d = +dv.dataset.dive, O = diveOdds(s, sh, d);
+  openSheet(`<h4>🌑 Dive to depth ${d}?</h4><div class="sub">${sh.name} · costs ☢ ${SF.dive.iso(d)} · reward 🌌 ${SF.dive.matter(d)} matter if it succeeds</div>
+    <div class="diveinfo"><div>Risk: <b class="${O.fail > 0.3 ? "bad" : ""}">${Math.round(O.fail * 100)}% fail</b>: ${Math.round(O.breach * 100)}% hull breach (lose 1–3 modules), ${Math.round(O.destroy * 100)}% destroyed (lose every module not next to an escape pod)</div></div>
+    <button class="opt" data-sh="dive-go" data-depth="${d}" style="border-color:#7a5ac9;margin-top:8px"><span class="ic">🌑</span><span class="tx">Dive</span></button>
+    <button class="opt" data-sh="close"><span class="ic">✕</span><span class="tx">Cancel</span></button>`);
+});
 $("zinfo").onclick = e => {
   const b = e.target.closest("button[data-send]"); if (!b) return;
   const ship = shipOf(mapShip), z = s.zones[selZone];
@@ -346,6 +361,20 @@ function drawPop() {
     openSheet(`<h4>🔁 Repeat run finished</h4><div class="sub">${sh.name} · ${R.zone} · ${h ? h + "h " : ""}${m}m · ${R.trips} trip${R.trips > 1 ? "s" : ""}</div>${summaryBody({ got: R.got, finds: R.finds, found: R.found })}
       ${sh.run ? "" : `<button class="opt" data-sh="again" data-ship="${pop.ship}" style="border-color:var(--good);margin-top:10px"><span class="ic">🔁</span><span class="tx">Send again: ${R.zone}</span></button>`}
       <button class="opt" data-sh="close"><span class="ic">👍</span><span class="tx">OK</span></button>`, "repeat");
+  } else if (pop.type === "dive") {
+    const O = pop.out, list = a => { if (!a || !a.length) return "nothing"; const c = {}; a.forEach(k => c[modName(k)] = (c[modName(k)] || 0) + 1); return Object.keys(c).map(n => c[n] > 1 ? `${n} ×${c[n]}` : n).join(", "); };
+    const body = O.kind === "success" ? `<div class="result win" style="background:#1a1230;border-color:#7a5ac9;color:#e6d9ff;margin-top:0">🌌 +${O.matter} singularity matter from depth ${O.depth}</div>`
+      : O.kind === "breach" ? `<div class="result lose" style="margin-top:0">💥 Hull breach at depth ${O.depth}. The ship made it home but lost: ${list(O.lost)}</div>`
+      : O.kind === "destroy" ? `<div class="result lose" style="margin-top:0">☠ The ship was torn apart at depth ${O.depth}. Lost: ${list(O.lost)}</div>${O.saved && O.saved.length ? `<div class="result win">🛟 The escape pod saved: ${list(O.saved)}</div>` : ""}<div class="sub" style="margin-top:6px">The hull was recovered: refit it in the Shipyard (a saved loadout can buy what's missing).</div>`
+      : `<div class="result ignored" style="margin-top:0">↩ Dive aborted. The ship is home safe (the isotopes were spent).</div>`;
+    openSheet(`<h4>🌑 ${sh.name} is back from the black hole</h4>${body}<button class="opt" data-sh="close" style="margin-top:10px"><span class="ic">👍</span><span class="tx">OK</span></button>`, "dive");
+  } else if (pop.type === "wormhole") {
+    const keepTxt = "research, relics, loadouts, wormhole upgrades and leftover matter", resetTxt = "resources, modules, blueprints, Mothership facilities, ships and the map";
+    openSheet(`<h4>🌀 Open a wormhole?</h4><div class="sub">Costs 🌌 ${SF.wormholeCost} matter. You'll start sector ${(s.sector || 1) + 1}, 10% richer than this one.</div>
+      <div class="result win" style="margin-top:0">Keeps: ${keepTxt}</div><div class="result lose">Resets: ${resetTxt}</div>
+      <div class="sub" style="margin-top:6px">Tip: spend matter on wormhole upgrades first. They shape how the new sector starts.</div>
+      <button class="opt" data-sh="wh-open" style="border-color:#7a5ac9"><span class="ic">🌀</span><span class="tx">Open the wormhole</span></button>
+      <button class="opt" data-sh="close"><span class="ic">✕</span><span class="tx">Not yet</span></button>`, "wormhole");
   } else if (pop.type === "bh") {
     openSheet(`<h4>📡 Gravity well detected</h4><div class="sub">Your ship's scanners picked up something enormous at the edge of the sector.</div>
       <div class="result win" style="margin-top:0;background:#1a1230;border-color:#7a5ac9;color:#d9c6ff">🌑 A black hole at distance ${SF.blackHoleD}. It's on your map now.</div>
@@ -467,6 +496,8 @@ $("sheet").onclick = e => {
     if (r && r.result === "ignored") { closeSheet(); render(true); return; }
     pop = { type: "sigres", ship: +b.dataset.ship }; drawPop(); render(true); return;
   }
+  if (b.dataset.sh === "dive-go") { const sh = shipOf(mapShip); if (launchDive(s, sh, +b.dataset.depth)) toast(`${sh.name} is heading for the black hole`); closeSheet(); render(true); return; }
+  if (b.dataset.sh === "wh-open") { if (openWormhole(s)) { selZone = null; selBH = false; mapFocus = null; mapShip = yardShip = 0; diveDepth = 1; closeSheet(); save(); openTab("map"); toast(`🌀 You emerge in sector ${s.sector}. Everything feels a little richer here.`); } else { closeSheet(); toast("Bring every ship home first."); } render(true); return; }
   if (b.dataset.sh === "bh-show") { selBH = true; mapFocus = s.blackHole.d; closeSheet(); openTab("map"); return; }
   if (b.dataset.sh === "again") {
     const sh = s.ships[+b.dataset.ship], z = sh.last && s.zones.find(q => q.name === sh.last.zone);
@@ -539,6 +570,10 @@ $("inv").onclick = e => {
   if (buy) confirmBuy(buy.dataset.buy, -1);
 };
 $("hull").addEventListener("click", e => { const r = e.target.closest("[data-relic]"); if (!r) return; const R = SF.relics[r.dataset.relic]; toast(relic(s, r.dataset.relic) ? `${R.icon} ${R.name}: ${R.desc}` : "Not found yet. Relics come from rare finds; far zones and scanners help."); });
+$("hull").addEventListener("click", e => {
+  const pk = e.target.closest("button[data-perk]"); if (pk) { if (buyPerk(s, pk.dataset.perk)) toast(`${SF.perks[pk.dataset.perk].name} upgraded`); render(true); return; }
+  if (e.target.closest("button[data-wh]")) showPop({ type: "wormhole" }, true);
+});
 $("hull").onclick = e => {
   const b = e.target.closest("button[data-fac]"); if (!b) return;
   const k = b.dataset.fac, F = SF.facilities[k];
@@ -559,11 +594,14 @@ function lootHTML(L) { return `<span style="color:var(--metal)">⛏ ${fmt(L.meta
 
 function render(force) {
   $("metal").textContent = fmt(s.metal); $("exotic").textContent = fmt(s.exotic); $("data").textContent = fmt(s.data);
+  $("matter-stat").hidden = !(s.matter > 0); if (s.matter > 0) $("matter").textContent = fmt(s.matter);
+  document.querySelector(".topbar").classList.toggle("many", (s.matter > 0) + (s.iso > 0) > 0 && (s.matter > 0) + (s.iso > 0) >= 2);
   $("iso-stat").hidden = !(s.iso > 0); if (s.iso > 0) $("iso").textContent = fmt(s.iso);
   // returns + signals
   while (s.justReturned && s.justReturned.length) {
     const nm = s.justReturned.shift(), si = s.ships.findIndex(x => x.name === nm), sh = s.ships[si], g = sh.last.got;
     const fs = sh.last.finds || [];
+    if (sh.last.dive) { showPop({ type: "dive", ship: si, out: sh.last.dive }); continue; }
     if (sh.repeatDone) { showPop({ type: "repeat", ship: si, log: sh.repeatDone }); sh.repeatDone = null; continue; }
     // on Repeat route: just a toast; every find shows in the run summary when repeat is turned off
     if (sh.repeatLog) { toast(`${nm} returned: +${g.metal} ⛏ +${g.exotic} ✨ +${g.data} 🧬${g.iso ? ` +${g.iso} ☢` : ""}${fs.map(f => " · " + f.icon + " " + f.text).join("")} · run so far: ${sh.repeatLog.trips} trips`); continue; }
@@ -587,8 +625,15 @@ function render(force) {
   }
   s.ships.forEach((sh, i) => {
     const run = sh.run; if (!run || !$("tn-" + i)) return;
-    const z = s.zones[run.zone], cap = shipStats(s, sh).cargo;
+    const z = runZone(s, run), cap = shipStats(s, sh).cargo;
     let pct, name, tm;
+    if (run.dive) {
+      if (run.phase === "out") { pct = run.t / run.fly; name = `1/3 · Flying to the black hole`; tm = fmtT(run.fly - run.t); }
+      else if (run.phase === "dive") { pct = run.t / run.dur; name = `2/3 · Diving · depth ${run.depth}`; tm = fmtT(run.dur - run.t); }
+      else { const bt = run.backT || run.fly; pct = run.t / bt; name = run.dove ? `3/3 · Climbing out` : `3/3 · Aborted, returning`; tm = fmtT(bt - run.t); }
+      if (s.ships.length > 1) name = `${sh.name} · ` + name;
+      $("tn-" + i).textContent = name; $("tt-" + i).textContent = tm; $("tb-" + i).style.width = Math.min(100, pct * 100) + "%"; return;
+    }
     if (run.phase === "out") { pct = run.t / run.fly; name = `1/3 · Flying to ${z.name}`; tm = fmtT(run.fly - run.t); }
     else if (run.phase === "harvest") { pct = loadTotal(run) / cap; name = `2/3 · Harvesting ${z.name}`; tm = `📦 ${Math.floor(loadTotal(run))}/${Math.round(cap)}`;
       if ((run.finds || []).length) tm = `❔ ` + tm;   // something rare is aboard: what it is stays a surprise until the ship is home
@@ -655,7 +700,7 @@ function render(force) {
     setHTML("map", svg, force);
     // ships moving on the map: redrawn every frame in their own layer so taps on zones are never lost
     let rk = "";
-    s.ships.forEach(sh => { if (sh.run) { const r = sh.run, z = s.zones[r.zone], k = r.phase === "out" ? Math.min(1, r.t / r.fly) : r.phase === "harvest" ? 1 : Math.max(0, 1 - r.t / (r.backT || r.fly)), [zx, zy] = pos(z);
+    s.ships.forEach(sh => { if (sh.run) { const r = sh.run, z = runZone(s, r), k = r.phase === "out" ? Math.min(1, r.t / r.fly) : r.phase === "harvest" ? 1 : Math.max(0, 1 - r.t / (r.backT || r.fly)), [zx, zy] = pos(z);
       rk += `<line x1="0" y1="0" x2="${zx}" y2="${zy}" stroke="#4fa3ff" stroke-width="0.04" stroke-dasharray="0.15 0.12" opacity=".6"/><text x="${zx * k}" y="${zy * k + 0.15}" font-size="0.5" text-anchor="middle">🚀</text>`; } });
     rk = rk.replace(/stroke-width="0.04"/g, `stroke-width="${0.04 * f}"`).replace(/font-size="0.5"/g, `font-size="${0.45 * f}"`);
     if ($("rk")) $("rk").innerHTML = rk;
@@ -663,10 +708,19 @@ function render(force) {
     if (selZone != null && !s.zones[selZone].known) selZone = null;
     const z = selZone != null ? s.zones[selZone] : null;
     if (selBH && s.blackHole && s.blackHole.known) {
-      const need = SF.blackHoleD, st = shipStats(s, ship);
-      setHTML("zinfo", `<h4 style="color:#d9c6ff">🌑 Black hole</h4><div class="dim" style="font-size:.8rem">Distance ${need} · the edge of the sector</div>
-        <div style="font-size:.85rem;margin-top:6px">A massive gravity well. Dives into it are coming in the next update: dangerous, but they bring back singularity matter for opening a wormhole.</div>
-        <div style="font-size:.8rem;margin-top:6px">To reach it: range ${need} <span class="${st.range >= need ? "good" : "bad"}">(${ship.name} has ${Math.floor(st.range)})</span>. Expect heavy shielding to matter.</div>`);
+      const need = SF.blackHoleD, st = shipStats(s, ship), dd = diveDepth, O = diveOdds(s, ship, dd), isoNeed = SF.dive.iso(dd), reachOk = st.range + 1e-9 >= need;
+      const flyT = SF.flyTime * need / st.speed * (relic(s, "navigator") ? 0.9 : 1);
+      setHTML("zinfo", `<h4 style="color:#d9c6ff">🌑 Black hole</h4><div class="dim" style="font-size:.8rem">Distance ${need} · the edge of the sector · ${s.dives || 0} successful dive${s.dives === 1 ? "" : "s"}</div>
+        <div style="font-size:.82rem;margin-top:6px">Dive for 🌌 singularity matter. Deeper pays more and is more dangerous. Shields and ⚓ gravity anchors protect the ship; a 🛟 escape pod saves the modules next to it.</div>
+        <div class="depths">${[1, 2, 3, 4, 5].map(d => `<button data-depth="${d}" class="${d === dd ? "on" : ""}">${d}</button>`).join("")}</div>
+        <div class="diveinfo">
+          <div>Reward <b style="color:#c9a6ff">🌌 ${SF.dive.matter(dd)} matter</b> · costs <b style="color:${(s.iso || 0) >= isoNeed ? "#ff9a6c" : "var(--bad)"}">☢ ${isoNeed}</b> <span class="dim">(you have ${s.iso || 0})</span></div>
+          <div>Protection <b>${O.protection.toFixed(1)}</b> vs danger <b>${O.danger}</b></div>
+          <div>Risk: <b class="${O.fail > 0.3 ? "bad" : O.fail > 0.1 ? "" : "good"}">${Math.round(O.fail * 100)}% fail</b> <span class="dim">(${Math.round(O.breach * 100)}% hull breach: lose 1–3 modules · ${Math.round(O.destroy * 100)}% destroyed: lose all but pod-protected modules)</span></div>
+          <div class="dim">Trip: fly ${fmtT(flyT)} · dive ${fmtT(SF.dive.time(dd))} · fly back ${fmtT(flyT)}${reachOk ? "" : ` · <span class="bad">needs range ${need}, ${ship.name} has ${Math.floor(st.range)}</span>`}</div>
+        </div>
+        <button class="go-btn" style="margin-top:8px;background:#2a1a4a;border-color:#7a5ac9;color:#e6d9ff" data-dive="${dd}" ${canDive(s, ship, dd) ? "" : "disabled"}>${ship.run ? `${ship.name} is out` : `Dive with ${ship.name}`}</button>
+        ${(s.matter || 0) > 0 || Object.keys(s.perks || {}).length ? `<div class="sub" style="margin-top:10px">🌀 You have <b style="color:#c9a6ff">${s.matter || 0} matter</b>. Spend it on wormhole upgrades at Base, and open a wormhole for ${SF.wormholeCost} matter to start a richer sector.</div>` : ""}`);
     } else if (!z) setHTML("zinfo", `<span class="dim">Tap a zone, then send ${ship.name} from here. Solid zones are in range (${range}); faded ones need more fuel tanks. Explore to discover more zones.</span>`);
     else {
       const T = SF.zoneTypes[z.type], L = zoneLoot(s, ship, z), reach = canReach(s, ship, z), st = shipStats(s, ship);
@@ -730,6 +784,11 @@ function render(force) {
       ${Object.keys(SF.facilities).map(k => { const F = SF.facilities[k], c = facilityCost(s, k), pOk = facilityPowerOk(s, k);
         return `<div class="fac"><div class="fi">${F.icon}</div><div class="ft"><b>${F.name}</b><span class="lv">Lv ${s.base[k]}</span><br><span class="now">${facNow(k)}</span>${c ? ` → ${facNext(k)}` : " · max"}<br>${F.desc}${F.power && c ? ` · uses ${F.power} ⚡` : ""}</div>
           ${c ? `<button data-fac="${k}" ${afford(s, c) && pOk ? "" : "disabled"}>${pOk ? costText(c) : "Need ⚡"}</button>` : ""}</div>`; }).join("")}</div>`
+      + ((s.matter || 0) > 0 || Object.keys(s.perks || {}).length || (s.sector || 1) > 1 ? `<div class="card" style="margin-top:10px"><b>🌀 Wormhole upgrades</b> <span class="dim" style="font-size:.78rem">Sector ${s.sector || 1} · 🌌 ${s.matter || 0} matter · permanent, kept through every wormhole</span>
+        <div style="margin-top:8px">${Object.keys(SF.perks).map(k => { const P = SF.perks[k], l = perk(s, k), c = perkCost(s, k);
+          return `<div class="fac"><div class="fi">${P.icon}</div><div class="ft"><b>${P.name}</b><span class="lv">${l}/${P.max}</span><br>${l ? `<span class="now">${P.desc(l - 1)}</span>` : "Not bought"}${c != null ? ` → ${P.desc(l)}` : " · max"}</div>
+            ${c != null ? `<button data-perk="${k}" ${(s.matter || 0) >= c ? "" : "disabled"}>🌌 ${c}</button>` : ""}</div>`; }).join("")}</div>
+        <button class="go-btn" data-wh="1" style="margin-top:6px;width:100%;background:#2a1a4a;border-color:#7a5ac9;color:#e6d9ff" ${canOpenWormhole(s) ? "" : "disabled"}>🌀 Open a wormhole (🌌 ${SF.wormholeCost})${s.ships.some(x => x.run) ? " · bring ships home first" : ""}</button></div>` : "")
       + `<div class="card" style="margin-top:10px"><b>🏺 Relics</b> <span class="dim" style="font-size:.78rem">${Object.keys(s.relics).length}/${Object.keys(SF.relics).length} · permanent bonuses from rare finds. Tap one for details.</span>
         <div class="relics">${Object.keys(SF.relics).map(k => { const R = SF.relics[k], h = relic(s, k); return `<div class="relic ${h ? "have" : ""}" data-relic="${k}"><span class="ri">${h ? R.icon : "❔"}</span>${h ? R.name : "???"}</div>`; }).join("")}</div></div>`
       + `<div class="card" style="margin-top:10px"><b>🧩 Blueprints</b> <span class="dim" style="font-size:.78rem">Mk II fragments are best at distance ${SF.tierMinDist[2]}+, Mk III at ${SF.tierMinDist[3]}+ (and only after you build a Mk II of that module). Farther is better.</span>
