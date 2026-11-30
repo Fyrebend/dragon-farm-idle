@@ -305,11 +305,13 @@ function finishRun(s, ship, rng) {
   const got = { metal: Math.round(raw.metal * grade.metal), exotic: Math.round(raw.exotic * grade.special), data: Math.round(raw.data * grade.special) };
   for (const k of ["metal", "exotic", "data"]) s[k] += got[k];
   const finds = (run.finds || (run.find ? [run.find] : [])).map(f => applyFind(s, f, rng)).filter(Boolean);
-  if (z.chart && s.chart && s.chart.zone === z.id && --s.chart.runs <= 0) { z.known = false; z.expired = true; s.chart = null; }
+  // a ship recalled before it reached the zone did not explore anything; old saves' runs (no flag) count if they harvested
+  const arrived = run.arrived || loadTotal(run) > 0, fill = Math.min(1, loadTotal(run) / Math.max(1, st.cargo));
+  if (arrived && z.chart && s.chart && s.chart.zone === z.id && --s.chart.runs <= 0) { z.known = false; z.expired = true; s.chart = null; }
   const found = [];
   const hidden = s.zones.filter(q => !q.known && q.d <= z.d + 1);
-  if (hidden.length && rng() < (0.35 + 0.2 * st.scan) * (relic(s, "compass") ? 1.15 : 1)) { const q = hidden[Math.floor(rng() * hidden.length)]; q.known = true; found.push(q.name); }
-  z.visited = true;
+  if (arrived && hidden.length && rng() < (0.35 + 0.2 * st.scan) * (relic(s, "compass") ? 1.15 : 1) * fill) { const q = hidden[Math.floor(rng() * hidden.length)]; q.known = true; found.push(q.name); }
+  if (arrived) z.visited = true;
   ship.last = { zone: z.name, got, raw, grade, found, finds };
   ship.run = null;
   s.justReturned = (s.justReturned || []).concat([ship.name]);
@@ -322,7 +324,7 @@ function stepSF(s, dt, rng) {
     const run = ship.run; if (!run) continue;
     if (run.signal) { run.signal.left -= dt; if (run.signal.left <= 0) answerSignal(s, ship, false, rng); }
     run.t += dt;
-    if (run.phase === "out") { if (run.t >= run.fly) { run.phase = "harvest"; run.t = 0; } continue; }
+    if (run.phase === "out") { if (run.t >= run.fly) { run.phase = "harvest"; run.t = 0; run.arrived = true; } continue; }
     if (run.phase === "harvest") {
       const z = s.zones[run.zone], st = shipStats(s, ship), cap = st.cargo, T = SF.zoneTypes[z.type];
       if (run.pause > 0) { run.pause -= dt; continue; }

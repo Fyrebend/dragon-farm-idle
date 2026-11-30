@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "Starfarer v2.20: Clear ship button in the Shipyard (all modules back to storage, with an option to save the layout as a loadout first).";
+const LATEST_UPDATE = "Starfarer v2.20.1: fixed: recalling a ship before it reaches a zone no longer discovers new zones; discovery odds scale with how full the hold was.";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {
