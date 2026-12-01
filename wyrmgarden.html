@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Wyrmgarden</title>
+<style>
+  :root { --bg:#0d0b14; --card:#17131f; --line:#2c2440; --text:#efe9ff; --dim:#9a91b3; --good:#7fe3a0; --bad:#ff8a7a; --gold:#ffd27a; --r:14px; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; font-family:system-ui, -apple-system, "Segoe UI", sans-serif; background:radial-gradient(ellipse at top, #22163a, #0d0b14 65%) fixed; color:var(--text); font-size:15px; }
+  main { max-width:520px; margin:0 auto; padding:12px 12px calc(28px + env(safe-area-inset-bottom)); }
+  button { font:inherit; color:var(--text); background:#221b33; border:1px solid var(--line); border-radius:10px; padding:8px 12px; cursor:pointer; }
+  button:disabled { opacity:.4; cursor:default; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:var(--r); padding:12px; margin-bottom:10px; }
+  .dim { color:var(--dim); }
+  h1 { font-size:1.15rem; margin:4px 0 10px; display:flex; align-items:center; gap:8px; } h1 .sp { flex:1; }
+  .dragon { display:flex; gap:12px; align-items:center; }
+  .dragon .face { font-size:3.2rem; width:70px; text-align:center; filter:drop-shadow(0 0 12px rgba(255,140,90,.35)); }
+  .dragon .face.away { opacity:.25; filter:none; }
+  .dragon .info { flex:1; } .dragon .info b { font-size:1.05rem; }
+  .crave { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+  .crave span { background:#100c19; border:1px solid var(--line); border-radius:999px; padding:3px 9px; font-size:.82rem; }
+  .crave span.done { border-color:#3c7a52; color:var(--good); }
+  .grow-btn { margin-top:8px; width:100%; background:#3a2410; border-color:#c98a2e; color:#ffe2a8; font-weight:700; animation:glow 1.4s ease-in-out infinite; }
+  @keyframes glow { 50% { box-shadow:0 0 0 4px rgba(255,190,90,.25); } }
+  .pulsebar { display:flex; align-items:center; gap:8px; font-size:.8rem; color:var(--dim); margin:2px 2px 8px; }
+  .pulsebar .tr { flex:1; height:6px; background:#100c19; border-radius:4px; overflow:hidden; } .pulsebar .tr div { height:100%; width:0; background:linear-gradient(90deg, #6a4acb, #ff9a6a); }
+  .lair { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; background:radial-gradient(circle, #2a1d40, #160f22 75%); border:1px solid var(--line); border-radius:18px; padding:10px; }
+  .cell { aspect-ratio:1; border-radius:14px; border:1px dashed #3a2f55; display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:2rem; position:relative; cursor:pointer; transition:transform .15s; user-select:none; }
+  .cell.full { border-style:solid; }
+  .cell .nm { font-size:.55rem; color:var(--dim); margin-top:2px; }
+  .cell.craved::after { content:"🐉"; position:absolute; top:3px; right:5px; font-size:.7rem; }
+  .cell.changed { animation:pop .5s ease-out; }
+  @keyframes pop { 0% { transform:scale(.6); filter:brightness(2.2); } 70% { transform:scale(1.12); } 100% { transform:scale(1); } }
+  .pouch { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+  .pouch span { background:#100c19; border:1px solid var(--line); border-radius:10px; padding:5px 9px; font-size:.9rem; }
+  .tabs { display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px; margin:12px 0 8px; }
+  .tab.on { border-color:#8a6ad8; background:#2a2045; }
+  .page { display:none; } .page.on { display:block; }
+  .law { padding:8px 10px; border-radius:10px; background:#100c19; border:1px solid var(--line); margin-bottom:6px; font-size:.85rem; }
+  .law.known { border-color:#4a3a7a; } .law.known b { color:#d9c6ff; }
+  .law.locked { opacity:.45; }
+  .flight { display:flex; align-items:center; gap:10px; margin-bottom:6px; } .flight .tx { flex:1; font-size:.85rem; } .flight .tx small { color:var(--dim); display:block; }
+  .fbar { height:6px; background:#100c19; border-radius:4px; overflow:hidden; margin-top:6px; } .fbar div { height:100%; background:linear-gradient(90deg, #4a7acb, #9ad6ff); }
+  .sheet-bg { position:fixed; inset:0; background:rgba(0,0,0,.55); z-index:30; display:none; align-items:flex-end; justify-content:center; }
+  .sheet-bg.on { display:flex; }
+  .sheet { background:#17131f; border:1px solid var(--line); border-radius:18px 18px 0 0; width:100%; max-width:520px; max-height:80vh; overflow:auto; padding:16px 14px calc(18px + env(safe-area-inset-bottom)); animation:up .2s ease-out; }
+  @keyframes up { from { transform:translateY(30px); opacity:0; } to { transform:none; opacity:1; } }
+  .sheet h4 { margin:0 0 4px; font-size:1.1rem; } .sheet .sub { font-size:.82rem; color:var(--dim); margin-bottom:10px; }
+  .opt { display:flex; align-items:center; gap:10px; width:100%; text-align:left; margin-bottom:6px; padding:10px 12px; }
+  .opt .ic { font-size:1.4rem; width:30px; text-align:center; } .opt .tx { flex:1; } .opt .tx small { display:block; color:var(--dim); font-size:.74rem; }
+  .big { text-align:center; padding:8px 0 4px; } .big .em { font-size:3.4rem; display:block; animation:pop .6s ease-out; } .big b { font-size:1.15rem; display:block; margin-top:6px; color:#ffe2a8; }
+  .scroll { background:linear-gradient(#2a2045, #1d1630); border:1px solid #6a52b0; border-radius:12px; padding:12px; text-align:center; font-size:1rem; margin:8px 0; }
+  .toast { position:fixed; left:50%; bottom:24px; transform:translate(-50%, 10px); background:#2a2045; color:#efe9ff; border:1px solid #6a52b0; padding:9px 16px; border-radius:20px; opacity:0; transition:all .25s; pointer-events:none; z-index:40; font-weight:600; font-size:.88rem; max-width:92vw; text-align:center; }
+  .toast.show { opacity:1; transform:translate(-50%, 0); }
+  .foot { font-size:.75rem; color:var(--dim); margin-top:14px; display:flex; justify-content:space-between; align-items:center; } .foot a { color:var(--gold); }
+</style>
+</head>
+<body>
+<main>
+  <h1>🐉 Wyrmgarden<span class="sp"></span><button id="help-btn" style="padding:4px 10px">?</button></h1>
+
+  <div class="card"><div class="dragon"><div class="face" id="face">🐣</div><div class="info" id="dinfo"></div></div><div id="growwrap"></div></div>
+
+  <div class="pulsebar"><span id="pulse-lbl">Next pulse</span><div class="tr"><div id="pulse-bar"></div></div><button id="look" style="padding:3px 8px;font-size:.75rem">Watch</button></div>
+  <div class="lair" id="lair"></div>
+  <div class="pouch" id="pouch"></div>
+
+  <div class="tabs">
+    <button class="tab on" data-tab="laws">📜 Laws</button>
+    <button class="tab" data-tab="fly">🪽 Flights</button>
+    <button class="tab" data-tab="tiles">🔎 Tiles</button>
+  </div>
+  <section class="page on" id="page-laws"><div id="laws"></div></section>
+  <section class="page" id="page-fly"><div class="card" id="fly"></div></section>
+  <section class="page" id="page-tiles"><div id="tiles"></div></section>
+
+  <div class="foot"><span><a href="index.html">Back</a> · Wyrmgarden prototype v1</span><button id="reset" style="font-size:.75rem;padding:4px 8px">Restart</button></div>
+</main>
+<div class="sheet-bg" id="sheet-bg"><div class="sheet" id="sheet"></div></div>
+<div class="toast" id="toast"></div>
+<script src="wyrmgarden-core.js?v=1"></script>
+<script>
+const KEY = "wyrmgarden_v1", $ = id => document.getElementById(id);
+let changed = new Set(), queue = [], open = null;
+let w = load();
+function load() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) {
+      const d = JSON.parse(raw), st = Object.assign(newWG(), d), away = Math.min((Date.now() - (d.savedAt || Date.now())) / 1000, 12 * 3600);
+      if (away > 20) {   // the garden kept living while you were gone
+        const before = Object.keys(st.laws).length, out = stepWG(st, away, Math.random, WG.offlinePulses);
+        const fresh = Object.keys(st.laws).length - before;
+        queue.push({ type: "away", secs: away, pulses: out.pulses.length, fresh, landed: out.landed, wind: out.wind.length });
+      }
+      return st;
+    }
+  } catch (e) {}
+  const s = newWG(); queue.push({ type: "intro" }); return s;
+}
+function save() { try { w.savedAt = Date.now(); localStorage.setItem(KEY, JSON.stringify(w)); } catch (e) {} }
+const T = k => WG.tiles[k];
+function fmtT(t) { t = Math.max(0, Math.ceil(t)); const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = t % 60; return h ? `${h}h ${m}m` : m ? `${m}:${String(s).padStart(2, "0")}` : `${s}s`; }
+let toastT; function toast(m) { const e = $("toast"); e.textContent = m; e.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove("show"), 2600); }
+
+// ----- sheets and the popup queue (one at a time, never on top of each other) -----
+function sheet(html, kind) { $("sheet").innerHTML = html; $("sheet-bg").classList.add("on"); open = kind || "menu"; }
+function closeSheet() { $("sheet-bg").classList.remove("on"); open = null; setTimeout(nextPop, 220); }
+$("sheet-bg").onclick = e => { if (e.target.id === "sheet-bg") closeSheet(); };
+function nextPop() {
+  if (open || !queue.length) return; const p = queue.shift();
+  if (p.type === "intro") sheet(`<div class="big"><span class="em">🥚</span><b>The egg cracks…</b></div>
+    <div class="sub" style="text-align:center">A hatchling blinks up at you from its lair: a small garden of sixteen spaces. It is hungry, but not for anything you can simply hand it.</div>
+    <div class="scroll">Place tiles in the lair. Every few seconds the lair <b>pulses</b>, and neighbouring tiles change each other by old, hidden <b>laws</b>. Discover them, grow what the dragon craves, and feed it.</div>
+    <button class="opt" data-sh="close"><span class="ic">🐣</span><span class="tx">Let's see what it wants</span></button>`, "intro");
+  else if (p.type === "law") { const L = WG.laws.find(x => x.id === p.id);
+    sheet(`<div class="big"><span class="em">📜</span><b>A law revealed</b></div><div class="scroll">${L.text}</div>
+      <div class="sub" style="text-align:center">${L.secret ? "Few keepers ever see this one." : "It's written in your Laws now."}</div>
+      <button class="opt" data-sh="close"><span class="ic">✨</span><span class="tx">Remember it</span></button>`, "law"); }
+  else if (p.type === "grow") { const S = WG.stages[w.stage];
+    sheet(`<div class="big"><span class="em">${S.icon}</span><b>Your dragon is now a ${S.name}!</b></div>
+      ${WG.stages[w.stage - 1].unlocks ? `<div class="scroll">New: ${WG.stages[w.stage - 1].unlocks}</div>` : ""}
+      ${S.wants ? `<div class="sub" style="text-align:center">It craves new things now. Check what it wants above the lair, and the new laws waiting to be found.</div>` : `<div class="sub" style="text-align:center">It has grown as far as this prototype goes. You found every law the lair keeps.</div>`}
+      <button class="opt" data-sh="close"><span class="ic">🐉</span><span class="tx">Wonderful</span></button>`, "grow"); }
+  else if (p.type === "landed") sheet(`<div class="big"><span class="em">🪽</span><b>Your dragon is home</b></div><div class="sub" style="text-align:center">${p.flight.name} · it brought back:</div>
+      <div class="scroll" style="font-size:1.3rem">${Object.keys(p.haul).map(k => `${T(k).icon}×${p.haul[k]}`).join("  ")}</div>
+      <button class="opt" data-sh="close"><span class="ic">👍</span><span class="tx">Into the pouch</span></button>`, "landed");
+  else if (p.type === "away") { const h = Math.floor(p.secs / 3600), m = Math.round(p.secs % 3600 / 60);
+    sheet(`<div class="big"><span class="em">🌙</span><b>While you were away</b></div><div class="sub" style="text-align:center">${h ? h + "h " : ""}${m}m · the lair pulsed ${p.pulses} time${p.pulses === 1 ? "" : "s"}${p.wind ? ` · the wind blew in ${p.wind} tile${p.wind > 1 ? "s" : ""}` : ""}</div>
+      ${p.fresh ? `<div class="scroll">📜 ${p.fresh} new law${p.fresh > 1 ? "s were" : " was"} revealed while you slept. Check your Laws.</div>` : ""}
+      ${p.landed ? `<div class="scroll">🪽 Your dragon came home with ${Object.keys(p.landed.haul).map(k => `${T(k).icon}×${p.landed.haul[k]}`).join(" ")}</div>` : ""}
+      <button class="opt" data-sh="close"><span class="ic">🐉</span><span class="tx">Back to the lair</span></button>`, "away"); }
+}
+function pop(p) { queue.push(p); nextPop(); }
+
+// ----- lair interactions -----
+$("lair").onclick = e => {
+  const c = e.target.closest(".cell"); if (!c) return; const i = +c.dataset.i, t = w.grid[i];
+  if (!t) {
+    const have = Object.keys(w.pouch).filter(k => w.pouch[k] > 0);
+    if (!have.length) { toast("Your pouch is empty. Send the dragon on a flight, or wait for the wind."); return; }
+    sheet(`<h4>Place a tile</h4><div class="sub">It joins the lair at the next pulse's reckoning.</div>
+      ${have.map(k => `<button class="opt" data-sh="place" data-t="${k}" data-i="${i}"><span class="ic">${T(k).icon}</span><span class="tx">${T(k).name} <small>${w.pouch[k]} in pouch · ${T(k).desc}</small></span></button>`).join("")}
+      <button class="opt" data-sh="close"><span class="ic">✕</span><span class="tx">Cancel</span></button>`);
+  } else {
+    const want = stillWants(w, t);
+    sheet(`<h4>${T(t).icon} ${T(t).name}</h4><div class="sub">${T(t).desc}</div>
+      ${want ? `<button class="opt" data-sh="feed" data-i="${i}" data-t="${t}" ${w.flight ? "disabled" : ""} style="border-color:#c98a2e"><span class="ic">🐉</span><span class="tx">Feed it to the dragon<small>${w.flight ? "The dragon is away on a flight" : `It still craves ${want}`}</small></span></button>` : ""}
+      <button class="opt" data-sh="pick" data-i="${i}"><span class="ic">👜</span><span class="tx">Pick it up<small>Back into your pouch</small></span></button>
+      <button class="opt" data-sh="close"><span class="ic">✕</span><span class="tx">Leave it</span></button>`);
+  }
+};
+$("sheet").onclick = e => {
+  const b = e.target.closest("button[data-sh]"); if (!b) return; const a = b.dataset.sh, i = +b.dataset.i, t = b.dataset.t;
+  if (a === "place" && place(w, i, t)) changed.add(i);
+  if (a === "pick") pickUp(w, i);
+  if (a === "feed" && feed(w, t, i)) toast(`${T(t).icon} The dragon devours it happily`);
+  if (a === "feedp" && feed(w, t)) toast(`${T(t).icon} The dragon devours it happily`);
+  if (a === "fly" && startFlight(w, b.dataset.f)) toast("Your dragon takes to the sky");
+  closeSheet(); render(true);
+};
+$("growwrap").onclick = e => { if (e.target.closest("button[data-grow]") && grow(w)) { pop({ type: "grow" }); render(true); } };
+$("dinfo").onclick = e => { const f = e.target.closest("[data-feedp]"); if (!f) return; const t = f.dataset.feedp;
+  if (w.flight) { toast("The dragon is away on a flight"); return; }
+  if (w.pouch[t] > 0 && stillWants(w, t)) { feed(w, t); toast(`${T(t).icon} From your pouch: the dragon devours it`); render(true); } };
+$("look").onclick = () => { w.pulseT = WG.pulse - 0.05; toast("You watch the lair closely…"); };
+document.querySelectorAll(".tab").forEach(b => b.onclick = () => { document.querySelectorAll(".tab").forEach(x => x.classList.toggle("on", x === b)); document.querySelectorAll(".page").forEach(p => p.classList.toggle("on", p.id === "page-" + b.dataset.tab)); render(true); });
+$("fly").onclick = e => { const b = e.target.closest("button[data-f]"); if (b && startFlight(w, b.dataset.f)) { toast("Your dragon takes to the sky"); render(true); } };
+$("reset").onclick = () => { if (confirm("Start a new lair from the egg?")) { w = newWG(); queue = [{ type: "intro" }]; save(); render(true); nextPop(); } };
+$("help-btn").onclick = () => sheet(`<h4>🐉 Keeping a Wyrmgarden</h4><div class="sub" style="font-size:.88rem;line-height:1.45">
+  • Tap an empty space to place a tile from your pouch. Tap a tile to feed it to the dragon or pick it up.<br>
+  • Every ${WG.pulse} seconds the lair <b>pulses</b>: each tile looks at the tiles touching its sides and may change. Those rules are the <b>laws</b>, and you discover them by experimenting.<br>
+  • The dragon craves particular things. Grow them, feed them, and it grows too, unlocking new tiles, new laws and longer flights.<br>
+  • <b>Flights</b> bring back tiles. The <b>wind</b> also drops one into your pouch every few minutes, so you can never get stuck.<br>
+  • The lair keeps pulsing while you're away (it settles after a while), and flights finish on their own.</div>
+  <button class="opt" data-sh="close"><span class="ic">👍</span><span class="tx">Got it</span></button>`);
+
+// ----- render -----
+let keyLair = "", keyRest = "", keyPages = "";
+function render(force) {
+  const S = WG.stages[w.stage], W = wants(w);
+  $("face").textContent = S.icon; $("face").classList.toggle("away", !!w.flight);
+  const k2 = [w.stage, JSON.stringify(w.fed), JSON.stringify(w.pouch), !!w.flight].join("|");
+  if (k2 !== keyRest || force) {
+    keyRest = k2;
+    $("dinfo").innerHTML = `<b>${S.name}</b>${w.flight ? ` <span class="dim">· away on a flight</span>` : ""}<div class="dim" style="font-size:.8rem">${W ? "It craves:" : "Fully grown (for now)."}</div>
+      ${W ? `<div class="crave">${Object.keys(W).map(k => { const n = w.fed[k] || 0, done = n >= W[k], seen = w.seen[k];
+        return `<span class="${done ? "done" : ""}" ${!done && w.pouch[k] > 0 ? `data-feedp="${k}" style="cursor:pointer;border-color:#c98a2e"` : ""}>${seen ? T(k).icon + " " + T(k).name : "❔ ???"} ${Math.min(n, W[k])}/${W[k]}${!done && w.pouch[k] > 0 ? " · tap to feed" : ""}</span>`; }).join("")}</div>` : ""}`;
+    $("growwrap").innerHTML = readyToGrow(w) ? `<button class="grow-btn" data-grow="1">✨ It's ready to grow!</button>` : "";
+    const pk = Object.keys(w.pouch).filter(k => w.pouch[k] > 0);
+    $("pouch").innerHTML = pk.length ? `<span class="dim" style="background:none;border:none;padding:5px 2px">Pouch:</span>` + pk.map(k => `<span title="${T(k).name}">${T(k).icon} ${w.pouch[k]}</span>`).join("") : `<span class="dim" style="background:none;border:none">Pouch empty. A flight or the wind will bring more.</span>`;
+  }
+  const k1 = w.grid.join(",") + "|" + w.stage + "|" + JSON.stringify(w.fed) + "|" + [...changed].join(",");
+  if (k1 !== keyLair || force) {
+    keyLair = k1;
+    $("lair").innerHTML = w.grid.map((t, i) => t ? `<div class="cell full ${stillWants(w, t) ? "craved" : ""} ${changed.has(i) ? "changed" : ""}" data-i="${i}" style="background:${T(t).color}22;border-color:${T(t).color}77">${T(t).icon}<span class="nm">${T(t).name}</span></div>`
+      : `<div class="cell" data-i="${i}"></div>`).join("");
+    changed.clear();
+  }
+  // pages: rebuilt only when something they show changes (so taps on their buttons are never lost)
+  const k3 = [w.stage, Object.keys(w.laws).length, Object.keys(w.seen).length, w.flight ? w.flight.id : "-", document.querySelector(".tab.on").dataset.tab].join("|");
+  if (k3 === keyPages && !force) return; keyPages = k3;
+  if ($("page-laws").classList.contains("on")) {
+    const known = Object.keys(w.laws).length, total = WG.laws.filter(L => !L.secret).length;
+    $("laws").innerHTML = `<div class="dim" style="font-size:.8rem;margin:0 2px 8px">${known} of ${total} laws discovered${w.laws.heart ? " · and one secret" : ""}. Hints show for laws you could find now.</div>`
+      + WG.laws.map(L => w.laws[L.id] ? `<div class="law known">📜 <b>${L.text}</b></div>`
+        : L.secret ? "" : lawActive(w, L) ? `<div class="law">❔ <i>${L.hint}…</i></div>` : `<div class="law locked">🔒 Stirs once your dragon is a ${WG.stages[L.stage].name}</div>`).join("");
+  }
+  if ($("page-fly").classList.contains("on")) {
+    const F = w.flight && WG.flights.find(f => f.id === w.flight.id);
+    $("fly").innerHTML = (F ? `<div style="font-size:.9rem">🪽 <b>${F.name}</b> · back in <span id="fleft"></span></div><div class="fbar"><div id="fbar"></div></div><div class="dim" style="font-size:.78rem;margin-top:6px">The lair keeps pulsing without it. It can't be fed while away.</div>`
+      : `<div class="dim" style="font-size:.8rem;margin-bottom:8px">Send the dragon out to gather tiles. Longer flights bring more, and rarer things.</div>`
+        + WG.flights.map(f => `<div class="flight"><div class="tx">${w.stage >= f.stage ? f.name : "🔒 " + f.name}<small>${fmtT(f.time)} · about ${f.haul} tiles${f.rare ? " + something rare" : ""}${w.stage < f.stage ? ` · unlocks as a ${WG.stages[f.stage].name}` : ""}</small></div><button data-f="${f.id}" ${w.stage >= f.stage ? "" : "disabled"}>Fly</button></div>`).join(""));
+  }
+  if ($("page-tiles").classList.contains("on")) {
+    $("tiles").innerHTML = `<div class="dim" style="font-size:.8rem;margin:0 2px 8px">Tiles you've seen. ${Object.keys(w.seen).length} of ${Object.keys(WG.tiles).length}.</div>`
+      + Object.keys(WG.tiles).map(k => w.seen[k] ? `<div class="law known">${T(k).icon} <b>${T(k).name}</b> · <span class="dim">${T(k).desc}</span></div>` : `<div class="law locked">❔ An unknown tile</div>`).join("");
+  }
+}
+function frame() {
+  const now = performance.now(), dt = Math.min((now - (frame.last || now)) / 1000, 1); frame.last = now;
+  const out = stepWG(w, dt);
+  for (const p of out.pulses) { p.events.forEach(e => changed.add(e.at)); p.fresh.forEach(id => pop({ type: "law", id })); if (p.events.length) render(true); }
+  if (out.wind.length) toast(`🍃 The wind blew in ${out.wind.map(t => T(t).icon).join(" ")}`);
+  if (out.landed) { pop({ type: "landed", flight: out.landed.flight, haul: out.landed.haul }); render(true); }
+  $("pulse-bar").style.width = (w.pulseT / WG.pulse * 100) + "%"; $("pulse-lbl").textContent = `Pulse in ${Math.ceil(WG.pulse - w.pulseT)}s`;
+  if (w.flight && $("fleft")) { $("fleft").textContent = fmtT(w.flight.time - w.flight.t); $("fbar").style.width = (w.flight.t / w.flight.time * 100) + "%"; }
+  render(); requestAnimationFrame(frame);
+}
+let lastWall = Date.now(); setInterval(() => { if (document.visibilityState === "visible") lastWall = Date.now(); }, 1000);
+document.addEventListener("visibilitychange", () => {   // phones pause hidden tabs: catch up when the lair comes back into view
+  if (document.visibilityState !== "visible") { save(); return; }
+  const away = Math.min((Date.now() - lastWall) / 1000, 12 * 3600); frame.last = performance.now(); lastWall = Date.now();
+  if (away > 20) { const before = Object.keys(w.laws).length, out = stepWG(w, away, Math.random, WG.offlinePulses);
+    pop({ type: "away", secs: away, pulses: out.pulses.length, fresh: Object.keys(w.laws).length - before, landed: out.landed, wind: out.wind.length }); render(true); }
+});
+setInterval(save, 5000); window.addEventListener("beforeunload", save);
+render(true); requestAnimationFrame(frame); nextPop();
+</script>
+</body>
+</html>

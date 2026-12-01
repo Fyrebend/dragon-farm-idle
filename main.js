@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "Cleaned up: removed the old prototypes (merge, expedition, Dragon Keeper, Bloodlines). Dragon Farm and Starfarer remain.";
+const LATEST_UPDATE = "A surprise prototype has appeared. Find it in the banner at the top.";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {
