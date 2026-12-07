@@ -65,7 +65,14 @@ aside{overflow:auto;border-left:1px solid var(--line);background:#0d1131;padding
 .chips{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:3px}
 .chip{display:inline-flex;gap:4px;align-items:center;font-size:12.5px;font-weight:700;color:var(--ink);white-space:nowrap}
 .chip.no{color:#ff8f8f}.chip .orb{width:10px;height:10px}
-.coin{width:10px;height:10px;border-radius:50%;background:var(--gold);box-shadow:0 0 6px var(--gold);display:inline-block}
+.nlvl{font-style:normal;font-weight:800;font-size:13px;color:var(--ink);background:#221d4f;border:1px solid rgba(245,200,107,.4);border-radius:999px;padding:2px 10px;align-self:center}
+.num{font-weight:800;font-variant-numeric:tabular-nums;text-align:right}
+.node.bp{background:repeating-linear-gradient(135deg,rgba(28,33,88,.55) 0 10px,rgba(20,24,70,.55) 10px 20px);border:1.5px dashed rgba(245,200,107,.55);box-shadow:none}
+.node.bp .t,.node.bp .m{opacity:.75}
+.inp.job{background:var(--gold);box-shadow:0 0 8px var(--gold)}
+.st.job{color:var(--gold)}
+.job-box{margin-top:10px;padding:10px 12px;border:1px dashed rgba(245,200,107,.5);border-radius:12px}
+.job-box p{margin:4px 0}
 button{font:inherit;font-weight:800;font-size:13.5px;min-height:40px;padding:7px 12px;border-radius:10px;border:1px solid rgba(245,200,107,.45);background:#2a2456;color:var(--ink);cursor:pointer;white-space:nowrap}
 button:hover:not(:disabled){background:#372e6e}
 button:disabled{opacity:.4;cursor:not-allowed}
@@ -107,8 +114,8 @@ ul.help{margin:0;padding-left:18px;color:var(--mut);font-size:13.5px}ul.help li{
 @media(max-width:500px){header{padding:8px 10px;gap:8px;flex-wrap:nowrap}.tag,.gold span:first-of-type{display:none}h1{font-size:16px;white-space:nowrap}.gold{gap:6px}.gold b{font-size:17px}.back{font-size:0;padding:10px 4px}.back::before{content:'←';font-size:18px}.restart{padding:4px 9px;font-size:12px;min-height:34px}}
 </style></head><body>
 <div class="app">
-<header><a class="back" href="./" aria-label="Back to prototypes">← Prototypes</a><h1>Cosmic Alchemy</h1><span class="tag">Gather stardust, merge it, brew potions</span>
-<div class="gold"><b id="gold">0</b><span>gold</span><span id="gps">+0/s</span></div><button id="restart" class="restart">Restart</button></header>
+<header><a class="back" href="./" aria-label="Back to prototypes">← Prototypes</a><h1>Cosmic Alchemy</h1><span class="tag">Gather stardust, merge it, awaken the Nexus</span>
+<div class="gold"><em id="nlv" class="nlvl">Nexus 1</em><b id="gold">0</b><span>stardust</span><span id="gps">+0/s</span></div><button id="restart" class="restart">Restart</button></header>
 <div class="main">
 <div class="view" id="view"><div id="stage"><div id="board"><svg id="links"><g id="lg"></g><g id="pg"></g><path id="tmp" d=""/></svg></div></div></div>
 <button class="pill" id="pill" data-tab="quest"></button>
@@ -121,47 +128,58 @@ ul.help{margin:0;padding-left:18px;color:var(--mut);font-size:13.5px}ul.help li{
 <script>
 {
 const RES={
- dust:{name:'Stardust',c:'#f5c86b',p:1,raw:1},
- ice:{name:'Comet ice',c:'#7fd8ff',p:3,raw:1},
- flare:{name:'Solar flare',c:'#ff8a4c',p:5,raw:1},
- frost:{name:'Frost essence',c:'#b9d4ff',p:12},
- ember:{name:'Ember essence',c:'#ff5c7a',p:20},
- twilight:{name:'Twilight potion',c:'#c39bff',p:90}};
+ dust:{name:'Stardust',c:'#f5c86b'},
+ ice:{name:'Comet ice',c:'#7fd8ff'},
+ flare:{name:'Solar flare',c:'#ff8a4c'},
+ frost:{name:'Frost essence',c:'#b9d4ff'},
+ ember:{name:'Ember essence',c:'#ff5c7a'},
+ twilight:{name:'Twilight potion',c:'#c39bff'}};
+// Machines: build cost is delivered into a blueprint; each extra copy costs more (scale)
 const DEFS={
- collector:{name:'Stardust Collector',kind:'prod',out:'dust',time:1.6,cost:{gold:10},scale:1.7},
- harvester:{name:'Comet Harvester',kind:'prod',out:'ice',time:2.2,cost:{gold:60},scale:1.8},
- condenser:{name:'Frost Condenser',kind:'conv',in:{dust:1,ice:1},out:'frost',time:3,cost:{gold:150},scale:1.9},
- catcher:{name:'Flare Catcher',kind:'prod',out:'flare',time:2.8,cost:{gold:400},scale:1.8},
- forge:{name:'Ember Forge',kind:'conv',in:{dust:1,flare:1},out:'ember',time:3.5,cost:{gold:900,frost:15},scale:1.9},
- cauldron:{name:'Twilight Cauldron',kind:'conv',in:{frost:1,ember:1},out:'twilight',time:5,cost:{gold:3000,frost:20,ember:20},scale:2}};
+ collector:{name:'Stardust Collector',kind:'prod',out:'dust',time:1.6,cost:{dust:15},scale:1.6,nl:1,spd:8},
+ harvester:{name:'Comet Harvester',kind:'prod',out:'ice',time:2.2,cost:{dust:40},scale:1.7,nl:1,spd:20},
+ condenser:{name:'Frost Condenser',kind:'conv',in:{dust:1,ice:1},out:'frost',time:3,cost:{dust:60,ice:30},scale:1.8,nl:2,spd:30},
+ catcher:{name:'Flare Catcher',kind:'prod',out:'flare',time:2.8,cost:{dust:120,frost:10},scale:1.8,nl:3,spd:50},
+ forge:{name:'Ember Forge',kind:'conv',in:{dust:1,flare:1},out:'ember',time:3.5,cost:{dust:150,frost:20},scale:1.9,nl:3,spd:60},
+ cauldron:{name:'Twilight Cauldron',kind:'conv',in:{frost:1,ember:1},out:'twilight',time:5,cost:{frost:60,ember:40},scale:2,nl:4,spd:120}};
+// Mk upgrades: delivered into the machine's upgrade input. Mk II needs Nexus 2, Mk III needs Nexus 3
 const TIERS={
- collector:[{gold:150,frost:10},{gold:2500,twilight:5}],
- harvester:[{gold:300,frost:10},{gold:3500,twilight:5}],
- condenser:[{gold:600,frost:20},{gold:6000,twilight:8}],
- catcher:[{gold:1200,ember:10},{gold:5000,twilight:6}],
- forge:[{gold:2000,ember:15},{gold:8000,twilight:10}],
- cauldron:[{gold:8000,twilight:10},{gold:30000,twilight:30}]};
-const TM=[1,3,8],TN=['Mk I','Mk II','Mk III'],MAXL=10,CAP=20,INCAP=10,NW=168,NH=92,XW=150,BW=1600,BH=1000;
-const KEY='cosmic-alchemy-v1';
+ collector:[{frost:8},{ember:10}],
+ harvester:[{frost:10},{ember:12}],
+ condenser:[{ice:80},{ember:20}],
+ catcher:[{frost:20},{ember:15}],
+ forge:[{frost:30},{frost:60,flare:120}],
+ cauldron:[{frost:60,ember:60},{frost:150,ember:150}]};
+// Nexus level-ups: paid from the Nexus bank
+const NEXUS=[null,
+ {cost:{dust:150,ice:50},gets:'Frost Condenser, Mk II upgrades, speed levels up to 10'},
+ {cost:{dust:500,frost:40},gets:'Flare Catcher, Ember Forge, Mk III upgrades, speed levels up to 15'},
+ {cost:{dust:1500,frost:100,ember:40},gets:'Twilight Cauldron, speed levels up to 20'},
+ {cost:{dust:4000,ember:150,twilight:20},gets:'Speed levels up to 25'},
+ {cost:{dust:10000,twilight:100},gets:'A fully awakened Nexus (the end of this prototype)'}];
+const MAXNL=6;
+const TM=[1,3,8],TN=['Mk I','Mk II','Mk III'],CAP=20,INCAP=10,NW=168,NH=92,XW=150,BW=1600,BH=1000;
+const KEY='cosmic-alchemy-v2';
 const QUESTS=[
- {t:'Sell 25 stardust',h:'Your collector already feeds the Nexus, which sells stardust automatically. Give it a moment.',r:10,c:()=>(S.sold.dust||0)>=25},
- {t:'Upgrade a Stardust Collector to Lv 3',h:'Click the collector to open it, then use Upgrade speed.',r:20,c:()=>S.nodes.some(n=>n.type==='collector'&&(n.lvl>=3||n.tier>0))},
- {t:'Build a second Stardust Collector',h:'Build it from the list below, then drag from its glowing right-hand dot onto the Nexus to link it.',r:25,c:()=>count('collector')>=2},
- {t:'Build a Comet Harvester',h:'Comet ice sells for more than stardust, and you will need it for frost essence.',r:40,c:()=>count('harvester')>=1},
- {t:'Make your first frost essence',h:'Build a Frost Condenser. Link a collector and the harvester into it, then link the condenser to the Nexus.',r:80,c:()=>(S.made.frost||0)>=1},
- {t:'Stockpile 10 frost essence',h:'Crafted items are kept in the Nexus instead of sold. Click the Nexus to see your stock and change that.',r:100,c:()=>(S.stock.frost||0)>=10},
- {t:'Upgrade a Stardust Collector to Mk II',h:'Mk upgrades cost crafted materials as well as gold. Mk II triples speed.',r:150,c:()=>S.nodes.some(n=>n.type==='collector'&&n.tier>=1)},
- {t:'Make 5 ember essence',h:'Build a Flare Catcher and an Ember Forge. The forge merges stardust with solar flares.',r:400,c:()=>(S.made.ember||0)>=5},
- {t:'Brew your first twilight potion',h:'The Twilight Cauldron merges frost and ember essence. If one line falls behind, the cauldron stalls.',r:1500,c:()=>(S.made.twilight||0)>=1},
- {t:'Upgrade any machine to Mk III',h:'Mk III needs twilight potions. Keep some back instead of selling them.',r:4000,c:()=>S.nodes.some(n=>n.tier>=2)},
- {t:'Earn 100,000 gold in total',h:'Balance your lines, sell what you do not need, and keep upgrading.',r:10000,c:()=>S.earned>=1e5}];
+ {t:'Bank 30 stardust',h:'Your collector already sends stardust to the Nexus, which banks it. Give it a moment.',r:10,c:()=>(S.got.dust||0)>=30},
+ {t:'Upgrade a Stardust Collector to speed Lv 2',h:'Tap the collector, then use Upgrade speed. Speed upgrades are paid with banked stardust.',r:15,c:()=>S.nodes.some(n=>n.type==='collector'&&!n.bp&&(n.lvl>=2||n.tier>0))},
+ {t:'Build a second Stardust Collector',h:'Place a blueprint from Build, then link your collector into it until it is full. Once it switches on, link it to the Nexus.',r:20,c:()=>live('collector')>=2},
+ {t:'Build a Comet Harvester',h:'Comet ice is needed for the Nexus level-up and for frost essence.',r:30,c:()=>live('harvester')>=1},
+ {t:'Raise the Nexus to level 2',h:'Tap the Nexus. Level-ups spend what is in its bank.',r:40,c:()=>S.nl>=2},
+ {t:'Make your first frost essence',h:'Build a Frost Condenser, then link stardust and comet ice into it.',r:60,c:()=>(S.made.frost||0)>=1},
+ {t:'Upgrade any machine to Mk II',h:'Start the upgrade from the machine, then link the material it asks for into it. It keeps working while you feed it.',r:80,c:()=>S.nodes.some(n=>n.tier>=1)},
+ {t:'Raise the Nexus to level 3',h:'You will need frost essence in the Nexus bank for this one.',r:120,c:()=>S.nl>=3},
+ {t:'Make 5 ember essence',h:'Build a Flare Catcher and an Ember Forge. The forge merges stardust with solar flares.',r:150,c:()=>(S.made.ember||0)>=5},
+ {t:'Raise the Nexus to level 4',h:'Frost and ember essence both go into this level.',r:250,c:()=>S.nl>=4},
+ {t:'Brew your first twilight potion',h:'The Twilight Cauldron merges frost and ember essence. If one line falls behind, it stalls.',r:400,c:()=>(S.made.twilight||0)>=1},
+ {t:'Fully awaken the Nexus (level 6)',h:'Keep every line balanced and keep upgrading.',r:0,c:()=>S.nl>=MAXNL}];
 
 const $=id=>document.getElementById(id);
 const board=$('board'),view=$('view'),side=$('side'),stage=$('stage'),pill=$('pill'),lg=$('lg'),pg=$('pg'),tmp=$('tmp');
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
-let z=1,tab=null,busy=false,S,sel=null,armDel=null,armReset=false,els={},paths={},pulses=[],lastP=new Map(),drag=null,lastSide='';
+let z=1,tab=null,busy=false,S,sel=null,armDel=null,armReset=false,els={},paths={},pulses=[],lastP=new Map(),drag=null,lastSide='',dirty=false;
 
-function fresh(){return{gold:0,earned:0,stock:{},auto:{dust:1,ice:1,flare:1,frost:0,ember:0,twilight:0},sold:{},made:{},
+function fresh(){return{bank:{},got:{},made:{},nl:1,
  nodes:[{id:'n0',type:'nexus',x:980,y:400},{id:'n1',type:'collector',x:600,y:430,lvl:1,tier:0,prog:0,out:0,inb:{}}],
  links:[{id:'l1',a:'n1',b:'n0'}],seq:2,q:0,t:Date.now()}}
 function load(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.nodes)return Object.assign(fresh(),s)}catch(e){}return fresh()}
@@ -170,24 +188,48 @@ function save(){S.t=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}c
 const byId=id=>S.nodes.find(n=>n.id===id);
 const nex=n=>n.type==='nexus';
 const count=t=>S.nodes.filter(n=>n.type===t).length;
+const live=t=>S.nodes.filter(n=>n.type===t&&!n.bp).length;
 const mult=n=>TM[n.tier]*Math.pow(1.25,n.lvl-1);
 const rate=n=>mult(n)/DEFS[n.type].time;
+const maxLvl=()=>5*S.nl;
 function fmt(v){v=Math.floor(v);if(v<1e4)return v.toLocaleString('en-US');const u=['K','M','B','T'];let i=-1;while(v>=1000&&i<3){v/=1000;i++}return v.toFixed(v<100?1:0)+u[i]}
-function buildCost(t){const d=DEFS[t],c=count(t),o={};for(const k in d.cost)o[k]=k==='gold'?Math.ceil(d.cost.gold*Math.pow(d.scale,c)):Math.ceil(d.cost[k]*(1+c*.5));return o}
-const lvlCost=n=>({gold:Math.ceil(Math.max(10,DEFS[n.type].cost.gold*.5)*Math.pow(1.55,n.lvl)*Math.pow(4,n.tier))});
-const has=(k,v)=>k==='gold'?S.gold>=v:(S.stock[k]||0)>=v;
+function buildCost(t){const d=DEFS[t],c=count(t),o={};for(const k in d.cost)o[k]=Math.ceil(d.cost[k]*Math.pow(d.scale,c));return o}
+const lvlCost=n=>({dust:Math.ceil(DEFS[n.type].spd*Math.pow(1.5,n.lvl)*Math.pow(3,n.tier))});
+const has=(k,v)=>(S.bank[k]||0)>=v;
 const afford=c=>Object.entries(c).every(([k,v])=>has(k,v));
-function pay(c){for(const k in c){if(k==='gold')S.gold-=c[k];else S.stock[k]-=c[k]}}
+function pay(c){for(const k in c)S.bank[k]-=c[k]}
+// A delivery job is a blueprint (n.bp) or an upgrade in progress (n.up): {need:{}, fed:{}}
+const job=n=>n.bp||n.up;
+const wants=(j,r)=>j&&j.need[r]&&(j.fed[r]||0)<j.need[r];
+const jobDone=j=>Object.keys(j.need).every(r=>(j.fed[r]||0)>=j.need[r]);
+const jobFrac=j=>{let a=0,b=0;for(const r in j.need){a+=Math.min(j.fed[r]||0,j.need[r]);b+=j.need[r]}return b?a/b:1};
+const jobText=j=>Object.keys(j.need).map(r=>`${fmt(Math.min(j.fed[r]||0,j.need[r]))}/${fmt(j.need[r])} ${RES[r].name.split(' ')[0].toLowerCase()}`).join(' · ');
 
-function accepts(n,r){if(nex(n))return true;const d=DEFS[n.type];return d.kind==='conv'&&d.in[r]&&(n.inb[r]||0)<INCAP}
+function accepts(n,r){
+ if(nex(n))return true;
+ if(n.bp)return wants(n.bp,r);
+ if(wants(n.up,r))return true;
+ const d=DEFS[n.type];return d.kind==='conv'&&d.in[r]&&(n.inb[r]||0)<INCAP}
+function couldUse(n,r){if(nex(n))return true;if(n.bp)return wants(n.bp,r);const d=DEFS[n.type];return wants(n.up,r)||(d.kind==='conv'&&!!d.in[r])}
 function give(n,r){
- if(nex(n)){if(RES[r].raw||S.auto[r]){S.gold+=RES[r].p;S.earned+=RES[r].p;S.sold[r]=(S.sold[r]||0)+1}else S.stock[r]=(S.stock[r]||0)+1}
- else n.inb[r]=(n.inb[r]||0)+1}
+ S.got[r]=(S.got[r]||0)+1;
+ if(nex(n)){S.bank[r]=(S.bank[r]||0)+1;return}
+ const j=n.bp||(wants(n.up,r)?n.up:null);
+ if(j){j.fed[r]=(j.fed[r]||0)+1;if(jobDone(j))finish(n);return}
+ n.inb[r]=(n.inb[r]||0)+1}
+function finish(n){
+ const d=DEFS[n.type];
+ if(n.bp){n.bp=null;toast(`${d.name} is built and running`)}
+ else if(n.up){n.up=null;n.tier++;toast(`${d.name} is now ${TN[n.tier]}`)}
+ // drop feeding links this machine has no other use for
+ S.links=S.links.filter(l=>{if(l.b!==n.id)return true;const a=byId(l.a);return a&&d.kind==='conv'&&d.in[DEFS[a.type].out]});
+ dirty=true}
 function pulse(l,r){const now=performance.now();if(reduce||now-(lastP.get(l.id)||0)<260)return;lastP.set(l.id,now);pulses.push({l:l.id,r,t:0})}
 
 function step(dt,vis){
  for(const n of S.nodes){
   if(nex(n))continue;const d=DEFS[n.type],m=mult(n);n.st='';n.warn=false;
+  if(n.bp){n.st='Blueprint · '+jobText(n.bp);continue}
   if(d.kind==='prod'){
    if(n.out<CAP){n.prog+=dt*m/d.time;while(n.prog>=1&&n.out<CAP){n.prog--;n.out++;S.made[d.out]=(S.made[d.out]||0)+1}}
    if(n.out>=CAP){n.prog=Math.min(n.prog,1);n.st='Output full';n.warn=true}
@@ -198,19 +240,19 @@ function step(dt,vis){
    else{n.prog+=dt*m/d.time;while(n.prog>=1&&n.out<CAP&&ready()){for(const r in d.in)n.inb[r]-=d.in[r];n.out++;n.prog--;S.made[d.out]=(S.made[d.out]||0)+1}if(!ready())n.prog=Math.min(n.prog,.99)}
   }}
  for(const n of S.nodes){
-  if(nex(n))continue;const ls=S.links.filter(l=>l.a===n.id);
+  if(nex(n)||n.bp)continue;const ls=S.links.filter(l=>l.a===n.id);
   if(!ls.length){if(!n.st){n.st='Not linked yet';n.warn=true}continue}
   if(!n.out)continue;const r=DEFS[n.type].out;let i=n.rr||0,fails=0;
   while(n.out>0&&fails<ls.length){const l=ls[i%ls.length];i++;const t=byId(l.b);if(t&&accepts(t,r)){give(t,r);n.out--;fails=0;if(vis)pulse(l,r)}else fails++}
   n.rr=i%ls.length}}
 
 function nodeHTML(n){
- if(nex(n))return`<div class="node nexus" data-id="${n.id}" style="left:${n.x}px;top:${n.y}px"><div class="inp"></div><div><div class="nt">Nexus</div><div class="ns">Sells or stores<br>what arrives</div></div></div>`;
+ if(nex(n))return`<div class="node nexus" data-id="${n.id}" style="left:${n.x}px;top:${n.y}px"><div class="inp"></div><div><div class="nt">Nexus</div><div class="ns">Level <span class="nlv"></span><br>banks what arrives</div></div></div>`;
  const d=DEFS[n.type];
- return`<div class="node" data-id="${n.id}" style="--c:${RES[d.out].c};left:${n.x}px;top:${n.y}px">${d.kind==='conv'?'<div class="inp"></div>':''}<div class="t"><span class="orb"></span>${d.name}</div><div class="m"><span class="tl"></span><span class="rt"></span></div><div class="bar"><i></i></div><div class="st"></div><div class="port" title="Drag to link"></div></div>`}
+ return`<div class="node${n.bp?' bp':''}" data-id="${n.id}" style="--c:${RES[d.out].c};left:${n.x}px;top:${n.y}px">${d.kind==='conv'||n.bp||n.up?`<div class="inp${n.bp||n.up?' job':''}"></div>`:''}<div class="t"><span class="orb"></span>${d.name}</div><div class="m"><span class="tl"></span><span class="rt"></span></div><div class="bar"><i></i></div><div class="st"></div>${n.bp?'':'<div class="port" title="Drag to link"></div>'}</div>`}
 function renderNodes(){
  board.querySelectorAll('.node').forEach(e=>e.remove());board.insertAdjacentHTML('beforeend',S.nodes.map(nodeHTML).join(''));els={};
- for(const e of board.querySelectorAll('.node'))els[e.dataset.id]={el:e,bar:e.querySelector('.bar i'),st:e.querySelector('.st'),tl:e.querySelector('.tl'),rt:e.querySelector('.rt')};
+ for(const e of board.querySelectorAll('.node'))els[e.dataset.id]={el:e,bar:e.querySelector('.bar i'),st:e.querySelector('.st'),tl:e.querySelector('.tl'),rt:e.querySelector('.rt'),nlv:e.querySelector('.nlv')};
  markSel();styleStacks()}
 function markSel(){for(const id in els)els[id].el.classList.toggle('sel',id===sel)}
 const child=n=>S.nodes.find(c=>c.p===n.id);
@@ -228,11 +270,16 @@ function posAll(){for(const n of S.nodes){const e=els[n.id];if(e){e.el.style.lef
 let snapEl=null;
 function clearSnap(){if(snapEl)snapEl.classList.remove('snapT','snapB');snapEl=null}
 function updateNodes(){
- for(const n of S.nodes){if(nex(n))continue;const e=els[n.id];if(!e)continue;const d=DEFS[n.type],r=rate(n);
-  e.bar.style.width=(r>6?100:Math.min(1,n.prog)*100)+'%';
-  e.tl.textContent=`${TN[n.tier]} · Lv ${n.lvl}`;e.rt.textContent=(r<10?r.toFixed(2):r.toFixed(1))+'/s';
-  let s=n.st;if(!s)s=d.kind==='conv'?Object.keys(d.in).map(k=>`${n.inb[k]||0} ${RES[k].name.split(' ')[0].toLowerCase()}`).join(' · '):'Gathering '+RES[d.out].name.toLowerCase();
-  if(e.st.textContent!==s)e.st.textContent=s;e.st.classList.toggle('warn',!!n.warn)}}
+ for(const n of S.nodes){const e=els[n.id];if(!e)continue;
+  if(nex(n)){if(e.nlv.textContent!=String(S.nl))e.nlv.textContent=S.nl;continue}
+  const d=DEFS[n.type],r=rate(n);
+  if(n.bp){e.bar.style.width=jobFrac(n.bp)*100+'%';e.tl.textContent='Blueprint';e.rt.textContent=Math.floor(jobFrac(n.bp)*100)+'%'}
+  else{e.bar.style.width=(r>6?100:Math.min(1,n.prog)*100)+'%';e.tl.textContent=`${TN[n.tier]} · Lv ${n.lvl}`;e.rt.textContent=(r<10?r.toFixed(2):r.toFixed(1))+'/s'}
+  let s=n.st,cls='';
+  if(!n.bp&&n.up){s='Upgrading · '+jobText(n.up);cls='job'}
+  else if(!s)s=d.kind==='conv'?Object.keys(d.in).map(k=>`${n.inb[k]||0} ${RES[k].name.split(' ')[0].toLowerCase()}`).join(' · '):'Gathering '+RES[d.out].name.toLowerCase();
+  if(n.bp)cls='job';
+  if(e.st.textContent!==s)e.st.textContent=s;e.st.classList.toggle('warn',!!n.warn&&!cls);e.st.classList.toggle('job',!!cls)}}
 
 const portOut=n=>[n.x+NW,n.y+NH/2];
 const portIn=n=>nex(n)?[n.x,n.y+XW/2]:[n.x,n.y+NH/2];
@@ -247,29 +294,43 @@ function drawPulses(dt){
   return`<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="9" fill="${RES[p.r].c}" opacity="${(o*.18).toFixed(2)}"/><circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="4" fill="${RES[p.r].c}" opacity="${o.toFixed(2)}"/>`}).join('')}
 
 const orb=r=>`<span class="orb" style="--c:${RES[r].c}"></span>`;
-const chips=c=>`<span class="chips">${Object.entries(c).map(([k,v])=>`<span class="chip ${has(k,v)?'':'no'}">${k==='gold'?'<span class="coin"></span>':orb(k)}${fmt(v)}${k==='gold'?'':' '+RES[k].name.toLowerCase()}</span>`).join('')}</span>`;
+const rname=r=>RES[r].name.toLowerCase();
+// bank chips go red when the Nexus bank is short; need chips are neutral (delivered later)
+const chips=c=>`<span class="chips">${Object.entries(c).map(([k,v])=>`<span class="chip ${has(k,v)?'':'no'}">${orb(k)}${fmt(v)} ${rname(k)}</span>`).join('')}</span>`;
+const needChips=c=>`<span class="chips">${Object.entries(c).map(([k,v])=>`<span class="chip">${orb(k)}${fmt(v)} ${rname(k)}</span>`).join('')}</span>`;
+const makers=j=>{const ts=Object.keys(j.need).filter(r=>wants(j,r)).map(r=>Object.values(DEFS).find(d=>d.out===r)).filter(Boolean).map(d=>d.name);return ts.length?`Link a ${[...new Set(ts)].join(' or a ')} into it.`:''};
 
 function sideHTML(){
  let h='';const Q=QUESTS[S.q];
- h+=Q?`<div class="card quest" data-sec="quest"><h2>Quest ${S.q+1} of ${QUESTS.length}: ${Q.t}</h2><p class="hint">${Q.h}</p><div class="rew">Reward: ${fmt(Q.r)} gold</div></div>`
-  :`<div class="card quest" data-sec="quest"><h2>All quests complete</h2><p class="hint">That is the whole prototype. Keep optimising, or reset and try a faster route.</p></div>`;
+ h+=Q?`<div class="card quest" data-sec="quest"><h2>Quest ${S.q+1} of ${QUESTS.length}: ${Q.t}</h2><p class="hint">${Q.h}</p>${Q.r?`<div class="rew">Reward: ${fmt(Q.r)} stardust</div>`:''}</div>`
+  :`<div class="card quest" data-sec="quest"><h2>All quests complete</h2><p class="hint">That is the whole prototype. Keep optimising, or restart and try a faster route.</p></div>`;
  const n=sel&&byId(sel);
  if(n&&nex(n)){
-  h+=`<div class="card" data-sec="inspect"><h2>Nexus</h2><p class="hint">Raw resources are always sold. Crafted ones can be sold or kept as stock for upgrades.</p>`+
-  Object.keys(RES).map(r=>`<div class="row"><div><div class="nm">${orb(r)}${RES[r].name}</div><div class="sub">${RES[r].raw?'':fmt(S.stock[r]||0)+' in stock · '}sells for ${RES[r].p}g</div></div>
-   <div style="display:flex;gap:6px;align-items:center">${RES[r].raw?'<span class="sub">Always sold</span>':`<button data-act="auto" data-r="${r}" class="${S.auto[r]?'':'off'}" aria-pressed="${!!S.auto[r]}">${S.auto[r]?'Auto-sell':'Keep'}</button><button data-act="sell" data-r="${r}" ${(S.stock[r]||0)?'':'disabled'}>Sell</button>`}</div></div>`).join('')+`</div>`}
+  const nx=NEXUS[S.nl];
+  h+=`<div class="card" data-sec="inspect"><h2>Nexus · level ${S.nl} of ${MAXNL}</h2><p class="hint">Everything linked here is banked. The bank pays for speed upgrades and Nexus levels.</p>`+
+  Object.keys(RES).map(r=>`<div class="row"><div class="nm">${orb(r)}${RES[r].name}</div><div class="num">${fmt(S.bank[r]||0)}</div></div>`).join('')+
+  (nx?`<button class="wide" data-act="nexus" ${afford(nx.cost)?'':'disabled'}><span>Raise to level ${S.nl+1}</span>${chips(nx.cost)}</button><p class="hint" style="margin-top:8px">Unlocks: ${nx.gets}</p>`:'<p class="hint">The Nexus is fully awakened.</p>')+`</div>`}
+ else if(n&&n.bp){
+  const d=DEFS[n.type];
+  h+=`<div class="card" data-sec="inspect"><h2>${d.name} blueprint</h2><p class="hint">Feed it everything below and it switches on. ${makers(n.bp)}</p><dl class="stats">${Object.keys(n.bp.need).map(r=>`<dt>${RES[r].name}</dt><dd>${fmt(Math.min(n.bp.fed[r]||0,n.bp.need[r]))} / ${fmt(n.bp.need[r])}</dd>`).join('')}</dl>
+  <button class="wide danger" data-act="del"><span>${armDel===n.id?'Press again to scrap it':'Scrap blueprint'}</span><span class="sub">delivered resources are lost</span></button></div>`}
  else if(n){
-  const d=DEFS[n.type],tc=TIERS[n.type][n.tier],lc=lvlCost(n);
-  h+=`<div class="card" data-sec="inspect"><h2>${d.name}</h2><dl class="stats"><dt>Level</dt><dd>${TN[n.tier]} · Lv ${n.lvl} of ${MAXL}</dd><dt>Speed</dt><dd>${rate(n).toFixed(2)} per second</dd>
+  const d=DEFS[n.type],tc=TIERS[n.type][n.tier],lc=lvlCost(n),need=n.tier+2;
+  let mk='';
+  if(n.up)mk=`<div class="job-box"><strong>Upgrading to ${TN[n.tier+1]}</strong><p class="hint">Keeps working while you feed it. ${makers(n.up)}</p><dl class="stats">${Object.keys(n.up.need).map(r=>`<dt>${RES[r].name}</dt><dd>${fmt(Math.min(n.up.fed[r]||0,n.up.need[r]))} / ${fmt(n.up.need[r])}</dd>`).join('')}</dl><button class="wide off" data-act="cancelup"><span>Cancel upgrade</span><span class="sub">delivered resources are lost</span></button></div>`;
+  else if(!tc)mk='<p class="hint">Highest Mk reached.</p>';
+  else if(S.nl<need)mk=`<button class="wide" disabled><span>${TN[n.tier+1]} upgrade</span><span class="sub">needs Nexus level ${need}</span></button>`;
+  else mk=`<button class="wide" data-act="tier"><span>Start ${TN[n.tier+1]} upgrade (×${TM[n.tier+1]/TM[n.tier]} speed)</span>${needChips(tc)}</button>`;
+  h+=`<div class="card" data-sec="inspect"><h2>${d.name}</h2><dl class="stats"><dt>Level</dt><dd>${TN[n.tier]} · Lv ${n.lvl} of ${maxLvl()}</dd><dt>Speed</dt><dd>${rate(n).toFixed(2)} per second</dd>
   <dt>Recipe</dt><dd>${d.kind==='conv'?Object.keys(d.in).map(r=>RES[r].name).join(' + ')+' → ':''}${RES[d.out].name}</dd></dl>
-  ${n.lvl<MAXL?`<button class="wide" data-act="lvl" ${afford(lc)?'':'disabled'}><span>Upgrade speed +25%</span>${chips(lc)}</button>`:'<p class="hint">Speed level maxed for now.</p>'}
-  ${tc?`<button class="wide" data-act="tier" ${afford(tc)?'':'disabled'}><span>Upgrade to ${TN[n.tier+1]} (×${TM[n.tier+1]/TM[n.tier]} speed)</span>${chips(tc)}</button>`:'<p class="hint">Highest Mk reached.</p>'}
+  ${n.lvl<maxLvl()?`<button class="wide" data-act="lvl" ${afford(lc)?'':'disabled'}><span>Upgrade speed +25%</span>${chips(lc)}</button>`:`<p class="hint">Speed level capped. ${S.nl<MAXNL?'Raise the Nexus level to go higher.':''}</p>`}
+  ${mk}
   <button class="wide danger" data-act="del"><span>${armDel===n.id?'Press again to remove':'Remove machine'}</span><span class="sub">no refund</span></button></div>`}
  else h+=`<div class="card mob" data-sec="inspect"><h2>Nothing selected</h2><p class="hint">Tap a machine or the Nexus on the board to inspect and upgrade it.</p></div>`;
- h+=`<div class="card" data-sec="build"><h2>Build</h2>`+Object.keys(DEFS).map(t=>{const d=DEFS[t],c=buildCost(t);
-  return`<div class="row"><div><div class="nm">${orb(d.out)}${d.name}</div><div class="sub">${d.kind==='conv'?Object.keys(d.in).map(r=>RES[r].name).join(' + ')+' → '+RES[d.out].name:'Gathers '+RES[d.out].name.toLowerCase()}</div>${chips(c)}</div>
-  <button data-act="build" data-t="${t}" ${afford(c)?'':'disabled'}>Build</button></div>`}).join('')+`</div>`;
- h+=`<div class="card" data-sec="quest"><h2>How to play</h2><ul class="help"><li>Drag from a machine's glowing right-hand dot onto another machine to link them.</li><li>Drag machines to move them. Click one to upgrade it.</li><li>Drop a machine onto another to stack them. Drag the top block to move the whole stack, or drag any other block out to separate it.</li><li>Click a link to remove it.</li><li>Mergers need both inputs, so keep each line fed.</li><li>Progress saves in this browser. Machines only run while the game is open. Use Restart at the top to start a fresh game.</li></ul></div>`;
+ h+=`<div class="card" data-sec="build"><h2>Build</h2><p class="hint">A new machine starts as a blueprint. Link resources into it until it is full. Each extra copy costs more.</p>`+Object.keys(DEFS).map(t=>{const d=DEFS[t],c=buildCost(t),locked=S.nl<d.nl;
+  return`<div class="row"><div><div class="nm">${orb(d.out)}${d.name}</div><div class="sub">${d.kind==='conv'?Object.keys(d.in).map(r=>RES[r].name).join(' + ')+' → '+RES[d.out].name:'Gathers '+rname(d.out)}</div>${locked?`<span class="sub">Needs Nexus level ${d.nl}</span>`:needChips(c)}</div>
+  <button data-act="build" data-t="${t}" ${locked?'disabled':''}>Place</button></div>`}).join('')+`</div>`;
+ h+=`<div class="card" data-sec="quest"><h2>How to play</h2><ul class="help"><li>Drag from a machine's glowing right-hand dot onto another machine to link them.</li><li>New machines and Mk upgrades are fed by links. Once full, links they no longer need are removed for you.</li><li>The Nexus banks everything. Spend the bank on speed upgrades and Nexus levels, which unlock new machines and Mk tiers.</li><li>Drop a machine onto another to stack them. Drag the top block to move the whole stack, or drag any other block out to separate it.</li><li>Click a link to remove it. Mergers need both inputs, so keep each line fed.</li><li>Progress saves in this browser. Machines only run while the game is open. Use Restart at the top to start a fresh game.</li></ul></div>`;
  return h}
 function renderSide(){if(busy)return;const h=sideHTML();if(h!==lastSide){lastSide=h;side.innerHTML=h}
  const Q=QUESTS[S.q],pt=Q?`Quest ${S.q+1}: <span>${Q.t}</span>`:'<span>All quests complete</span>';if(pill.innerHTML!==pt)pill.innerHTML=pt}
@@ -296,15 +357,14 @@ view.addEventListener('touchmove',e=>{if(pinch&&e.touches.length===2){e.preventD
 view.addEventListener('touchend',e=>{if(e.touches.length<2)pinch=null});
 
 function act(b){
- const a=b.dataset.act,n=sel&&byId(sel);if(a!=='del')armDel=null;if(a!=='reset')armReset=false;
- if(a==='build'){const t=b.dataset.t,c=buildCost(t);if(!afford(c))return;pay(c);const p=freeSpot();
-  const nn={id:'n'+S.seq++,type:t,x:p[0],y:p[1],lvl:1,tier:0,prog:0,out:0,inb:{}};S.nodes.push(nn);sel=nn.id;if(mob())setTab(null);renderNodes();renderLinks();toast(`${DEFS[t].name} built. Drag from its right-hand dot to link it.`)}
- else if(a==='lvl'&&n){const c=lvlCost(n);if(afford(c)&&n.lvl<MAXL){pay(c);n.lvl++}}
- else if(a==='tier'&&n){const c=TIERS[n.type][n.tier];if(c&&afford(c)){pay(c);n.tier++;toast(`${DEFS[n.type].name} is now ${TN[n.tier]}`)}}
+ const a=b.dataset.act,n=sel&&byId(sel);if(a!=='del')armDel=null;
+ if(a==='build'){const t=b.dataset.t;if(S.nl<DEFS[t].nl)return;const c=buildCost(t),p=freeSpot();
+  const nn={id:'n'+S.seq++,type:t,x:p[0],y:p[1],lvl:1,tier:0,prog:0,out:0,inb:{},bp:{need:c,fed:{}}};S.nodes.push(nn);sel=nn.id;if(mob())setTab(null);renderNodes();renderLinks();toast(`${DEFS[t].name} blueprint placed. Link resources into it.`)}
+ else if(a==='lvl'&&n){const c=lvlCost(n);if(afford(c)&&n.lvl<maxLvl()){pay(c);n.lvl++}}
+ else if(a==='tier'&&n&&!n.up){const c=TIERS[n.type][n.tier];if(c&&S.nl>=n.tier+2){n.up={need:{...c},fed:{}};renderNodes();toast(`Upgrade started. Link ${Object.keys(c).map(rname).join(' and ')} into the ${DEFS[n.type].name}.`)}}
+ else if(a==='cancelup'&&n){n.up=null;S.links=S.links.filter(l=>{if(l.b!==n.id)return true;const d=DEFS[n.type],s=byId(l.a);return s&&d.kind==='conv'&&d.in[DEFS[s.type].out]});renderNodes();renderLinks()}
+ else if(a==='nexus'){const nx=NEXUS[S.nl];if(nx&&afford(nx.cost)){pay(nx.cost);S.nl++;toast(`Nexus reached level ${S.nl}`)}}
  else if(a==='del'&&n){if(armDel!==n.id)armDel=n.id;else{detach(n);layout();S.nodes=S.nodes.filter(x=>x!==n);S.links=S.links.filter(l=>l.a!==n.id&&l.b!==n.id);sel=null;armDel=null;renderNodes();renderLinks()}}
- else if(a==='auto'){S.auto[b.dataset.r]=S.auto[b.dataset.r]?0:1}
- else if(a==='sell'){const r=b.dataset.r,k=S.stock[r]||0,g=k*RES[r].p;S.stock[r]=0;S.gold+=g;S.earned+=g;S.sold[r]=(S.sold[r]||0)+k;toast(`Sold ${k} ${RES[r].name.toLowerCase()} for ${fmt(g)} gold`)}
- else if(a==='reset'){if(!armReset)armReset=true;else{armReset=false;S=fresh();sel=null;pulses=[];renderNodes();renderLinks();save();centre()}}
  tick();renderSide()}
 side.addEventListener('pointerdown',e=>{const b=e.target.closest('button[data-act]');if(b&&!b.disabled&&e.pointerType==='mouse'&&e.button===0){e.preventDefault();act(b)}});
 side.addEventListener('click',e=>{const b=e.target.closest('button[data-act]');if(b&&!b.disabled&&(e.pointerType!=='mouse'||e.detail===0))act(b)});
@@ -318,9 +378,10 @@ function freeSpot(){
 function bpos(e){const r=board.getBoundingClientRect();return[(e.clientX-r.left)/z,(e.clientY-r.top)/z]}
 function nodeAt(e){const el=document.elementFromPoint(e.clientX,e.clientY);return el&&el.closest('.node')}
 function tryLink(a,b){
- if(!a||!b||a===b)return;const src=byId(a),t=byId(b);if(!src||!t||nex(src))return;
+ if(!a||!b||a===b)return;const src=byId(a),t=byId(b);if(!src||!t||nex(src)||src.bp)return;
  if(S.links.some(l=>l.a===a&&l.b===b))return toast('Those are already linked');
- const r=DEFS[src.type].out;if(!(nex(t)||(DEFS[t.type].kind==='conv'&&DEFS[t.type].in[r])))return toast(`${DEFS[t.type].name} does not use ${RES[r].name.toLowerCase()}`);
+ const r=DEFS[src.type].out;
+ if(!couldUse(t,r))return toast(t.bp?`This blueprint does not need ${rname(r)}`:`${DEFS[t.type].name} does not use ${rname(r)}`);
  if(S.links.some(l=>l.a===b&&l.b===a))return toast('That would make a loop');
  S.links.push({id:'l'+S.seq++,a,b});renderLinks()}
 
@@ -359,26 +420,27 @@ window.addEventListener('pointercancel',()=>{if(drag&&drag.set)drag.set.forEach(
 $('links').addEventListener('click',e=>{const g=e.target.closest('.lk');if(!g)return;S.links=S.links.filter(l=>l.id!==g.dataset.l);renderLinks();toast('Link removed')});
 
 function toast(m){const d=document.createElement('div');d.className='toast';d.textContent=m;$('toasts').append(d);setTimeout(()=>d.remove(),3400)}
-function quests(){while(S.q<QUESTS.length&&QUESTS[S.q].c()){const Q=QUESTS[S.q];S.gold+=Q.r;S.earned+=Q.r;S.q++;toast(`Quest complete: ${Q.t}${Q.r?` (+${fmt(Q.r)} gold)`:''}`)}}
+function quests(){while(S.q<QUESTS.length&&QUESTS[S.q].c()){const Q=QUESTS[S.q];S.bank.dust=(S.bank.dust||0)+Q.r;S.q++;toast(`Quest complete: ${Q.t}${Q.r?` (+${fmt(Q.r)} stardust)`:''}`)}}
 let hist=[];
-function tick(){$('gold').textContent=fmt(S.gold)}
+function tick(){$('gold').textContent=fmt(S.bank.dust||0);$('nlv').textContent='Nexus '+S.nl}
 function centre(){view.scrollLeft=870*z-view.clientWidth/2;view.scrollTop=470*z-view.clientHeight/2}
 
 const rb=$('restart');let rbT;
 rb.addEventListener('click',()=>{if(!armReset){armReset=true;rb.textContent='Tap again to wipe';clearTimeout(rbT);rbT=setTimeout(()=>{armReset=false;rb.textContent='Restart'},3000);return}
- clearTimeout(rbT);armReset=false;rb.textContent='Restart';S=fresh();sel=null;pulses=[];lastSide='';renderNodes();renderLinks();save();centre();renderSide();toast('Fresh start')});
+ clearTimeout(rbT);armReset=false;rb.textContent='Restart';S=fresh();sel=null;pulses=[];lastSide='';hist=[];renderNodes();renderLinks();save();centre();renderSide();toast('Fresh start')});
 S=load();
-for(const r in RES)if(RES[r].raw&&S.stock[r]){S.gold+=S.stock[r]*RES[r].p;S.stock[r]=0}
-{let sz=NaN;try{sz=parseFloat(localStorage.getItem(KEY+'-zoom'))}catch(e){}z=sz>=.4&&sz<=1.4?sz:(innerWidth<600?.7:1)}
+try{localStorage.removeItem('cosmic-alchemy-v1')}catch(e){}
+{let sz=NaN;try{sz=parseFloat(localStorage.getItem(KEY+'-zoom')||localStorage.getItem('cosmic-alchemy-v1-zoom'))}catch(e){}z=sz>=.4&&sz<=1.4?sz:(innerWidth<600?.7:1)}
 layout();applyZoom();renderNodes();renderLinks();renderSide();centre();
 let last=performance.now(),acc=0,ui=0,sv=0,gs=0;
 function loop(now){
  const dt=Math.min(.25,(now-last)/1000);last=now;acc+=dt;
  while(acc>=.1){step(.1,true);acc-=.1}
+ if(dirty){dirty=false;renderNodes();renderLinks()}
  drawPulses(dt);updateNodes();tick();
  ui+=dt;sv+=dt;gs+=dt;
  if(ui>.3){ui=0;quests();renderSide()}
- if(gs>=1){gs=0;hist.push(S.earned);if(hist.length>11)hist.shift();const r=hist.length>1?(hist[hist.length-1]-hist[0])/(hist.length-1):0;$('gps').textContent='+'+(r<10?r.toFixed(1):fmt(r))+'/s'}
+ if(gs>=1){gs=0;hist.push(S.got.dust||0);if(hist.length>11)hist.shift();const r=hist.length>1?(hist[hist.length-1]-hist[0])/(hist.length-1):0;$('gps').textContent='+'+(r<10?r.toFixed(1):fmt(r))+'/s'}
  if(sv>5){sv=0;save()}
  requestAnimationFrame(loop)}
 requestAnimationFrame(loop);
