@@ -13,7 +13,7 @@
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 'Nunito Sans',system-ui,sans-serif;overflow:hidden}
-.app{display:grid;grid-template-rows:auto minmax(0,1fr);height:100vh;height:100dvh}
+.app{display:grid;grid-template-rows:auto minmax(0,1fr);height:100vh;height:100dvh;height:var(--app-h,100dvh)}
 header{display:flex;align-items:center;gap:14px;padding:10px 18px;border-bottom:1px solid var(--line);background:#0b0f28;flex-wrap:wrap}
 h1{font:700 22px/1 Cinzel,serif;margin:0;color:var(--gold)}
 .restart{min-height:36px;padding:5px 12px;font-size:13px;border-color:rgba(255,120,140,.5);background:#1a1d48}
@@ -178,6 +178,9 @@ const QUESTS=[
  {t:'Fully awaken the Nexus (level 5)',h:'Keep every line balanced and keep upgrading.',r:0,c:()=>S.nl>=MAXNL}];
 
 const $=id=>document.getElementById(id);
+// size the app to the visible screen so the bottom tabs never hide behind a browser toolbar
+function fitApp(){const h=(window.visualViewport&&visualViewport.height)||innerHeight;document.documentElement.style.setProperty('--app-h',Math.round(h)+'px')}
+fitApp();addEventListener('resize',fitApp);if(window.visualViewport)visualViewport.addEventListener('resize',fitApp);
 const board=$('board'),view=$('view'),side=$('side'),stage=$('stage'),pill=$('pill'),lg=$('lg'),pg=$('pg'),tmp=$('tmp');
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 let z=1,tab=null,busy=false,S,sel=null,armDel=null,armReset=false,els={},paths={},pulses=[],lastP=new Map(),drag=null,lastSide='',dirty=false;
