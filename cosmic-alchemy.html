@@ -91,20 +91,24 @@ ul.help{margin:0;padding-left:18px;color:var(--mut);font-size:13.5px}ul.help li{
 #board{transform-origin:0 0}
 .zoom{position:absolute;top:12px;right:352px;display:flex;flex-direction:column;gap:6px;z-index:4}
 .zoom button{width:44px;height:44px;padding:0;font-size:20px;line-height:1;background:rgba(26,30,74,.9);backdrop-filter:blur(6px)}
-.pill,.tabs,.mob{display:none}
+.pill{display:none}
+.main{grid-template-rows:auto minmax(0,1fr)}
+.view{grid-column:1;grid-row:1/3}
+.tabs{grid-column:2;grid-row:1;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:12px 14px 0;background:#0d1131;border-left:1px solid var(--line)}
+.tabs button{min-height:42px;border-color:var(--line);background:#161a44}
+.tabs button[aria-pressed=true]{border-color:var(--gold);background:#2a2456;color:var(--gold)}
+aside{grid-column:2;grid-row:2}
+aside .card{display:none}
+aside[data-tab=quest] [data-sec=quest],aside[data-tab=build] [data-sec=build],aside[data-tab=inspect] [data-sec=inspect]{display:block}
 @media(max-width:900px){
- .app{grid-template-rows:auto minmax(0,1fr) auto}
- .main{grid-template-columns:minmax(0,1fr)}
+ .main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+ .view{grid-row:1}
  .view{touch-action:pan-x pan-y}
- aside{display:none;position:absolute;left:0;right:0;bottom:0;max-height:58%;z-index:6;border:1px solid var(--line);border-bottom:0;border-radius:18px 18px 0 0;padding:10px 12px 14px;box-shadow:0 -12px 30px rgba(0,0,0,.5)}
+ aside{display:none;grid-area:auto;position:absolute;left:0;right:0;bottom:calc(63px + env(safe-area-inset-bottom));max-height:58%;z-index:6;border:1px solid var(--line);border-bottom:0;border-radius:18px 18px 0 0;padding:10px 12px 14px;box-shadow:0 -12px 30px rgba(0,0,0,.5)}
  aside::before{content:'';display:block;width:40px;height:4px;border-radius:2px;background:var(--line);margin:0 auto 8px;flex:none}
  aside.open{display:flex}
- aside .card{display:none}
- aside[data-tab=quest] [data-sec=quest],aside[data-tab=build] [data-sec=build],aside[data-tab=inspect] [data-sec=inspect]{display:block}
- .mob{display:block}
- .tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:#0b0f28;border-top:1px solid var(--line)}
- .tabs button{min-height:46px;border-color:var(--line);background:#161a44}
- .tabs button[aria-pressed=true]{border-color:var(--gold);background:#2a2456;color:var(--gold)}
+ .tabs{grid-column:1;grid-row:2;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:#0b0f28;border-left:0;border-top:1px solid var(--line)}
+ .tabs button{min-height:46px}
  .zoom{right:12px}
  .pill{display:block;position:absolute;top:10px;left:10px;right:66px;z-index:4;text-align:left;font-size:13px;font-weight:700;min-height:44px;padding:6px 12px;border-radius:12px;background:rgba(26,30,74,.92);backdrop-filter:blur(6px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .pill span{color:var(--gold)}
@@ -120,9 +124,9 @@ ul.help{margin:0;padding-left:18px;color:var(--mut);font-size:13.5px}ul.help li{
 <div class="view" id="view"><div id="stage"><div id="board"><svg id="links"><g id="lg"></g><g id="pg"></g><path id="tmp" d=""/></svg></div></div></div>
 <button class="pill" id="pill" data-tab="quest"></button>
 <div class="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button></div>
+<nav class="tabs" id="tabs"><button data-tab="quest" aria-pressed="false">Quest</button><button data-tab="build" aria-pressed="false">Build</button><button data-tab="inspect" aria-pressed="false">Inspect</button></nav>
 <aside id="side"></aside>
 </div>
-<nav class="tabs" id="tabs"><button data-tab="quest" aria-pressed="false">Quest</button><button data-tab="build" aria-pressed="false">Build</button><button data-tab="inspect" aria-pressed="false">Inspect</button></nav>
 </div>
 <div class="toasts" id="toasts"></div>
 <script>
@@ -136,43 +140,42 @@ const RES={
  twilight:{name:'Twilight potion',c:'#c39bff'}};
 // Machines: build cost is delivered into a blueprint; each extra copy costs more (scale)
 const DEFS={
- collector:{name:'Stardust Collector',kind:'prod',out:'dust',time:1.6,cost:{dust:15},scale:1.6,nl:1,spd:8},
- harvester:{name:'Comet Harvester',kind:'prod',out:'ice',time:2.2,cost:{dust:40},scale:1.7,nl:1,spd:20},
- condenser:{name:'Frost Condenser',kind:'conv',in:{dust:1,ice:1},out:'frost',time:3,cost:{dust:60,ice:30},scale:1.8,nl:2,spd:30},
- catcher:{name:'Flare Catcher',kind:'prod',out:'flare',time:2.8,cost:{dust:120,frost:10},scale:1.8,nl:3,spd:50},
- forge:{name:'Ember Forge',kind:'conv',in:{dust:1,flare:1},out:'ember',time:3.5,cost:{dust:150,frost:20},scale:1.9,nl:3,spd:60},
- cauldron:{name:'Twilight Cauldron',kind:'conv',in:{frost:1,ember:1},out:'twilight',time:5,cost:{frost:60,ember:40},scale:2,nl:4,spd:120}};
-// Mk upgrades: delivered into the machine's upgrade input. Mk II needs Nexus 2, Mk III needs Nexus 3
+ collector:{name:'Stardust Collector',kind:'prod',out:'dust',time:1.6,cost:{dust:15},scale:1.6,nl:1},
+ harvester:{name:'Comet Harvester',kind:'prod',out:'ice',time:2.2,cost:{dust:40},scale:1.7,nl:1},
+ condenser:{name:'Frost Condenser',kind:'conv',in:{dust:1,ice:1},out:'frost',time:3,cost:{dust:60,ice:30},scale:1.8,nl:2},
+ catcher:{name:'Flare Catcher',kind:'prod',out:'flare',time:2.8,cost:{dust:120,frost:10},scale:1.8,nl:3},
+ forge:{name:'Ember Forge',kind:'conv',in:{dust:1,flare:1},out:'ember',time:3.5,cost:{dust:150,frost:20},scale:1.9,nl:3},
+ cauldron:{name:'Twilight Cauldron',kind:'conv',in:{frost:1,ember:1},out:'twilight',time:5,cost:{frost:60,ember:40},scale:2,nl:4}};
+// Mk upgrades: delivered into the machine's upgrade input. Mk II needs Nexus 2, Mk III Nexus 3, Mk IV Nexus 4
 const TIERS={
- collector:[{frost:8},{ember:10}],
- harvester:[{frost:10},{ember:12}],
- condenser:[{ice:80},{ember:20}],
- catcher:[{frost:20},{ember:15}],
- forge:[{frost:30},{frost:60,flare:120}],
- cauldron:[{frost:60,ember:60},{frost:150,ember:150}]};
+ collector:[{frost:8},{ember:10},{twilight:5}],
+ harvester:[{frost:10},{ember:12},{twilight:6}],
+ condenser:[{ice:80},{ember:20},{twilight:10}],
+ catcher:[{frost:20},{ember:15},{twilight:8}],
+ forge:[{frost:30},{frost:60,flare:120},{twilight:12}],
+ cauldron:[{frost:60,ember:60},{frost:150,ember:150},{frost:400,ember:400}]};
 // Nexus level-ups: paid from the Nexus bank
 const NEXUS=[null,
- {cost:{dust:150,ice:50},gets:'Frost Condenser, Mk II upgrades, speed levels up to 10'},
- {cost:{dust:500,frost:40},gets:'Flare Catcher, Ember Forge, Mk III upgrades, speed levels up to 15'},
- {cost:{dust:1500,frost:100,ember:40},gets:'Twilight Cauldron, speed levels up to 20'},
- {cost:{dust:4000,ember:150,twilight:20},gets:'Speed levels up to 25'},
- {cost:{dust:10000,twilight:100},gets:'A fully awakened Nexus (the end of this prototype)'}];
-const MAXNL=6;
-const TM=[1,3,8],TN=['Mk I','Mk II','Mk III'],CAP=20,INCAP=10,NW=168,NH=92,XW=150,BW=1600,BH=1000;
+ {cost:{dust:150,ice:50},gets:'Frost Condenser and Mk II upgrades'},
+ {cost:{dust:500,frost:40},gets:'Flare Catcher, Ember Forge and Mk III upgrades'},
+ {cost:{dust:1500,frost:100,ember:40},gets:'Twilight Cauldron and Mk IV upgrades'},
+ {cost:{dust:5000,ember:150,twilight:80},gets:'A fully awakened Nexus (the end of this prototype)'}];
+const MAXNL=5;
+const TM=[1,3,8,20],TN=['Mk I','Mk II','Mk III','Mk IV'],CAP=20,INCAP=10,NW=168,NH=92,XW=150,BW=1600,BH=1000;
 const KEY='cosmic-alchemy-v2';
 const QUESTS=[
  {t:'Bank 30 stardust',h:'Your collector already sends stardust to the Nexus, which banks it. Give it a moment.',r:10,c:()=>(S.got.dust||0)>=30},
- {t:'Upgrade a Stardust Collector to speed Lv 2',h:'Tap the collector, then use Upgrade speed. Speed upgrades are paid with banked stardust.',r:15,c:()=>S.nodes.some(n=>n.type==='collector'&&!n.bp&&(n.lvl>=2||n.tier>0))},
- {t:'Build a second Stardust Collector',h:'Place a blueprint from Build, then link your collector into it until it is full. Once it switches on, link it to the Nexus.',r:20,c:()=>live('collector')>=2},
- {t:'Build a Comet Harvester',h:'Comet ice is needed for the Nexus level-up and for frost essence.',r:30,c:()=>live('harvester')>=1},
+ {t:'Build a second Stardust Collector',h:'Place a blueprint from Build, then link your collector into it until it is full. Once it switches on, link it to the Nexus. More machines is how you produce more.',r:15,c:()=>live('collector')>=2},
+ {t:'Build a Comet Harvester',h:'Comet ice is needed for the Nexus level-up and for frost essence.',r:20,c:()=>live('harvester')>=1},
  {t:'Raise the Nexus to level 2',h:'Tap the Nexus. Level-ups spend what is in its bank.',r:40,c:()=>S.nl>=2},
  {t:'Make your first frost essence',h:'Build a Frost Condenser, then link stardust and comet ice into it.',r:60,c:()=>(S.made.frost||0)>=1},
- {t:'Upgrade any machine to Mk II',h:'Start the upgrade from the machine, then link the material it asks for into it. It keeps working while you feed it.',r:80,c:()=>S.nodes.some(n=>n.tier>=1)},
+ {t:'Upgrade any machine to Mk II',h:'Start the upgrade from the machine, then link the material it asks for into it. It keeps working while you feed it. Mk II triples its speed.',r:80,c:()=>S.nodes.some(n=>n.tier>=1)},
  {t:'Raise the Nexus to level 3',h:'You will need frost essence in the Nexus bank for this one.',r:120,c:()=>S.nl>=3},
  {t:'Make 5 ember essence',h:'Build a Flare Catcher and an Ember Forge. The forge merges stardust with solar flares.',r:150,c:()=>(S.made.ember||0)>=5},
  {t:'Raise the Nexus to level 4',h:'Frost and ember essence both go into this level.',r:250,c:()=>S.nl>=4},
  {t:'Brew your first twilight potion',h:'The Twilight Cauldron merges frost and ember essence. If one line falls behind, it stalls.',r:400,c:()=>(S.made.twilight||0)>=1},
- {t:'Fully awaken the Nexus (level 6)',h:'Keep every line balanced and keep upgrading.',r:0,c:()=>S.nl>=MAXNL}];
+ {t:'Upgrade any machine to Mk IV',h:'Mk IV needs twilight potions and makes a machine 20 times faster than Mk I.',r:600,c:()=>S.nodes.some(n=>n.tier>=3)},
+ {t:'Fully awaken the Nexus (level 5)',h:'Keep every line balanced and keep upgrading.',r:0,c:()=>S.nl>=MAXNL}];
 
 const $=id=>document.getElementById(id);
 const board=$('board'),view=$('view'),side=$('side'),stage=$('stage'),pill=$('pill'),lg=$('lg'),pg=$('pg'),tmp=$('tmp');
@@ -189,12 +192,10 @@ const byId=id=>S.nodes.find(n=>n.id===id);
 const nex=n=>n.type==='nexus';
 const count=t=>S.nodes.filter(n=>n.type===t).length;
 const live=t=>S.nodes.filter(n=>n.type===t&&!n.bp).length;
-const mult=n=>TM[n.tier]*Math.pow(1.25,n.lvl-1);
+const mult=n=>TM[n.tier];
 const rate=n=>mult(n)/DEFS[n.type].time;
-const maxLvl=()=>5*S.nl;
 function fmt(v){v=Math.floor(v);if(v<1e4)return v.toLocaleString('en-US');const u=['K','M','B','T'];let i=-1;while(v>=1000&&i<3){v/=1000;i++}return v.toFixed(v<100?1:0)+u[i]}
 function buildCost(t){const d=DEFS[t],c=count(t),o={};for(const k in d.cost)o[k]=Math.ceil(d.cost[k]*Math.pow(d.scale,c));return o}
-const lvlCost=n=>({dust:Math.ceil(DEFS[n.type].spd*Math.pow(1.5,n.lvl)*Math.pow(3,n.tier))});
 const has=(k,v)=>(S.bank[k]||0)>=v;
 const afford=c=>Object.entries(c).every(([k,v])=>has(k,v));
 function pay(c){for(const k in c)S.bank[k]-=c[k]}
@@ -274,7 +275,7 @@ function updateNodes(){
   if(nex(n)){if(e.nlv.textContent!=String(S.nl))e.nlv.textContent=S.nl;continue}
   const d=DEFS[n.type],r=rate(n);
   if(n.bp){e.bar.style.width=jobFrac(n.bp)*100+'%';e.tl.textContent='Blueprint';e.rt.textContent=Math.floor(jobFrac(n.bp)*100)+'%'}
-  else{e.bar.style.width=(r>6?100:Math.min(1,n.prog)*100)+'%';e.tl.textContent=`${TN[n.tier]} · Lv ${n.lvl}`;e.rt.textContent=(r<10?r.toFixed(2):r.toFixed(1))+'/s'}
+  else{e.bar.style.width=(r>6?100:Math.min(1,n.prog)*100)+'%';e.tl.textContent=TN[n.tier];e.rt.textContent=(r<10?r.toFixed(2):r.toFixed(1))+'/s'}
   let s=n.st,cls='';
   if(!n.bp&&n.up){s='Upgrading · '+jobText(n.up);cls='job'}
   else if(!s)s=d.kind==='conv'?Object.keys(d.in).map(k=>`${n.inb[k]||0} ${RES[k].name.split(' ')[0].toLowerCase()}`).join(' · '):'Gathering '+RES[d.out].name.toLowerCase();
@@ -307,7 +308,7 @@ function sideHTML(){
  const n=sel&&byId(sel);
  if(n&&nex(n)){
   const nx=NEXUS[S.nl];
-  h+=`<div class="card" data-sec="inspect"><h2>Nexus · level ${S.nl} of ${MAXNL}</h2><p class="hint">Everything linked here is banked. The bank pays for speed upgrades and Nexus levels.</p>`+
+  h+=`<div class="card" data-sec="inspect"><h2>Nexus · level ${S.nl} of ${MAXNL}</h2><p class="hint">Everything linked here is banked. The bank pays for Nexus levels.</p>`+
   Object.keys(RES).map(r=>`<div class="row"><div class="nm">${orb(r)}${RES[r].name}</div><div class="num">${fmt(S.bank[r]||0)}</div></div>`).join('')+
   (nx?`<button class="wide" data-act="nexus" ${afford(nx.cost)?'':'disabled'}><span>Raise to level ${S.nl+1}</span>${chips(nx.cost)}</button><p class="hint" style="margin-top:8px">Unlocks: ${nx.gets}</p>`:'<p class="hint">The Nexus is fully awakened.</p>')+`</div>`}
  else if(n&&n.bp){
@@ -315,28 +316,28 @@ function sideHTML(){
   h+=`<div class="card" data-sec="inspect"><h2>${d.name} blueprint</h2><p class="hint">Feed it everything below and it switches on. ${makers(n.bp)}</p><dl class="stats">${Object.keys(n.bp.need).map(r=>`<dt>${RES[r].name}</dt><dd>${fmt(Math.min(n.bp.fed[r]||0,n.bp.need[r]))} / ${fmt(n.bp.need[r])}</dd>`).join('')}</dl>
   <button class="wide danger" data-act="del"><span>${armDel===n.id?'Press again to scrap it':'Scrap blueprint'}</span><span class="sub">delivered resources are lost</span></button></div>`}
  else if(n){
-  const d=DEFS[n.type],tc=TIERS[n.type][n.tier],lc=lvlCost(n),need=n.tier+2;
+  const d=DEFS[n.type],tc=TIERS[n.type][n.tier],need=n.tier+2;
   let mk='';
   if(n.up)mk=`<div class="job-box"><strong>Upgrading to ${TN[n.tier+1]}</strong><p class="hint">Keeps working while you feed it. ${makers(n.up)}</p><dl class="stats">${Object.keys(n.up.need).map(r=>`<dt>${RES[r].name}</dt><dd>${fmt(Math.min(n.up.fed[r]||0,n.up.need[r]))} / ${fmt(n.up.need[r])}</dd>`).join('')}</dl><button class="wide off" data-act="cancelup"><span>Cancel upgrade</span><span class="sub">delivered resources are lost</span></button></div>`;
   else if(!tc)mk='<p class="hint">Highest Mk reached.</p>';
   else if(S.nl<need)mk=`<button class="wide" disabled><span>${TN[n.tier+1]} upgrade</span><span class="sub">needs Nexus level ${need}</span></button>`;
   else mk=`<button class="wide" data-act="tier"><span>Start ${TN[n.tier+1]} upgrade (×${TM[n.tier+1]/TM[n.tier]} speed)</span>${needChips(tc)}</button>`;
-  h+=`<div class="card" data-sec="inspect"><h2>${d.name}</h2><dl class="stats"><dt>Level</dt><dd>${TN[n.tier]} · Lv ${n.lvl} of ${maxLvl()}</dd><dt>Speed</dt><dd>${rate(n).toFixed(2)} per second</dd>
+  h+=`<div class="card" data-sec="inspect"><h2>${d.name}</h2><dl class="stats"><dt>Tier</dt><dd>${TN[n.tier]}</dd><dt>Speed</dt><dd>${rate(n).toFixed(2)} per second</dd>
   <dt>Recipe</dt><dd>${d.kind==='conv'?Object.keys(d.in).map(r=>RES[r].name).join(' + ')+' → ':''}${RES[d.out].name}</dd></dl>
-  ${n.lvl<maxLvl()?`<button class="wide" data-act="lvl" ${afford(lc)?'':'disabled'}><span>Upgrade speed +25%</span>${chips(lc)}</button>`:`<p class="hint">Speed level capped. ${S.nl<MAXNL?'Raise the Nexus level to go higher.':''}</p>`}
   ${mk}
   <button class="wide danger" data-act="del"><span>${armDel===n.id?'Press again to remove':'Remove machine'}</span><span class="sub">no refund</span></button></div>`}
  else h+=`<div class="card mob" data-sec="inspect"><h2>Nothing selected</h2><p class="hint">Tap a machine or the Nexus on the board to inspect and upgrade it.</p></div>`;
  h+=`<div class="card" data-sec="build"><h2>Build</h2><p class="hint">A new machine starts as a blueprint. Link resources into it until it is full. Each extra copy costs more.</p>`+Object.keys(DEFS).map(t=>{const d=DEFS[t],c=buildCost(t),locked=S.nl<d.nl;
   return`<div class="row"><div><div class="nm">${orb(d.out)}${d.name}</div><div class="sub">${d.kind==='conv'?Object.keys(d.in).map(r=>RES[r].name).join(' + ')+' → '+RES[d.out].name:'Gathers '+rname(d.out)}</div>${locked?`<span class="sub">Needs Nexus level ${d.nl}</span>`:needChips(c)}</div>
   <button data-act="build" data-t="${t}" ${locked?'disabled':''}>Place</button></div>`}).join('')+`</div>`;
- h+=`<div class="card" data-sec="quest"><h2>How to play</h2><ul class="help"><li>Drag from a machine's glowing right-hand dot onto another machine to link them.</li><li>New machines and Mk upgrades are fed by links. Once full, links they no longer need are removed for you.</li><li>The Nexus banks everything. Spend the bank on speed upgrades and Nexus levels, which unlock new machines and Mk tiers.</li><li>Drop a machine onto another to stack them. Drag the top block to move the whole stack, or drag any other block out to separate it.</li><li>Click a link to remove it. Mergers need both inputs, so keep each line fed.</li><li>Progress saves in this browser. Machines only run while the game is open. Use Restart at the top to start a fresh game.</li></ul></div>`;
+ h+=`<div class="card" data-sec="quest"><h2>How to play</h2><ul class="help"><li>Drag from a machine's glowing right-hand dot onto another machine to link them.</li><li>New machines and Mk upgrades are fed by links. Once full, links they no longer need are removed for you.</li><li>The Nexus banks everything. Spend the bank on Nexus levels, which unlock new machines and Mk tiers.</li><li>To produce more, build more machines or upgrade their Mk tier.</li><li>Drop a machine onto another to stack them. Drag the top block to move the whole stack, or drag any other block out to separate it.</li><li>Click a link to remove it. Mergers need both inputs, so keep each line fed.</li><li>Progress saves in this browser. Machines only run while the game is open. Use Restart at the top to start a fresh game.</li></ul></div>`;
  return h}
 function renderSide(){if(busy)return;const h=sideHTML();if(h!==lastSide){lastSide=h;side.innerHTML=h}
  const Q=QUESTS[S.q],pt=Q?`Quest ${S.q+1}: <span>${Q.t}</span>`:'<span>All quests complete</span>';if(pill.innerHTML!==pt)pill.innerHTML=pt}
 const mob=()=>matchMedia('(max-width: 900px)').matches;
-function setTab(t){tab=t;side.dataset.tab=t||'';side.classList.toggle('open',!!t);for(const b of $('tabs').children)b.setAttribute('aria-pressed',String(b.dataset.tab===t));if(t)side.scrollTop=0}
-$('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setTab(tab===b.dataset.tab?null:b.dataset.tab)});
+function setTab(t){if(!t&&!mob())t=tab||'quest';tab=t;side.dataset.tab=t||'';side.classList.toggle('open',!!t);for(const b of $('tabs').children)b.setAttribute('aria-pressed',String(b.dataset.tab===t));if(t)side.scrollTop=0}
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setTab(mob()&&tab===b.dataset.tab?null:b.dataset.tab)});
+addEventListener('resize',()=>{if(!mob()&&!tab)setTab('quest')});
 pill.addEventListener('click',()=>setTab(tab==='quest'?null:'quest'));
 side.addEventListener('pointerdown',()=>{busy=true});
 window.addEventListener('pointerup',()=>setTimeout(()=>{busy=false},60));
@@ -359,8 +360,7 @@ view.addEventListener('touchend',e=>{if(e.touches.length<2)pinch=null});
 function act(b){
  const a=b.dataset.act,n=sel&&byId(sel);if(a!=='del')armDel=null;
  if(a==='build'){const t=b.dataset.t;if(S.nl<DEFS[t].nl)return;const c=buildCost(t),p=freeSpot();
-  const nn={id:'n'+S.seq++,type:t,x:p[0],y:p[1],lvl:1,tier:0,prog:0,out:0,inb:{},bp:{need:c,fed:{}}};S.nodes.push(nn);sel=nn.id;if(mob())setTab(null);renderNodes();renderLinks();toast(`${DEFS[t].name} blueprint placed. Link resources into it.`)}
- else if(a==='lvl'&&n){const c=lvlCost(n);if(afford(c)&&n.lvl<maxLvl()){pay(c);n.lvl++}}
+  const nn={id:'n'+S.seq++,type:t,x:p[0],y:p[1],lvl:1,tier:0,prog:0,out:0,inb:{},bp:{need:c,fed:{}}};S.nodes.push(nn);sel=nn.id;setTab(mob()?null:'inspect');renderNodes();renderLinks();toast(`${DEFS[t].name} blueprint placed. Link resources into it.`)}
  else if(a==='tier'&&n&&!n.up){const c=TIERS[n.type][n.tier];if(c&&S.nl>=n.tier+2){n.up={need:{...c},fed:{}};renderNodes();toast(`Upgrade started. Link ${Object.keys(c).map(rname).join(' and ')} into the ${DEFS[n.type].name}.`)}}
  else if(a==='cancelup'&&n){n.up=null;S.links=S.links.filter(l=>{if(l.b!==n.id)return true;const d=DEFS[n.type],s=byId(l.a);return s&&d.kind==='conv'&&d.in[DEFS[s.type].out]});renderNodes();renderLinks()}
  else if(a==='nexus'){const nx=NEXUS[S.nl];if(nx&&afford(nx.cost)){pay(nx.cost);S.nl++;toast(`Nexus reached level ${S.nl}`)}}
@@ -411,7 +411,7 @@ window.addEventListener('pointermove',e=>{
  else if(drag.k==='pan'){const dx=e.clientX-drag.sx,dy=e.clientY-drag.sy;if(Math.abs(dx)+Math.abs(dy)>4)drag.moved=true;view.scrollLeft=drag.sl-dx;view.scrollTop=drag.st-dy}});
 window.addEventListener('pointerup',e=>{
  if(!drag)return;const d=drag;drag=null;
- if(d.k==='move'&&!d.moved){sel=d.n.id;armDel=null;markSel();renderSide();if(mob())setTab('inspect')}
+ if(d.k==='move'&&!d.moved){sel=d.n.id;armDel=null;markSel();renderSide();setTab('inspect')}
  else if(d.k==='move'){clearSnap();d.set.forEach(c=>els[c.id].el.classList.remove('dragging'));
   if(d.t){insertChain(d.set,d.t,d.below);layout();posAll();styleStacks()}renderLinks()}
  else if(d.k==='link'){tmp.setAttribute('d','');if(dropEl)dropEl.classList.remove('drop');dropEl=null;const t=nodeAt(e);tryLink(d.from,t&&t.dataset.id)}
@@ -431,7 +431,7 @@ rb.addEventListener('click',()=>{if(!armReset){armReset=true;rb.textContent='Tap
 S=load();
 try{localStorage.removeItem('cosmic-alchemy-v1')}catch(e){}
 {let sz=NaN;try{sz=parseFloat(localStorage.getItem(KEY+'-zoom')||localStorage.getItem('cosmic-alchemy-v1-zoom'))}catch(e){}z=sz>=.4&&sz<=1.4?sz:(innerWidth<600?.7:1)}
-layout();applyZoom();renderNodes();renderLinks();renderSide();centre();
+layout();applyZoom();renderNodes();renderLinks();renderSide();centre();setTab(mob()?null:'quest');
 let last=performance.now(),acc=0,ui=0,sv=0,gs=0;
 function loop(now){
  const dt=Math.min(.25,(now-last)/1000);last=now;acc+=dt;
