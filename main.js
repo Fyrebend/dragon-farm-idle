@@ -1,5 +1,5 @@
 // Shown in Settings so you can tell you have the newest version. Update with every change.
-const LATEST_UPDATE = "A surprise prototype has appeared. Find it in the banner at the top.";
+const LATEST_UPDATE = "Dragon Farm is now one of several prototypes; the main page is a prototype menu.";
 
 // ===== Settings: tuning numbers =====
 const SETTINGS = {

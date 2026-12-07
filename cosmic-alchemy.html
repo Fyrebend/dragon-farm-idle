@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cosmic Alchemy</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Nunito+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a calm, glowing alchemist's workshop in space, playful but tidy
+   IDEA: a star chart where your machines are constellations wired together
+   PICTURE: the live node board itself, with pulsing links carrying resources
+   COLOUR/TYPE: deep night indigo, starlight gold accent, one hue per resource; Cinzel titles, Nunito Sans body
+   LAYOUT: slim top bar, board fills the left, quest/inspector/build rail on the right; stacks under 900px */
+:root{color-scheme:dark;--bg:#080b1d;--panel:#121640;--line:rgba(190,180,255,.14);--ink:#eeeaff;--mut:#a7a6d2;--gold:#f5c86b}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 'Nunito Sans',system-ui,sans-serif;overflow:hidden}
+.app{display:grid;grid-template-rows:auto minmax(0,1fr);height:100vh;height:100dvh}
+header{display:flex;align-items:center;gap:14px;padding:10px 18px;border-bottom:1px solid var(--line);background:#0b0f28;flex-wrap:wrap}
+h1{font:700 22px/1 Cinzel,serif;margin:0;color:var(--gold)}
+.back{color:var(--mut);text-decoration:none;font-weight:700;font-size:13px;padding:10px 0;white-space:nowrap}.back:hover{color:var(--ink)}
+.tag{color:var(--mut);font-size:13px}
+.gold{margin-left:auto;display:flex;align-items:baseline;gap:10px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.gold b{font-size:22px;color:var(--gold)}.gold span{color:var(--mut);font-size:13px}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 340px;min-height:0}
+.view{position:relative;overflow:auto;min-height:0;background:radial-gradient(ellipse at 30% 20%,rgba(120,80,220,.18),transparent 55%),radial-gradient(ellipse at 80% 80%,rgba(40,120,200,.14),transparent 50%),var(--bg)}
+#board{position:relative;width:1600px;height:1000px;background-image:radial-gradient(1px 1px at 20px 30px,#fff8,transparent),radial-gradient(1px 1px at 140px 90px,#fff6,transparent),radial-gradient(1.5px 1.5px at 260px 170px,#fffa,transparent),radial-gradient(1px 1px at 330px 40px,#fff5,transparent),radial-gradient(rgba(190,180,255,.07) 1px,transparent 1.5px);background-size:400px 240px,400px 240px,400px 240px,400px 240px,40px 40px}
+#links{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.lk .l{fill:none;stroke:var(--c);stroke-opacity:.38;stroke-width:2.5}
+.lk .hit{fill:none;stroke:transparent;stroke-width:18;pointer-events:stroke;cursor:pointer}
+.lk:hover .l{stroke:#ff6b8a;stroke-opacity:.9}
+#tmp{fill:none;stroke:var(--gold);stroke-width:2;stroke-dasharray:6 6}
+.node{position:absolute;width:168px;height:92px;border-radius:14px;background:linear-gradient(#1c2158,#141846);border:1px solid var(--line);box-shadow:0 10px 24px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.08);padding:9px 14px 8px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.node.sel{border-color:var(--gold);box-shadow:0 0 0 2px rgba(245,200,107,.35),0 10px 24px rgba(0,0,0,.45)}
+.node.drop{outline:2px dashed var(--gold);outline-offset:4px}
+.node.sp{border-top-left-radius:0;border-top-right-radius:0;border-top-color:rgba(190,180,255,.08)}
+.node.sc{border-bottom-left-radius:0;border-bottom-right-radius:0;border-bottom-color:transparent}
+.node.sp,.node.sc{box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
+.node.sel.sp,.node.sel.sc{box-shadow:0 0 0 2px rgba(245,200,107,.35)}
+.node.dragging{z-index:5;box-shadow:0 18px 36px rgba(0,0,0,.6)}
+.node.snapT{box-shadow:0 -4px 0 0 var(--gold),0 -10px 20px rgba(245,200,107,.4)}
+.node.snapB{box-shadow:0 4px 0 0 var(--gold),0 10px 20px rgba(245,200,107,.4)}
+.t{display:flex;gap:8px;align-items:center;font-weight:800;font-size:13px;line-height:1.15}
+.orb{width:14px;height:14px;border-radius:50%;flex:none;display:inline-block;background:radial-gradient(circle at 35% 30%,#fff,var(--c) 45%,color-mix(in srgb,var(--c),#000 45%));box-shadow:0 0 9px var(--c)}
+.m{font-size:12px;color:var(--mut);margin-top:3px;display:flex;justify-content:space-between;gap:6px;white-space:nowrap}
+.bar{height:5px;border-radius:3px;background:rgba(255,255,255,.08);margin-top:6px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--c)}
+.st{font-size:11.5px;color:var(--mut);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st.warn{color:#ffb37a}
+.port{position:absolute;right:-9px;top:37px;width:18px;height:18px;border-radius:50%;background:var(--c);border:3px solid #0b0f28;box-shadow:0 0 12px var(--c);cursor:crosshair;touch-action:none}
+.port::after{content:'';position:absolute;inset:-10px}
+.inp{position:absolute;left:-6px;top:40px;width:12px;height:12px;border-radius:50%;background:#2c3274;border:2px solid #0b0f28}
+.node.nexus{width:150px;height:150px;border-radius:50%;display:grid;place-items:center;text-align:center;padding:0;background:radial-gradient(circle at 40% 35%,#3d3180,#171a4c 70%);border-color:rgba(245,200,107,.5);box-shadow:0 0 60px rgba(245,200,107,.18),0 10px 24px rgba(0,0,0,.5)}
+.nexus .inp{top:69px}
+.nt{font:700 18px/1 Cinzel,serif;color:var(--gold)}.ns{font-size:12px;color:var(--mut);margin-top:6px;line-height:1.3}
+aside{overflow:auto;border-left:1px solid var(--line);background:#0d1131;padding:14px;display:flex;flex-direction:column;gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+.card h2{font:700 15px/1.25 Cinzel,serif;margin:0 0 8px;color:#e9ddff}
+.card p{margin:0 0 6px}.hint{color:var(--mut);font-size:13.5px}
+.rew{font-size:13px;color:var(--gold);font-weight:700;margin-top:6px}
+.quest{border-color:rgba(245,200,107,.4);background:linear-gradient(#1d1c4a,#141842)}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+.row:first-of-type{border-top:0}
+.nm{font-weight:800;font-size:14px;display:flex;align-items:center;gap:7px}
+.sub{font-size:12.5px;color:var(--mut)}
+.chips{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:3px}
+.chip{display:inline-flex;gap:4px;align-items:center;font-size:12.5px;font-weight:700;color:var(--ink);white-space:nowrap}
+.chip.no{color:#ff8f8f}.chip .orb{width:10px;height:10px}
+.coin{width:10px;height:10px;border-radius:50%;background:var(--gold);box-shadow:0 0 6px var(--gold);display:inline-block}
+button{font:inherit;font-weight:800;font-size:13.5px;min-height:40px;padding:7px 12px;border-radius:10px;border:1px solid rgba(245,200,107,.45);background:#2a2456;color:var(--ink);cursor:pointer;white-space:nowrap}
+button:hover:not(:disabled){background:#372e6e}
+button:disabled{opacity:.4;cursor:not-allowed}
+button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+button.wide{width:100%;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 10px;margin-top:8px;text-align:left;white-space:normal}
+.wide .chips{margin:0;margin-left:auto;justify-content:flex-end}
+button.off{border-color:var(--line);background:#191c44;color:var(--mut)}
+button.danger{border-color:rgba(255,120,140,.5)}
+.stats{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:13.5px;margin:6px 0}
+.stats dt{color:var(--mut)}.stats dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+ul.help{margin:0;padding-left:18px;color:var(--mut);font-size:13.5px}ul.help li{margin:3px 0}
+.toasts{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none;z-index:9;width:min(92vw,440px)}
+.toast{background:#221d4f;border:1px solid rgba(245,200,107,.5);color:var(--ink);padding:10px 16px;border-radius:12px;font-weight:700;font-size:14px;box-shadow:0 10px 30px rgba(0,0,0,.5);text-align:center}
+.main{position:relative}
+#stage{position:relative}
+#board{transform-origin:0 0}
+.zoom{position:absolute;top:12px;right:352px;display:flex;flex-direction:column;gap:6px;z-index:4}
+.zoom button{width:44px;height:44px;padding:0;font-size:20px;line-height:1;background:rgba(26,30,74,.9);backdrop-filter:blur(6px)}
+.pill,.tabs,.mob{display:none}
+@media(max-width:900px){
+ .app{grid-template-rows:auto minmax(0,1fr) auto}
+ .main{grid-template-columns:minmax(0,1fr)}
+ .view{touch-action:pan-x pan-y}
+ aside{display:none;position:absolute;left:0;right:0;bottom:0;max-height:58%;z-index:6;border:1px solid var(--line);border-bottom:0;border-radius:18px 18px 0 0;padding:10px 12px 14px;box-shadow:0 -12px 30px rgba(0,0,0,.5)}
+ aside::before{content:'';display:block;width:40px;height:4px;border-radius:2px;background:var(--line);margin:0 auto 8px;flex:none}
+ aside.open{display:flex}
+ aside .card{display:none}
+ aside[data-tab=quest] [data-sec=quest],aside[data-tab=build] [data-sec=build],aside[data-tab=inspect] [data-sec=inspect]{display:block}
+ .mob{display:block}
+ .tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:#0b0f28;border-top:1px solid var(--line)}
+ .tabs button{min-height:46px;border-color:var(--line);background:#161a44}
+ .tabs button[aria-pressed=true]{border-color:var(--gold);background:#2a2456;color:var(--gold)}
+ .zoom{right:12px}
+ .pill{display:block;position:absolute;top:10px;left:10px;right:66px;z-index:4;text-align:left;font-size:13px;font-weight:700;min-height:44px;padding:6px 12px;border-radius:12px;background:rgba(26,30,74,.92);backdrop-filter:blur(6px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .pill span{color:var(--gold)}
+ .toasts{bottom:auto;top:118px}
+ .node .port{width:22px;height:22px;right:-11px;top:35px}
+}
+@media(max-width:500px){header{padding:8px 12px}.tag{display:none}h1{font-size:19px}.gold b{font-size:19px}}
+</style></head><body>
+<div class="app">
+<header><a class="back" href="./" aria-label="Back to prototypes">← Prototypes</a><h1>Cosmic Alchemy</h1><span class="tag">Gather stardust, merge it, brew potions</span>
+<div class="gold"><b id="gold">0</b><span>gold</span><span id="gps">+0/s</span></div></header>
+<div class="main">
+<div class="view" id="view"><div id="stage"><div id="board"><svg id="links"><g id="lg"></g><g id="pg"></g><path id="tmp" d=""/></svg></div></div></div>
+<button class="pill" id="pill" data-tab="quest"></button>
+<div class="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button></div>
+<aside id="side"></aside>
+</div>
+<nav class="tabs" id="tabs"><button data-tab="quest" aria-pressed="false">Quest</button><button data-tab="build" aria-pressed="false">Build</button><button data-tab="inspect" aria-pressed="false">Inspect</button></nav>
+</div>
+<div class="toasts" id="toasts"></div>
+<script>
+{
+const RES={
+ dust:{name:'Stardust',c:'#f5c86b',p:1},
+ ice:{name:'Comet ice',c:'#7fd8ff',p:3},
+ flare:{name:'Solar flare',c:'#ff8a4c',p:5},
+ frost:{name:'Frost essence',c:'#b9d4ff',p:12},
+ ember:{name:'Ember essence',c:'#ff5c7a',p:20},
+ twilight:{name:'Twilight potion',c:'#c39bff',p:90}};
+const DEFS={
+ collector:{name:'Stardust Collector',kind:'prod',out:'dust',time:1.6,cost:{gold:10},scale:1.7},
+ harvester:{name:'Comet Harvester',kind:'prod',out:'ice',time:2.2,cost:{gold:60},scale:1.8},
+ condenser:{name:'Frost Condenser',kind:'conv',in:{dust:1,ice:1},out:'frost',time:3,cost:{gold:150},scale:1.9},
+ catcher:{name:'Flare Catcher',kind:'prod',out:'flare',time:2.8,cost:{gold:400},scale:1.8},
+ forge:{name:'Ember Forge',kind:'conv',in:{dust:1,flare:1},out:'ember',time:3.5,cost:{gold:900,frost:15},scale:1.9},
+ cauldron:{name:'Twilight Cauldron',kind:'conv',in:{frost:1,ember:1},out:'twilight',time:5,cost:{gold:3000,frost:20,ember:20},scale:2}};
+const TIERS={
+ collector:[{gold:150,frost:10},{gold:2500,twilight:5}],
+ harvester:[{gold:300,frost:10},{gold:3500,twilight:5}],
+ condenser:[{gold:600,frost:20},{gold:6000,twilight:8}],
+ catcher:[{gold:1200,ember:10},{gold:5000,twilight:6}],
+ forge:[{gold:2000,ember:15},{gold:8000,twilight:10}],
+ cauldron:[{gold:8000,twilight:10},{gold:30000,twilight:30}]};
+const TM=[1,3,8],TN=['Mk I','Mk II','Mk III'],MAXL=10,CAP=20,INCAP=10,NW=168,NH=92,XW=150,BW=1600,BH=1000;
+const KEY='cosmic-alchemy-v1';
+const QUESTS=[
+ {t:'Sell 25 stardust',h:'Your collector already feeds the Nexus, which sells stardust automatically. Give it a moment.',r:10,c:()=>(S.sold.dust||0)>=25},
+ {t:'Upgrade a Stardust Collector to Lv 3',h:'Click the collector to open it, then use Upgrade speed.',r:20,c:()=>S.nodes.some(n=>n.type==='collector'&&(n.lvl>=3||n.tier>0))},
+ {t:'Build a second Stardust Collector',h:'Build it from the list below, then drag from its glowing right-hand dot onto the Nexus to link it.',r:25,c:()=>count('collector')>=2},
+ {t:'Build a Comet Harvester',h:'Comet ice sells for more than stardust, and you will need it for frost essence.',r:40,c:()=>count('harvester')>=1},
+ {t:'Make your first frost essence',h:'Build a Frost Condenser. Link a collector and the harvester into it, then link the condenser to the Nexus.',r:80,c:()=>(S.made.frost||0)>=1},
+ {t:'Stockpile 10 frost essence',h:'Crafted items are kept in the Nexus instead of sold. Click the Nexus to see your stock and change that.',r:100,c:()=>(S.stock.frost||0)>=10},
+ {t:'Upgrade a Stardust Collector to Mk II',h:'Mk upgrades cost crafted materials as well as gold. Mk II triples speed.',r:150,c:()=>S.nodes.some(n=>n.type==='collector'&&n.tier>=1)},
+ {t:'Make 5 ember essence',h:'Build a Flare Catcher and an Ember Forge. The forge merges stardust with solar flares.',r:400,c:()=>(S.made.ember||0)>=5},
+ {t:'Brew your first twilight potion',h:'The Twilight Cauldron merges frost and ember essence. If one line falls behind, the cauldron stalls.',r:1500,c:()=>(S.made.twilight||0)>=1},
+ {t:'Upgrade any machine to Mk III',h:'Mk III needs twilight potions. Keep some back instead of selling them.',r:4000,c:()=>S.nodes.some(n=>n.tier>=2)},
+ {t:'Earn 100,000 gold in total',h:'Balance your lines, sell what you do not need, and keep upgrading.',r:10000,c:()=>S.earned>=1e5}];
+
+const $=id=>document.getElementById(id);
+const board=$('board'),view=$('view'),side=$('side'),stage=$('stage'),pill=$('pill'),lg=$('lg'),pg=$('pg'),tmp=$('tmp');
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let z=1,tab=null,busy=false,S,sel=null,armDel=null,armReset=false,els={},paths={},pulses=[],lastP=new Map(),drag=null,lastSide='';
+
+function fresh(){return{gold:0,earned:0,stock:{},auto:{dust:1,ice:1,flare:1,frost:0,ember:0,twilight:0},sold:{},made:{},
+ nodes:[{id:'n0',type:'nexus',x:980,y:400},{id:'n1',type:'collector',x:600,y:430,lvl:1,tier:0,prog:0,out:0,inb:{}}],
+ links:[{id:'l1',a:'n1',b:'n0'}],seq:2,q:0,t:Date.now()}}
+function load(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.nodes)return Object.assign(fresh(),s)}catch(e){}return fresh()}
+function save(){S.t=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+
+const byId=id=>S.nodes.find(n=>n.id===id);
+const nex=n=>n.type==='nexus';
+const count=t=>S.nodes.filter(n=>n.type===t).length;
+const mult=n=>TM[n.tier]*Math.pow(1.25,n.lvl-1);
+const rate=n=>mult(n)/DEFS[n.type].time;
+function fmt(v){v=Math.floor(v);if(v<1e4)return v.toLocaleString('en-US');const u=['K','M','B','T'];let i=-1;while(v>=1000&&i<3){v/=1000;i++}return v.toFixed(v<100?1:0)+u[i]}
+function buildCost(t){const d=DEFS[t],c=count(t),o={};for(const k in d.cost)o[k]=k==='gold'?Math.ceil(d.cost.gold*Math.pow(d.scale,c)):Math.ceil(d.cost[k]*(1+c*.5));return o}
+const lvlCost=n=>({gold:Math.ceil(Math.max(10,DEFS[n.type].cost.gold*.5)*Math.pow(1.55,n.lvl)*Math.pow(4,n.tier))});
+const has=(k,v)=>k==='gold'?S.gold>=v:(S.stock[k]||0)>=v;
+const afford=c=>Object.entries(c).every(([k,v])=>has(k,v));
+function pay(c){for(const k in c){if(k==='gold')S.gold-=c[k];else S.stock[k]-=c[k]}}
+
+function accepts(n,r){if(nex(n))return true;const d=DEFS[n.type];return d.kind==='conv'&&d.in[r]&&(n.inb[r]||0)<INCAP}
+function give(n,r){
+ if(nex(n)){if(S.auto[r]){S.gold+=RES[r].p;S.earned+=RES[r].p;S.sold[r]=(S.sold[r]||0)+1}else S.stock[r]=(S.stock[r]||0)+1}
+ else n.inb[r]=(n.inb[r]||0)+1}
+function pulse(l,r){const now=performance.now();if(reduce||now-(lastP.get(l.id)||0)<260)return;lastP.set(l.id,now);pulses.push({l:l.id,r,t:0})}
+
+function step(dt,vis){
+ for(const n of S.nodes){
+  if(nex(n))continue;const d=DEFS[n.type],m=mult(n);n.st='';n.warn=false;
+  if(d.kind==='prod'){
+   if(n.out<CAP){n.prog+=dt*m/d.time;while(n.prog>=1&&n.out<CAP){n.prog--;n.out++;S.made[d.out]=(S.made[d.out]||0)+1}}
+   if(n.out>=CAP){n.prog=Math.min(n.prog,1);n.st='Output full';n.warn=true}
+  }else{
+   const ready=()=>Object.keys(d.in).every(r=>(n.inb[r]||0)>=d.in[r]);
+   if(!ready()){const miss=Object.keys(d.in).filter(r=>(n.inb[r]||0)<d.in[r]);n.st='Waiting for '+miss.map(r=>RES[r].name.toLowerCase()).join(' & ');n.warn=true}
+   else if(n.out>=CAP){n.st='Output full';n.warn=true}
+   else{n.prog+=dt*m/d.time;while(n.prog>=1&&n.out<CAP&&ready()){for(const r in d.in)n.inb[r]-=d.in[r];n.out++;n.prog--;S.made[d.out]=(S.made[d.out]||0)+1}if(!ready())n.prog=Math.min(n.prog,.99)}
+  }}
+ for(const n of S.nodes){
+  if(nex(n))continue;const ls=S.links.filter(l=>l.a===n.id);
+  if(!ls.length){if(!n.st){n.st='Not linked yet';n.warn=true}continue}
+  if(!n.out)continue;const r=DEFS[n.type].out;let i=n.rr||0,fails=0;
+  while(n.out>0&&fails<ls.length){const l=ls[i%ls.length];i++;const t=byId(l.b);if(t&&accepts(t,r)){give(t,r);n.out--;fails=0;if(vis)pulse(l,r)}else fails++}
+  n.rr=i%ls.length}}
+
+function nodeHTML(n){
+ if(nex(n))return`<div class="node nexus" data-id="${n.id}" style="left:${n.x}px;top:${n.y}px"><div class="inp"></div><div><div class="nt">Nexus</div><div class="ns">Sells or stores<br>what arrives</div></div></div>`;
+ const d=DEFS[n.type];
+ return`<div class="node" data-id="${n.id}" style="--c:${RES[d.out].c};left:${n.x}px;top:${n.y}px">${d.kind==='conv'?'<div class="inp"></div>':''}<div class="t"><span class="orb"></span>${d.name}</div><div class="m"><span class="tl"></span><span class="rt"></span></div><div class="bar"><i></i></div><div class="st"></div><div class="port" title="Drag to link"></div></div>`}
+function renderNodes(){
+ board.querySelectorAll('.node').forEach(e=>e.remove());board.insertAdjacentHTML('beforeend',S.nodes.map(nodeHTML).join(''));els={};
+ for(const e of board.querySelectorAll('.node'))els[e.dataset.id]={el:e,bar:e.querySelector('.bar i'),st:e.querySelector('.st'),tl:e.querySelector('.tl'),rt:e.querySelector('.rt')};
+ markSel();styleStacks()}
+function markSel(){for(const id in els)els[id].el.classList.toggle('sel',id===sel)}
+const child=n=>S.nodes.find(c=>c.p===n.id);
+function chain(n){const a=[n];let c;while((c=child(a[a.length-1]))&&a.length<60)a.push(c);return a}
+function detach(n){const c=child(n);if(c){c.p=n.p||null;if(!n.p){c.x=n.x;c.y=n.y}}n.p=null}
+function insertChain(ch,t,below){const a=ch[0],b=ch[ch.length-1];
+ if(below){const c=child(t);a.p=t.id;if(c)c.p=b.id}
+ else if(t.p&&byId(t.p))insertChain(ch,byId(t.p),true);
+ else{a.p=null;a.x=t.x;a.y=t.y;t.p=b.id}}
+function layout(){
+ for(const n of S.nodes){if(n.p&&!byId(n.p))n.p=null}
+ for(const n of S.nodes){if(nex(n)||n.p)continue;const ch=chain(n);n.y=Math.min(n.y,BH-ch.length*NH-4);ch.forEach((c,i)=>{c.x=n.x;c.y=n.y+i*NH})}}
+function styleStacks(){for(const n of S.nodes){const e=els[n.id];if(!e||nex(n))continue;e.el.classList.toggle('sp',!!n.p);e.el.classList.toggle('sc',!!child(n))}}
+function posAll(){for(const n of S.nodes){const e=els[n.id];if(e){e.el.style.left=n.x+'px';e.el.style.top=n.y+'px'}}}
+let snapEl=null;
+function clearSnap(){if(snapEl)snapEl.classList.remove('snapT','snapB');snapEl=null}
+function updateNodes(){
+ for(const n of S.nodes){if(nex(n))continue;const e=els[n.id];if(!e)continue;const d=DEFS[n.type],r=rate(n);
+  e.bar.style.width=(r>6?100:Math.min(1,n.prog)*100)+'%';
+  e.tl.textContent=`${TN[n.tier]} · Lv ${n.lvl}`;e.rt.textContent=(r<10?r.toFixed(2):r.toFixed(1))+'/s';
+  let s=n.st;if(!s)s=d.kind==='conv'?Object.keys(d.in).map(k=>`${n.inb[k]||0} ${RES[k].name.split(' ')[0].toLowerCase()}`).join(' · '):'Gathering '+RES[d.out].name.toLowerCase();
+  if(e.st.textContent!==s)e.st.textContent=s;e.st.classList.toggle('warn',!!n.warn)}}
+
+const portOut=n=>[n.x+NW,n.y+NH/2];
+const portIn=n=>nex(n)?[n.x,n.y+XW/2]:[n.x,n.y+NH/2];
+function curve([sx,sy],[tx,ty]){const dx=Math.max(40,Math.abs(tx-sx)/2);return`M${sx} ${sy}C${sx+dx} ${sy},${tx-dx} ${ty},${tx} ${ty}`}
+function renderLinks(){
+ lg.innerHTML=S.links.map(l=>{const a=byId(l.a),b=byId(l.b);if(!a||!b)return'';const dd=curve(portOut(a),portIn(b));
+  return`<g class="lk" data-l="${l.id}" style="--c:${RES[DEFS[a.type].out].c}"><path class="l" d="${dd}"/><path class="hit" d="${dd}"><title>Click to remove link</title></path></g>`}).join('');
+ paths={};for(const g of lg.querySelectorAll('.lk')){const p=g.querySelector('.l');paths[g.dataset.l]={p,len:p.getTotalLength()}}}
+function drawPulses(dt){
+ pulses=pulses.filter(p=>(p.t+=dt/.75)<1&&paths[p.l]);
+ pg.innerHTML=pulses.map(p=>{const q=paths[p.l],pt=q.p.getPointAtLength(q.len*p.t),o=Math.sin(p.t*Math.PI);
+  return`<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="9" fill="${RES[p.r].c}" opacity="${(o*.18).toFixed(2)}"/><circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="4" fill="${RES[p.r].c}" opacity="${o.toFixed(2)}"/>`}).join('')}
+
+const orb=r=>`<span class="orb" style="--c:${RES[r].c}"></span>`;
+const chips=c=>`<span class="chips">${Object.entries(c).map(([k,v])=>`<span class="chip ${has(k,v)?'':'no'}">${k==='gold'?'<span class="coin"></span>':orb(k)}${fmt(v)}${k==='gold'?'':' '+RES[k].name.toLowerCase()}</span>`).join('')}</span>`;
+
+function sideHTML(){
+ let h='';const Q=QUESTS[S.q];
+ h+=Q?`<div class="card quest" data-sec="quest"><h2>Quest ${S.q+1} of ${QUESTS.length}: ${Q.t}</h2><p class="hint">${Q.h}</p><div class="rew">Reward: ${fmt(Q.r)} gold</div></div>`
+  :`<div class="card quest" data-sec="quest"><h2>All quests complete</h2><p class="hint">That is the whole prototype. Keep optimising, or reset and try a faster route.</p></div>`;
+ const n=sel&&byId(sel);
+ if(n&&nex(n)){
+  h+=`<div class="card" data-sec="inspect"><h2>Nexus</h2><p class="hint">Everything linked here is either sold for gold or kept as stock for upgrades.</p>`+
+  Object.keys(RES).map(r=>`<div class="row"><div><div class="nm">${orb(r)}${RES[r].name}</div><div class="sub">${fmt(S.stock[r]||0)} in stock · sells for ${RES[r].p}g</div></div>
+   <div style="display:flex;gap:6px"><button data-act="auto" data-r="${r}" class="${S.auto[r]?'':'off'}" aria-pressed="${!!S.auto[r]}">${S.auto[r]?'Auto-sell':'Keep'}</button><button data-act="sell" data-r="${r}" ${(S.stock[r]||0)?'':'disabled'}>Sell</button></div></div>`).join('')+`</div>`}
+ else if(n){
+  const d=DEFS[n.type],tc=TIERS[n.type][n.tier],lc=lvlCost(n);
+  h+=`<div class="card" data-sec="inspect"><h2>${d.name}</h2><dl class="stats"><dt>Level</dt><dd>${TN[n.tier]} · Lv ${n.lvl} of ${MAXL}</dd><dt>Speed</dt><dd>${rate(n).toFixed(2)} per second</dd>
+  <dt>Recipe</dt><dd>${d.kind==='conv'?Object.keys(d.in).map(r=>RES[r].name).join(' + ')+' → ':''}${RES[d.out].name}</dd></dl>
+  ${n.lvl<MAXL?`<button class="wide" data-act="lvl" ${afford(lc)?'':'disabled'}><span>Upgrade speed +25%</span>${chips(lc)}</button>`:'<p class="hint">Speed level maxed for now.</p>'}
+  ${tc?`<button class="wide" data-act="tier" ${afford(tc)?'':'disabled'}><span>Upgrade to ${TN[n.tier+1]} (×${TM[n.tier+1]/TM[n.tier]} speed)</span>${chips(tc)}</button>`:'<p class="hint">Highest Mk reached.</p>'}
+  <button class="wide danger" data-act="del"><span>${armDel===n.id?'Press again to remove':'Remove machine'}</span><span class="sub">no refund</span></button></div>`}
+ else h+=`<div class="card mob" data-sec="inspect"><h2>Nothing selected</h2><p class="hint">Tap a machine or the Nexus on the board to inspect and upgrade it.</p></div>`;
+ h+=`<div class="card" data-sec="build"><h2>Build</h2>`+Object.keys(DEFS).map(t=>{const d=DEFS[t],c=buildCost(t);
+  return`<div class="row"><div><div class="nm">${orb(d.out)}${d.name}</div><div class="sub">${d.kind==='conv'?Object.keys(d.in).map(r=>RES[r].name).join(' + ')+' → '+RES[d.out].name:'Gathers '+RES[d.out].name.toLowerCase()}</div>${chips(c)}</div>
+  <button data-act="build" data-t="${t}" ${afford(c)?'':'disabled'}>Build</button></div>`}).join('')+`</div>`;
+ h+=`<div class="card" data-sec="quest"><h2>How to play</h2><ul class="help"><li>Drag from a machine's glowing right-hand dot onto another machine to link them.</li><li>Drag machines to move them. Click one to upgrade it.</li><li>Drop a machine onto another to stack them. Drag the top block to move the whole stack, or drag any other block out to separate it.</li><li>Click a link to remove it.</li><li>Mergers need both inputs, so keep each line fed.</li><li>Progress saves in this browser. Machines only run while the game is open.</li></ul>
+ <button class="wide danger" data-act="reset"><span>${armReset?'Press again to wipe your save':'Reset game'}</span></button></div>`;
+ return h}
+function renderSide(){if(busy)return;const h=sideHTML();if(h!==lastSide){lastSide=h;side.innerHTML=h}
+ const Q=QUESTS[S.q],pt=Q?`Quest ${S.q+1}: <span>${Q.t}</span>`:'<span>All quests complete</span>';if(pill.innerHTML!==pt)pill.innerHTML=pt}
+const mob=()=>matchMedia('(max-width: 900px)').matches;
+function setTab(t){tab=t;side.dataset.tab=t||'';side.classList.toggle('open',!!t);for(const b of $('tabs').children)b.setAttribute('aria-pressed',String(b.dataset.tab===t));if(t)side.scrollTop=0}
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setTab(tab===b.dataset.tab?null:b.dataset.tab)});
+pill.addEventListener('click',()=>setTab(tab==='quest'?null:'quest'));
+side.addEventListener('pointerdown',()=>{busy=true});
+window.addEventListener('pointerup',()=>setTimeout(()=>{busy=false},60));
+window.addEventListener('pointercancel',()=>{busy=false});
+function setZoom(nz,cx,cy){
+ nz=Math.min(1.4,Math.max(.4,Math.round(nz*100)/100));if(nz===z)return;
+ const vr=view.getBoundingClientRect();cx=cx??vr.width/2;cy=cy??vr.height/2;
+ const bx=(view.scrollLeft+cx)/z,by=(view.scrollTop+cy)/z;z=nz;applyZoom();
+ view.scrollLeft=bx*z-cx;view.scrollTop=by*z-cy;try{localStorage.setItem(KEY+'-zoom',z)}catch(e){}}
+function applyZoom(){board.style.transform=`scale(${z})`;stage.style.width=BW*z+'px';stage.style.height=BH*z+'px'}
+$('zin').addEventListener('click',()=>setZoom(z*1.2));
+$('zout').addEventListener('click',()=>setZoom(z/1.2));
+view.addEventListener('wheel',e=>{if(!e.ctrlKey)return;e.preventDefault();const r=view.getBoundingClientRect();setZoom(z*(e.deltaY<0?1.1:1/1.1),e.clientX-r.left,e.clientY-r.top)},{passive:false});
+let pinch=null;
+const tdist=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
+view.addEventListener('touchstart',e=>{if(e.touches.length===2){drag=null;tmp.setAttribute('d','');pinch={d:tdist(e.touches),z}}},{passive:true});
+view.addEventListener('touchmove',e=>{if(pinch&&e.touches.length===2){e.preventDefault();const r=view.getBoundingClientRect(),t=e.touches;setZoom(pinch.z*tdist(t)/pinch.d,(t[0].clientX+t[1].clientX)/2-r.left,(t[0].clientY+t[1].clientY)/2-r.top)}},{passive:false});
+view.addEventListener('touchend',e=>{if(e.touches.length<2)pinch=null});
+
+function act(b){
+ const a=b.dataset.act,n=sel&&byId(sel);if(a!=='del')armDel=null;if(a!=='reset')armReset=false;
+ if(a==='build'){const t=b.dataset.t,c=buildCost(t);if(!afford(c))return;pay(c);const p=freeSpot();
+  const nn={id:'n'+S.seq++,type:t,x:p[0],y:p[1],lvl:1,tier:0,prog:0,out:0,inb:{}};S.nodes.push(nn);sel=nn.id;if(mob())setTab(null);renderNodes();renderLinks();toast(`${DEFS[t].name} built. Drag from its right-hand dot to link it.`)}
+ else if(a==='lvl'&&n){const c=lvlCost(n);if(afford(c)&&n.lvl<MAXL){pay(c);n.lvl++}}
+ else if(a==='tier'&&n){const c=TIERS[n.type][n.tier];if(c&&afford(c)){pay(c);n.tier++;toast(`${DEFS[n.type].name} is now ${TN[n.tier]}`)}}
+ else if(a==='del'&&n){if(armDel!==n.id)armDel=n.id;else{detach(n);layout();S.nodes=S.nodes.filter(x=>x!==n);S.links=S.links.filter(l=>l.a!==n.id&&l.b!==n.id);sel=null;armDel=null;renderNodes();renderLinks()}}
+ else if(a==='auto'){S.auto[b.dataset.r]=S.auto[b.dataset.r]?0:1}
+ else if(a==='sell'){const r=b.dataset.r,k=S.stock[r]||0,g=k*RES[r].p;S.stock[r]=0;S.gold+=g;S.earned+=g;S.sold[r]=(S.sold[r]||0)+k;toast(`Sold ${k} ${RES[r].name.toLowerCase()} for ${fmt(g)} gold`)}
+ else if(a==='reset'){if(!armReset)armReset=true;else{armReset=false;S=fresh();sel=null;pulses=[];renderNodes();renderLinks();save();centre()}}
+ tick();renderSide()}
+side.addEventListener('pointerdown',e=>{const b=e.target.closest('button[data-act]');if(b&&!b.disabled&&e.pointerType==='mouse'&&e.button===0){e.preventDefault();act(b)}});
+side.addEventListener('click',e=>{const b=e.target.closest('button[data-act]');if(b&&!b.disabled&&(e.pointerType!=='mouse'||e.detail===0))act(b)});
+
+function freeSpot(){
+ const cx=(view.scrollLeft+view.clientWidth/2)/z-NW/2,cy=(view.scrollTop+view.clientHeight*(mob()?.32:.5))/z-NH/2;
+ for(let ring=0;ring<12;ring++)for(let k=0;k<Math.max(1,ring*8);k++){const ang=k/Math.max(1,ring*8)*Math.PI*2,x=Math.round(cx+Math.cos(ang)*ring*120),y=Math.round(cy+Math.sin(ang)*ring*90);
+  if(x<10||y<10||x>BW-NW-10||y>BH-NH-10)continue;
+  if(S.nodes.every(n=>{const w=nex(n)?XW:NW,h=nex(n)?XW:NH;return x+NW+24<n.x||x>n.x+w+24||y+NH+24<n.y||y>n.y+h+24}))return[x,y]}
+ return[Math.min(BW-NW-10,Math.max(10,cx)),Math.min(BH-NH-10,Math.max(10,cy))]}
+function bpos(e){const r=board.getBoundingClientRect();return[(e.clientX-r.left)/z,(e.clientY-r.top)/z]}
+function nodeAt(e){const el=document.elementFromPoint(e.clientX,e.clientY);return el&&el.closest('.node')}
+function tryLink(a,b){
+ if(!a||!b||a===b)return;const src=byId(a),t=byId(b);if(!src||!t||nex(src))return;
+ if(S.links.some(l=>l.a===a&&l.b===b))return toast('Those are already linked');
+ const r=DEFS[src.type].out;if(!(nex(t)||(DEFS[t.type].kind==='conv'&&DEFS[t.type].in[r])))return toast(`${DEFS[t.type].name} does not use ${RES[r].name.toLowerCase()}`);
+ if(S.links.some(l=>l.a===b&&l.b===a))return toast('That would make a loop');
+ S.links.push({id:'l'+S.seq++,a,b});renderLinks()}
+
+board.addEventListener('pointerdown',e=>{
+ if(e.button>0)return;const port=e.target.closest('.port'),node=e.target.closest('.node');
+ if(port&&node){drag={k:'link',from:node.dataset.id};e.preventDefault();return}
+ if(pinch)return;if(node){const n=byId(node.dataset.id);drag={k:'move',n,sx:e.clientX,sy:e.clientY,ox:n.x,oy:n.y,moved:false};e.preventDefault();return}
+ if(e.target.closest('.hit'))return;
+ if(e.pointerType==='mouse'){drag={k:'pan',sx:e.clientX,sy:e.clientY,sl:view.scrollLeft,st:view.scrollTop,moved:false};e.preventDefault()}
+ else drag={k:'tap'}});
+let dropEl=null;
+window.addEventListener('pointermove',e=>{
+ if(!drag)return;
+ if(drag.k==='move'){const dx=(e.clientX-drag.sx)/z,dy=(e.clientY-drag.sy)/z;if(Math.abs(dx)+Math.abs(dy)>4)drag.moved=true;if(!drag.moved)return;
+  const n=drag.n;
+  if(!drag.set){if(n.p){detach(n);layout();posAll()}drag.set=nex(n)?[n]:chain(n);drag.ox=n.x;drag.oy=n.y;drag.set.forEach(c=>els[c.id].el.classList.add('dragging'));styleStacks()}
+  const set=drag.set,w=nex(n)?XW:NW,h=nex(n)?XW:NH*set.length;
+  n.x=Math.round(Math.min(BW-w-4,Math.max(4,drag.ox+dx)));n.y=Math.round(Math.min(BH-h-4,Math.max(4,drag.oy+dy)));
+  set.forEach((c,i)=>{if(i){c.x=n.x;c.y=n.y+i*NH}const el=els[c.id].el;el.style.left=c.x+'px';el.style.top=c.y+'px'});
+  if(!nex(n)){const[px,py]=bpos(e),t=S.nodes.find(o=>!nex(o)&&!set.includes(o)&&px>=o.x&&px<=o.x+NW&&py>=o.y&&py<=o.y+NH);
+   const cls=t&&(py>t.y+NH/2?'snapB':'snapT');const te=t&&els[t.id].el;
+   if(te!==snapEl||(te&&!te.classList.contains(cls))){clearSnap();if(te){te.classList.add(cls);snapEl=te}}
+   drag.t=t;drag.below=cls==='snapB'}
+  renderLinks()}
+ else if(drag.k==='link'){const a=byId(drag.from);tmp.setAttribute('d',curve(portOut(a),bpos(e)));const t=nodeAt(e);
+  if(dropEl&&dropEl!==t)dropEl.classList.remove('drop');dropEl=t&&t.dataset.id!==drag.from?t:null;if(dropEl)dropEl.classList.add('drop')}
+ else if(drag.k==='pan'){const dx=e.clientX-drag.sx,dy=e.clientY-drag.sy;if(Math.abs(dx)+Math.abs(dy)>4)drag.moved=true;view.scrollLeft=drag.sl-dx;view.scrollTop=drag.st-dy}});
+window.addEventListener('pointerup',e=>{
+ if(!drag)return;const d=drag;drag=null;
+ if(d.k==='move'&&!d.moved){sel=d.n.id;armDel=null;markSel();renderSide();if(mob())setTab('inspect')}
+ else if(d.k==='move'){clearSnap();d.set.forEach(c=>els[c.id].el.classList.remove('dragging'));
+  if(d.t){insertChain(d.set,d.t,d.below);layout();posAll();styleStacks()}renderLinks()}
+ else if(d.k==='link'){tmp.setAttribute('d','');if(dropEl)dropEl.classList.remove('drop');dropEl=null;const t=nodeAt(e);tryLink(d.from,t&&t.dataset.id)}
+ else if((d.k==='pan'&&!d.moved)||d.k==='tap'){if(!nodeAt(e)){if(sel){sel=null;markSel();renderSide()}if(mob())setTab(null)}}});
+window.addEventListener('pointercancel',()=>{if(drag&&drag.set)drag.set.forEach(c=>els[c.id]&&els[c.id].el.classList.remove('dragging'));clearSnap();drag=null;tmp.setAttribute('d','')});
+$('links').addEventListener('click',e=>{const g=e.target.closest('.lk');if(!g)return;S.links=S.links.filter(l=>l.id!==g.dataset.l);renderLinks();toast('Link removed')});
+
+function toast(m){const d=document.createElement('div');d.className='toast';d.textContent=m;$('toasts').append(d);setTimeout(()=>d.remove(),3400)}
+function quests(){while(S.q<QUESTS.length&&QUESTS[S.q].c()){const Q=QUESTS[S.q];S.gold+=Q.r;S.earned+=Q.r;S.q++;toast(`Quest complete: ${Q.t}${Q.r?` (+${fmt(Q.r)} gold)`:''}`)}}
+let hist=[];
+function tick(){$('gold').textContent=fmt(S.gold)}
+function centre(){view.scrollLeft=870*z-view.clientWidth/2;view.scrollTop=470*z-view.clientHeight/2}
+
+S=load();
+{let sz=NaN;try{sz=parseFloat(localStorage.getItem(KEY+'-zoom'))}catch(e){}z=sz>=.4&&sz<=1.4?sz:(innerWidth<600?.7:1)}
+layout();applyZoom();renderNodes();renderLinks();renderSide();centre();
+let last=performance.now(),acc=0,ui=0,sv=0,gs=0;
+function loop(now){
+ const dt=Math.min(.25,(now-last)/1000);last=now;acc+=dt;
+ while(acc>=.1){step(.1,true);acc-=.1}
+ drawPulses(dt);updateNodes();tick();
+ ui+=dt;sv+=dt;gs+=dt;
+ if(ui>.3){ui=0;quests();renderSide()}
+ if(gs>=1){gs=0;hist.push(S.earned);if(hist.length>11)hist.shift();const r=hist.length>1?(hist[hist.length-1]-hist[0])/(hist.length-1):0;$('gps').textContent='+'+(r<10?r.toFixed(1):fmt(r))+'/s'}
+ if(sv>5){sv=0;save()}
+ requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)save()});
+window.addEventListener('pagehide',save);
+}
+</script></body></html>

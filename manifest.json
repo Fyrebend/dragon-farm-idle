@@ -1,7 +1,7 @@
 {
-  "name": "Dragon Farm Idle",
-  "short_name": "Dragon Farm",
-  "description": "Raise slimes, render them into Goo, and grow your farm.",
+  "name": "Fyrebend Prototypes",
+  "short_name": "Prototypes",
+  "description": "Game prototypes by Fyrebend: Dragon Farm Idle, Starfarer, Cosmic Alchemy and more.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
