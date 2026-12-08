@@ -78,6 +78,7 @@ aside{overflow:auto;border-left:1px solid var(--line);background:#0d1131;padding
 .chip{display:inline-flex;gap:4px;align-items:center;font-size:12.5px;font-weight:700;color:var(--ink);white-space:nowrap}
 .chip.no{color:#ff8f8f}.chip .orb{width:10px;height:10px}
 .nlvl{font-style:normal;font-weight:800;font-size:13px;color:var(--ink);background:#221d4f;border:1px solid rgba(245,200,107,.4);border-radius:999px;padding:2px 10px;align-self:center}
+.slot{margin-left:auto;font-size:12px;font-weight:800;color:var(--mut);background:rgba(255,255,255,.06);border-radius:999px;padding:1px 8px;white-space:nowrap}.slot.full{color:var(--gold);background:rgba(245,200,107,.12)}
 .num{font-weight:800;font-variant-numeric:tabular-nums;text-align:right}
 .node.bp{background:repeating-linear-gradient(135deg,rgba(28,33,88,.55) 0 10px,rgba(20,24,70,.55) 10px 20px);border:1.5px dashed rgba(245,200,107,.55);box-shadow:none}
 .node.bp .t,.node.bp .m{opacity:.75}
@@ -171,11 +172,15 @@ const TIERS={
 const MKSCALE=1.6;
 // Nexus level-ups: paid from the Nexus bank
 const NEXUS=[null,
- {cost:{dust:750,ice:250},gets:'Frost Condenser and Mk II upgrades'},
- {cost:{dust:2500,ice:600,frost:200},gets:'Flare Catcher, Ember Forge and Mk III upgrades'},
- {cost:{dust:7500,frost:500,ember:200},gets:'Twilight Cauldron and Mk IV upgrades'},
+ {cost:{dust:750,ice:250},gets:'Frost Condenser, Mk II upgrades and more machine slots'},
+ {cost:{dust:2500,ice:600,frost:200},gets:'Flare Catcher, Ember Forge, Mk III upgrades and more machine slots'},
+ {cost:{dust:7500,frost:500,ember:200},gets:'Twilight Cauldron, Mk IV upgrades and more machine slots'},
  {cost:{dust:25000,ember:750,twilight:400},gets:'A fully awakened Nexus (the end of this prototype)'}];
 const MAXNL=5;
+// How many of each machine you can own at each Nexus level (index = level). Blueprints count.
+const SLOTS={collector:[0,2,3,4,5,5],harvester:[0,1,2,3,4,4],condenser:[0,0,1,2,3,3],catcher:[0,0,0,1,2,2],forge:[0,0,0,1,2,2],cauldron:[0,0,0,0,1,1]};
+const slots=t=>SLOTS[t][Math.min(S.nl,MAXNL)];
+const nextSlotLvl=t=>{for(let l=S.nl+1;l<=MAXNL;l++)if(SLOTS[t][l]>slots(t))return l;return 0};
 const TM=[1,2,4,8],TN=['Mk I','Mk II','Mk III','Mk IV'],CAP=20,INCAP=10,NW=184,NH=66,XW=150,BW=1600,BH=1000;
 const KEY='cosmic-alchemy-v2';
 const QUESTS=[
@@ -381,10 +386,10 @@ function sideHTML(){
   ${mk}
   <button class="wide danger" data-act="del"><span>${armDel===n.id?'Press again to remove':'Remove machine'}</span><span class="sub">no refund</span></button></div>`}
  else h+=`<div class="card mob" data-sec="inspect"><h2>Nothing selected</h2><p class="hint">Tap a machine or the Nexus on the board to inspect and upgrade it.</p></div>`;
- h+=`<div class="card" data-sec="build"><h2>Build</h2><p class="hint">A new machine starts as a blueprint. Link resources into it until it is full. Each extra copy costs more.</p>`+Object.keys(DEFS).map(t=>{const d=DEFS[t],c=buildCost(t),locked=S.nl<d.nl;
-  return`<div class="row"><div><div class="nm">${orb(d.out)}${d.name}</div><div class="sub">${d.kind==='conv'?Object.keys(d.in).map(r=>RES[r].name).join(' + ')+' → '+RES[d.out].name:'Gathers '+rname(d.out)}</div>${locked?`<span class="sub">Needs Nexus level ${d.nl}</span>`:needChips(c)}</div>
-  <button data-act="build" data-t="${t}" ${locked?'disabled':''}>Place</button></div>`}).join('')+`</div>`;
- h+=`<div class="card" data-sec="quest"><h2>How to play</h2><ul class="help"><li>Drag from a machine's glowing right-hand dot onto another machine to link them.</li><li>New machines and Mk upgrades are fed by links. Once full, links they no longer need are removed for you.</li><li>The Nexus banks everything. Spend the bank on Nexus levels, which unlock new machines and Mk tiers.</li><li>To produce more, build more machines or upgrade their Mk tier.</li><li>Drop a machine onto another to stack them. Machines of the same type in a stack share one set of links. Drag the top block to move the whole stack, or drag any other block out to separate it (it keeps a copy of the links).</li><li>Click a link to remove it. Mergers need both inputs, so keep each line fed.</li><li>Progress saves in this browser. Machines only run while the game is open. Use Restart at the top to start a fresh game.</li></ul></div>`;
+ h+=`<div class="card" data-sec="build"><h2>Build</h2><p class="hint">A new machine starts as a blueprint. Link resources into it until it is full. Each extra copy costs more, and the Nexus level sets how many you can own.</p>`+Object.keys(DEFS).map(t=>{const d=DEFS[t],c=buildCost(t),locked=S.nl<d.nl,cap=slots(t),have=count(t),full=!locked&&have>=cap,nx=nextSlotLvl(t);
+  return`<div class="row"><div><div class="nm">${orb(d.out)}${d.name}${locked?'':`<span class="slot${full?' full':''}">${have} of ${cap}</span>`}</div><div class="sub">${d.kind==='conv'?Object.keys(d.in).map(r=>RES[r].name).join(' + ')+' → '+RES[d.out].name:'Gathers '+rname(d.out)}</div>${locked?`<span class="sub">Needs Nexus level ${d.nl}</span>`:full?`<span class="sub">${nx?`More slots at Nexus level ${nx}`:'All slots used'}</span>`:needChips(c)}</div>
+  <button data-act="build" data-t="${t}" ${locked||full?'disabled':''}>Place</button></div>`}).join('')+`</div>`;
+ h+=`<div class="card" data-sec="quest"><h2>How to play</h2><ul class="help"><li>Drag from a machine's glowing right-hand dot onto another machine to link them.</li><li>New machines and Mk upgrades are fed by links. Once full, links they no longer need are removed for you.</li><li>The Nexus banks everything. Spend the bank on Nexus levels, which unlock new machines and Mk tiers.</li><li>To produce more, build more machines or upgrade their Mk tier. Each Nexus level adds machine slots, so once you are full, upgrade or save toward the next level.</li><li>Drop a machine onto another to stack them. Machines of the same type in a stack share one set of links. Drag the top block to move the whole stack, or drag any other block out to separate it (it keeps a copy of the links).</li><li>Click a link to remove it. Mergers need both inputs, so keep each line fed.</li><li>Progress saves in this browser. Machines only run while the game is open. Use Restart at the top to start a fresh game.</li></ul></div>`;
  return h}
 function renderSide(){if(busy)return;const h=sideHTML();if(h!==lastSide){lastSide=h;side.innerHTML=h}
  const Q=QUESTS[S.q],pt=Q?`Quest ${S.q+1}: <span>${Q.t}</span>`:'<span>All quests complete</span>';if(pill.innerHTML!==pt)pill.innerHTML=pt}
@@ -413,7 +418,7 @@ view.addEventListener('touchend',e=>{if(e.touches.length<2)pinch=null});
 
 function act(b){
  const a=b.dataset.act,n=sel&&byId(sel);if(a!=='del')armDel=null;
- if(a==='build'){const t=b.dataset.t;if(S.nl<DEFS[t].nl)return;const c=buildCost(t),p=freeSpot();
+ if(a==='build'){const t=b.dataset.t;if(S.nl<DEFS[t].nl||count(t)>=slots(t))return;const c=buildCost(t),p=freeSpot();
   const nn={id:'n'+S.seq++,type:t,x:p[0],y:p[1],lvl:1,tier:0,prog:0,out:0,inb:{},bp:{need:c,fed:{}}};S.nodes.push(nn);sel=nn.id;setTab(mob()?null:'inspect');renderNodes();renderLinks();toast(`${DEFS[t].name} blueprint placed. Link resources into it.`)}
  else if(a==='tier'&&n&&!n.up){const c=mkCost(n);if(c&&S.nl>=n.tier+2){n.up={need:{...c},fed:{}};renderNodes();toast(`Upgrade started. Link ${Object.keys(c).map(rname).join(' and ')} into the ${DEFS[n.type].name}.`)}}
  else if(a==='cancelup'&&n){n.up=null;pruneInputs(n);renderNodes();renderLinks()}
