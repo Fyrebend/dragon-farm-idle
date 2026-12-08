@@ -148,34 +148,36 @@ const DEFS={
  forge:{name:'Ember Forge',kind:'conv',in:{dust:1,flare:1},out:'ember',time:3.5,cost:{dust:150,frost:20},scale:1.9,nl:3},
  cauldron:{name:'Twilight Cauldron',kind:'conv',in:{frost:1,ember:1},out:'twilight',time:5,cost:{frost:60,ember:40},scale:2,nl:4}};
 // Mk upgrades: delivered into the machine's upgrade input. Mk II needs Nexus 2, Mk III Nexus 3, Mk IV Nexus 4
+// Base costs; each machine of the same type already upgraded to that tier makes the next one cost 1.6x more
 const TIERS={
- collector:[{frost:8},{ember:10},{twilight:5}],
- harvester:[{frost:10},{ember:12},{twilight:6}],
- condenser:[{ice:80},{ember:20},{twilight:10}],
- catcher:[{frost:20},{ember:15},{twilight:8}],
- forge:[{frost:30},{frost:60,flare:120},{twilight:12}],
- cauldron:[{frost:60,ember:60},{frost:150,ember:150},{frost:400,ember:400}]};
+ collector:[{frost:20},{ember:25},{twilight:12}],
+ harvester:[{frost:25},{ember:30},{twilight:15}],
+ condenser:[{ice:200},{ember:50},{twilight:25}],
+ catcher:[{frost:50},{ember:40},{twilight:20}],
+ forge:[{frost:75},{frost:150,flare:300},{twilight:30}],
+ cauldron:[{frost:150,ember:150},{frost:375,ember:375},{frost:1000,ember:1000}]};
+const MKSCALE=1.6;
 // Nexus level-ups: paid from the Nexus bank
 const NEXUS=[null,
- {cost:{dust:150,ice:50},gets:'Frost Condenser and Mk II upgrades'},
- {cost:{dust:500,frost:40},gets:'Flare Catcher, Ember Forge and Mk III upgrades'},
- {cost:{dust:1500,frost:100,ember:40},gets:'Twilight Cauldron and Mk IV upgrades'},
- {cost:{dust:5000,ember:150,twilight:80},gets:'A fully awakened Nexus (the end of this prototype)'}];
+ {cost:{dust:750,ice:250},gets:'Frost Condenser and Mk II upgrades'},
+ {cost:{dust:2500,ice:600,frost:200},gets:'Flare Catcher, Ember Forge and Mk III upgrades'},
+ {cost:{dust:7500,frost:500,ember:200},gets:'Twilight Cauldron and Mk IV upgrades'},
+ {cost:{dust:25000,ember:750,twilight:400},gets:'A fully awakened Nexus (the end of this prototype)'}];
 const MAXNL=5;
-const TM=[1,3,8,20],TN=['Mk I','Mk II','Mk III','Mk IV'],CAP=20,INCAP=10,NW=168,NH=92,XW=150,BW=1600,BH=1000;
+const TM=[1,2,4,8],TN=['Mk I','Mk II','Mk III','Mk IV'],CAP=20,INCAP=10,NW=168,NH=92,XW=150,BW=1600,BH=1000;
 const KEY='cosmic-alchemy-v2';
 const QUESTS=[
  {t:'Bank 30 stardust',h:'Your collector already sends stardust to the Nexus, which banks it. Give it a moment.',r:10,c:()=>(S.got.dust||0)>=30},
  {t:'Build a second Stardust Collector',h:'Place a blueprint from Build, then link your collector into it until it is full. Once it switches on, link it to the Nexus. More machines is how you produce more.',r:15,c:()=>live('collector')>=2},
  {t:'Build a Comet Harvester',h:'Comet ice is needed for the Nexus level-up and for frost essence.',r:20,c:()=>live('harvester')>=1},
- {t:'Raise the Nexus to level 2',h:'Tap the Nexus. Level-ups spend what is in its bank.',r:40,c:()=>S.nl>=2},
+ {t:'Raise the Nexus to level 2',h:'Tap the Nexus to see the cost. Level-ups spend what is in its bank, so build more machines to get there faster.',r:40,c:()=>S.nl>=2},
  {t:'Make your first frost essence',h:'Build a Frost Condenser, then link stardust and comet ice into it.',r:60,c:()=>(S.made.frost||0)>=1},
- {t:'Upgrade any machine to Mk II',h:'Start the upgrade from the machine, then link the material it asks for into it. It keeps working while you feed it. Mk II triples its speed.',r:80,c:()=>S.nodes.some(n=>n.tier>=1)},
- {t:'Raise the Nexus to level 3',h:'You will need frost essence in the Nexus bank for this one.',r:120,c:()=>S.nl>=3},
+ {t:'Upgrade any machine to Mk II',h:'Start the upgrade from the machine, then link the material it asks for into it. It keeps working while you feed it. Mk II doubles its speed.',r:80,c:()=>S.nodes.some(n=>n.tier>=1)},
+ {t:'Raise the Nexus to level 3',h:'This is a big one. You will need comet ice and frost essence banked, so grow every line first.',r:120,c:()=>S.nl>=3},
  {t:'Make 5 ember essence',h:'Build a Flare Catcher and an Ember Forge. The forge merges stardust with solar flares.',r:150,c:()=>(S.made.ember||0)>=5},
  {t:'Raise the Nexus to level 4',h:'Frost and ember essence both go into this level.',r:250,c:()=>S.nl>=4},
  {t:'Brew your first twilight potion',h:'The Twilight Cauldron merges frost and ember essence. If one line falls behind, it stalls.',r:400,c:()=>(S.made.twilight||0)>=1},
- {t:'Upgrade any machine to Mk IV',h:'Mk IV needs twilight potions and makes a machine 20 times faster than Mk I.',r:600,c:()=>S.nodes.some(n=>n.tier>=3)},
+ {t:'Upgrade any machine to Mk IV',h:'Mk IV needs twilight potions and makes a machine 8 times faster than Mk I.',r:600,c:()=>S.nodes.some(n=>n.tier>=3)},
  {t:'Fully awaken the Nexus (level 5)',h:'Keep every line balanced and keep upgrading.',r:0,c:()=>S.nl>=MAXNL}];
 
 const $=id=>document.getElementById(id);
@@ -196,6 +198,9 @@ const byId=id=>S.nodes.find(n=>n.id===id);
 const nex=n=>n.type==='nexus';
 const count=t=>S.nodes.filter(n=>n.type===t).length;
 const live=t=>S.nodes.filter(n=>n.type===t&&!n.bp).length;
+function mkCost(n){const base=TIERS[n.type][n.tier];if(!base)return null;
+ const k=S.nodes.filter(o=>o!==n&&o.type===n.type&&(o.tier>n.tier||(o.up&&o.tier===n.tier))).length,c={};
+ for(const r in base)c[r]=Math.ceil(base[r]*Math.pow(MKSCALE,k));return c}
 const mult=n=>TM[n.tier];
 const rate=n=>mult(n)/DEFS[n.type].time;
 function fmt(v){v=Math.floor(v);if(v<1e4)return v.toLocaleString('en-US');const u=['K','M','B','T'];let i=-1;while(v>=1000&&i<3){v/=1000;i++}return v.toFixed(v<100?1:0)+u[i]}
@@ -320,7 +325,7 @@ function sideHTML(){
   h+=`<div class="card" data-sec="inspect"><h2>${d.name} blueprint</h2><p class="hint">Feed it everything below and it switches on. ${makers(n.bp)}</p><dl class="stats">${Object.keys(n.bp.need).map(r=>`<dt>${RES[r].name}</dt><dd>${fmt(Math.min(n.bp.fed[r]||0,n.bp.need[r]))} / ${fmt(n.bp.need[r])}</dd>`).join('')}</dl>
   <button class="wide danger" data-act="del"><span>${armDel===n.id?'Press again to scrap it':'Scrap blueprint'}</span><span class="sub">delivered resources are lost</span></button></div>`}
  else if(n){
-  const d=DEFS[n.type],tc=TIERS[n.type][n.tier],need=n.tier+2;
+  const d=DEFS[n.type],tc=mkCost(n),need=n.tier+2;
   let mk='';
   if(n.up)mk=`<div class="job-box"><strong>Upgrading to ${TN[n.tier+1]}</strong><p class="hint">Keeps working while you feed it. ${makers(n.up)}</p><dl class="stats">${Object.keys(n.up.need).map(r=>`<dt>${RES[r].name}</dt><dd>${fmt(Math.min(n.up.fed[r]||0,n.up.need[r]))} / ${fmt(n.up.need[r])}</dd>`).join('')}</dl><button class="wide off" data-act="cancelup"><span>Cancel upgrade</span><span class="sub">delivered resources are lost</span></button></div>`;
   else if(!tc)mk='<p class="hint">Highest Mk reached.</p>';
@@ -365,7 +370,7 @@ function act(b){
  const a=b.dataset.act,n=sel&&byId(sel);if(a!=='del')armDel=null;
  if(a==='build'){const t=b.dataset.t;if(S.nl<DEFS[t].nl)return;const c=buildCost(t),p=freeSpot();
   const nn={id:'n'+S.seq++,type:t,x:p[0],y:p[1],lvl:1,tier:0,prog:0,out:0,inb:{},bp:{need:c,fed:{}}};S.nodes.push(nn);sel=nn.id;setTab(mob()?null:'inspect');renderNodes();renderLinks();toast(`${DEFS[t].name} blueprint placed. Link resources into it.`)}
- else if(a==='tier'&&n&&!n.up){const c=TIERS[n.type][n.tier];if(c&&S.nl>=n.tier+2){n.up={need:{...c},fed:{}};renderNodes();toast(`Upgrade started. Link ${Object.keys(c).map(rname).join(' and ')} into the ${DEFS[n.type].name}.`)}}
+ else if(a==='tier'&&n&&!n.up){const c=mkCost(n);if(c&&S.nl>=n.tier+2){n.up={need:{...c},fed:{}};renderNodes();toast(`Upgrade started. Link ${Object.keys(c).map(rname).join(' and ')} into the ${DEFS[n.type].name}.`)}}
  else if(a==='cancelup'&&n){n.up=null;S.links=S.links.filter(l=>{if(l.b!==n.id)return true;const d=DEFS[n.type],s=byId(l.a);return s&&d.kind==='conv'&&d.in[DEFS[s.type].out]});renderNodes();renderLinks()}
  else if(a==='nexus'){const nx=NEXUS[S.nl];if(nx&&afford(nx.cost)){pay(nx.cost);S.nl++;toast(`Nexus reached level ${S.nl}`)}}
  else if(a==='del'&&n){if(armDel!==n.id)armDel=n.id;else{detach(n);layout();S.nodes=S.nodes.filter(x=>x!==n);S.links=S.links.filter(l=>l.a!==n.id&&l.b!==n.id);sel=null;armDel=null;renderNodes();renderLinks()}}
