@@ -25,11 +25,12 @@ h1{font:700 22px/1 Cinzel,serif;margin:0;color:var(--gold)}
 .view{position:relative;overflow:auto;min-height:0;background:radial-gradient(ellipse at 30% 20%,rgba(120,80,220,.18),transparent 55%),radial-gradient(ellipse at 80% 80%,rgba(40,120,200,.14),transparent 50%),var(--bg)}
 #board{position:relative;width:1600px;height:1000px;background-image:radial-gradient(1px 1px at 20px 30px,#fff8,transparent),radial-gradient(1px 1px at 140px 90px,#fff6,transparent),radial-gradient(1.5px 1.5px at 260px 170px,#fffa,transparent),radial-gradient(1px 1px at 330px 40px,#fff5,transparent),radial-gradient(rgba(190,180,255,.07) 1px,transparent 1.5px);background-size:400px 240px,400px 240px,400px 240px,400px 240px,40px 40px}
 #links{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
-.lk .l{fill:none;stroke:var(--c);stroke-opacity:.38;stroke-width:2.5}
+.lk .l{fill:none;stroke:var(--c);stroke-opacity:.16;stroke-width:2;transition:stroke-opacity .2s}
+.lk.hot .l{stroke-opacity:.75;stroke-width:2.5}
 .lk .hit{fill:none;stroke:transparent;stroke-width:18;pointer-events:stroke;cursor:pointer}
 .lk:hover .l{stroke:#ff6b8a;stroke-opacity:.9}
 #tmp{fill:none;stroke:var(--gold);stroke-width:2;stroke-dasharray:6 6}
-.node{position:absolute;width:168px;height:92px;border-radius:14px;background:linear-gradient(#1c2158,#141846);border:1px solid var(--line);box-shadow:0 10px 24px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.08);padding:9px 14px 8px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.node{position:absolute;width:184px;height:66px;border-radius:14px;background:linear-gradient(#1c2158,#141846);border:1px solid var(--line);box-shadow:0 10px 24px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.08);padding:10px 14px 0;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
 .node.sel{border-color:var(--gold);box-shadow:0 0 0 2px rgba(245,200,107,.35),0 10px 24px rgba(0,0,0,.45)}
 .node.drop{outline:2px dashed var(--gold);outline-offset:4px}
 .node.sp{border-top-left-radius:0;border-top-right-radius:0;border-top-color:rgba(190,180,255,.08)}
@@ -39,16 +40,21 @@ h1{font:700 22px/1 Cinzel,serif;margin:0;color:var(--gold)}
 .node.dragging{z-index:5;box-shadow:0 18px 36px rgba(0,0,0,.6)}
 .node.snapT{box-shadow:0 -4px 0 0 var(--gold),0 -10px 20px rgba(245,200,107,.4)}
 .node.snapB{box-shadow:0 4px 0 0 var(--gold),0 10px 20px rgba(245,200,107,.4)}
-.t{display:flex;gap:8px;align-items:center;font-weight:800;font-size:13px;line-height:1.15}
+.t{display:flex;gap:7px;align-items:center;font-weight:800;font-size:13px;line-height:1.2}
+.nmx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tb{flex:none;font-size:10.5px;font-weight:800;color:#0b0f28;background:var(--c);border-radius:6px;padding:1px 5px}
+.cnt{flex:none;font-size:11.5px;font-weight:800;color:var(--gold);background:rgba(245,200,107,.12);border:1px solid rgba(245,200,107,.35);border-radius:999px;padding:0 6px}
+.tb:empty,.cnt:empty{display:none}
+.node.gm .port{display:none}
 .orb{width:14px;height:14px;border-radius:50%;flex:none;display:inline-block;background:radial-gradient(circle at 35% 30%,#fff,var(--c) 45%,color-mix(in srgb,var(--c),#000 45%));box-shadow:0 0 9px var(--c)}
 .m{font-size:12px;color:var(--mut);margin-top:3px;display:flex;justify-content:space-between;gap:6px;white-space:nowrap}
-.bar{height:5px;border-radius:3px;background:rgba(255,255,255,.08);margin-top:6px;overflow:hidden}
+.bar{height:5px;border-radius:3px;background:rgba(255,255,255,.08);margin-top:9px;overflow:hidden}
 .bar i{display:block;height:100%;width:0;background:var(--c)}
-.st{font-size:11.5px;color:var(--mut);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st{font-size:11.5px;color:var(--mut);margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .st.warn{color:#ffb37a}
-.port{position:absolute;right:-9px;top:37px;width:18px;height:18px;border-radius:50%;background:var(--c);border:3px solid #0b0f28;box-shadow:0 0 12px var(--c);cursor:crosshair;touch-action:none}
+.port{position:absolute;right:-9px;top:24px;width:18px;height:18px;border-radius:50%;background:var(--c);border:3px solid #0b0f28;box-shadow:0 0 12px var(--c);cursor:crosshair;touch-action:none}
 .port::after{content:'';position:absolute;inset:-10px}
-.inp{position:absolute;left:-6px;top:40px;width:12px;height:12px;border-radius:50%;background:#2c3274;border:2px solid #0b0f28}
+.inp{position:absolute;left:-6px;top:27px;width:12px;height:12px;border-radius:50%;background:#2c3274;border:2px solid #0b0f28}
 .node.nexus{width:150px;height:150px;border-radius:50%;display:grid;place-items:center;text-align:center;padding:0;background:radial-gradient(circle at 40% 35%,#3d3180,#171a4c 70%);border-color:rgba(245,200,107,.5);box-shadow:0 0 60px rgba(245,200,107,.18),0 10px 24px rgba(0,0,0,.5)}
 .nexus .inp{top:69px}
 .nt{font:700 18px/1 Cinzel,serif;color:var(--gold)}.ns{font-size:12px;color:var(--mut);margin-top:6px;line-height:1.3}
@@ -114,7 +120,7 @@ aside[data-tab=quest] [data-sec=quest],aside[data-tab=build] [data-sec=build],as
  .pill{display:block;position:absolute;top:10px;left:10px;right:66px;z-index:4;text-align:left;font-size:13px;font-weight:700;min-height:44px;padding:6px 12px;border-radius:12px;background:rgba(26,30,74,.92);backdrop-filter:blur(6px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .pill span{color:var(--gold)}
  .toasts{bottom:auto;top:118px}
- .node .port{width:22px;height:22px;right:-11px;top:35px}
+ .node .port{width:22px;height:22px;right:-11px;top:22px}
 }
 @media(max-width:500px){header{padding:8px 10px;gap:8px;flex-wrap:nowrap}.tag,.gold span:first-of-type{display:none}h1{font-size:16px;white-space:nowrap}.gold{gap:6px}.gold b{font-size:17px}.back{font-size:0;padding:10px 4px}.back::before{content:'←';font-size:18px}.restart{padding:4px 9px;font-size:12px;min-height:34px}}
 </style></head><body>
@@ -141,12 +147,12 @@ const RES={
  twilight:{name:'Twilight potion',c:'#c39bff'}};
 // Machines: build cost is delivered into a blueprint; each extra copy costs more (scale)
 const DEFS={
- collector:{name:'Stardust Collector',kind:'prod',out:'dust',time:1.6,cost:{dust:15},scale:1.6,nl:1},
- harvester:{name:'Comet Harvester',kind:'prod',out:'ice',time:2.2,cost:{dust:40},scale:1.7,nl:1},
- condenser:{name:'Frost Condenser',kind:'conv',in:{dust:1,ice:1},out:'frost',time:3,cost:{dust:60,ice:30},scale:1.8,nl:2},
- catcher:{name:'Flare Catcher',kind:'prod',out:'flare',time:2.8,cost:{dust:120,frost:10},scale:1.8,nl:3},
- forge:{name:'Ember Forge',kind:'conv',in:{dust:1,flare:1},out:'ember',time:3.5,cost:{dust:150,frost:20},scale:1.9,nl:3},
- cauldron:{name:'Twilight Cauldron',kind:'conv',in:{frost:1,ember:1},out:'twilight',time:5,cost:{frost:60,ember:40},scale:2,nl:4}};
+ collector:{short:'Collector',name:'Stardust Collector',kind:'prod',out:'dust',time:1.6,cost:{dust:15},scale:1.6,nl:1},
+ harvester:{short:'Harvester',name:'Comet Harvester',kind:'prod',out:'ice',time:2.2,cost:{dust:40},scale:1.7,nl:1},
+ condenser:{short:'Condenser',name:'Frost Condenser',kind:'conv',in:{dust:1,ice:1},out:'frost',time:3,cost:{dust:60,ice:30},scale:1.8,nl:2},
+ catcher:{short:'Flare Catcher',name:'Flare Catcher',kind:'prod',out:'flare',time:2.8,cost:{dust:120,frost:10},scale:1.8,nl:3},
+ forge:{short:'Ember Forge',name:'Ember Forge',kind:'conv',in:{dust:1,flare:1},out:'ember',time:3.5,cost:{dust:150,frost:20},scale:1.9,nl:3},
+ cauldron:{short:'Cauldron',name:'Twilight Cauldron',kind:'conv',in:{frost:1,ember:1},out:'twilight',time:5,cost:{frost:60,ember:40},scale:2,nl:4}};
 // Mk upgrades: delivered into the machine's upgrade input. Mk II needs Nexus 2, Mk III Nexus 3, Mk IV Nexus 4
 // Base costs; each machine of the same type already upgraded to that tier makes the next one cost 1.6x more
 const TIERS={
@@ -164,7 +170,7 @@ const NEXUS=[null,
  {cost:{dust:7500,frost:500,ember:200},gets:'Twilight Cauldron and Mk IV upgrades'},
  {cost:{dust:25000,ember:750,twilight:400},gets:'A fully awakened Nexus (the end of this prototype)'}];
 const MAXNL=5;
-const TM=[1,2,4,8],TN=['Mk I','Mk II','Mk III','Mk IV'],CAP=20,INCAP=10,NW=168,NH=92,XW=150,BW=1600,BH=1000;
+const TM=[1,2,4,8],TN=['Mk I','Mk II','Mk III','Mk IV'],CAP=20,INCAP=10,NW=184,NH=66,XW=150,BW=1600,BH=1000;
 const KEY='cosmic-alchemy-v2';
 const QUESTS=[
  {t:'Bank 30 stardust',h:'Your collector already sends stardust to the Nexus, which banks it. Give it a moment.',r:10,c:()=>(S.got.dust||0)>=30},
@@ -209,6 +215,25 @@ const has=(k,v)=>(S.bank[k]||0)>=v;
 const afford=c=>Object.entries(c).every(([k,v])=>has(k,v));
 function pay(c){for(const k in c)S.bank[k]-=c[k]}
 // A delivery job is a blueprint (n.bp) or an upgrade in progress (n.up): {need:{}, fed:{}}
+// Groups: consecutive same-type machines in a stack share links. Links always point at a group's leader (its top block)
+let G={lead:{},mem:{}};
+function recomputeGroups(){G={lead:{},mem:{}};
+ for(const n of S.nodes){if(nex(n)){G.lead[n.id]=n.id;G.mem[n.id]=[n];continue}if(n.p)continue;let cur=null;
+  for(const c of chain(n)){const L=cur&&byId(cur);if(L&&!c.bp&&!L.bp&&L.type===c.type){G.lead[c.id]=cur;G.mem[cur].push(c)}else{cur=c.id;G.lead[c.id]=cur;G.mem[cur]=[c]}}}}
+const lead=id=>G.lead[id]||id;
+const mem=id=>G.mem[lead(id)]||[byId(id)].filter(Boolean);
+function normLinks(){const seen=new Set();
+ S.links=S.links.filter(l=>byId(l.a)&&byId(l.b)).map(l=>({id:l.id,a:lead(l.a),b:lead(l.b)})).filter(l=>{if(l.a===l.b)return false;const k=l.a+'>'+l.b;if(seen.has(k))return false;seen.add(k);return true})}
+// run a stack change; each new group inherits the links of every old group its machines came from
+function restructure(fn){
+ const old={};for(const k in G.mem)old[k]=G.mem[k].map(n=>n.id);
+ fn();layout();recomputeGroups();
+ const ex=id=>old[id]?[...new Set(old[id].filter(i=>byId(i)).map(lead))]:(byId(id)?[lead(id)]:[]);
+ const out=[];for(const l of S.links)for(const a of ex(l.a))for(const b of ex(l.b))out.push({id:'l'+S.seq++,a,b});
+ S.links=out;normLinks()}
+// drop links into a machine's group that nothing in the group can use any more
+function pruneInputs(n){const L=lead(n.id),d=DEFS[n.type],ms=mem(n.id);
+ S.links=S.links.filter(l=>{if(l.b!==L)return true;const src=byId(l.a);if(!src)return false;const r=DEFS[src.type].out;return(d.kind==='conv'&&d.in[r])||ms.some(m=>m.bp?wants(m.bp,r):wants(m.up,r))})}
 const job=n=>n.bp||n.up;
 const wants=(j,r)=>j&&j.need[r]&&(j.fed[r]||0)<j.need[r];
 const jobDone=j=>Object.keys(j.need).every(r=>(j.fed[r]||0)>=j.need[r]);
@@ -231,9 +256,7 @@ function finish(n){
  const d=DEFS[n.type];
  if(n.bp){n.bp=null;toast(`${d.name} is built and running`)}
  else if(n.up){n.up=null;n.tier++;toast(`${d.name} is now ${TN[n.tier]}`)}
- // drop feeding links this machine has no other use for
- S.links=S.links.filter(l=>{if(l.b!==n.id)return true;const a=byId(l.a);return a&&d.kind==='conv'&&d.in[DEFS[a.type].out]});
- dirty=true}
+ pruneInputs(n);dirty=true}
 function pulse(l,r){const now=performance.now();if(reduce||now-(lastP.get(l.id)||0)<260)return;lastP.set(l.id,now);pulses.push({l:l.id,r,t:0})}
 
 function step(dt,vis){
@@ -250,21 +273,25 @@ function step(dt,vis){
    else{n.prog+=dt*m/d.time;while(n.prog>=1&&n.out<CAP&&ready()){for(const r in d.in)n.inb[r]-=d.in[r];n.out++;n.prog--;S.made[d.out]=(S.made[d.out]||0)+1}if(!ready())n.prog=Math.min(n.prog,.99)}
   }}
  for(const n of S.nodes){
-  if(nex(n)||n.bp)continue;const ls=S.links.filter(l=>l.a===n.id);
-  if(!ls.length){if(!n.st){n.st='Not linked yet';n.warn=true}continue}
-  if(!n.out)continue;const r=DEFS[n.type].out;let i=n.rr||0,fails=0;
-  while(n.out>0&&fails<ls.length){const l=ls[i%ls.length];i++;const t=byId(l.b);if(t&&accepts(t,r)){give(t,r);n.out--;fails=0;if(vis)pulse(l,r)}else fails++}
+  if(nex(n)||n.bp||lead(n.id)!==n.id)continue;const ms=mem(n.id),ls=S.links.filter(l=>l.a===n.id);
+  if(!ls.length){for(const m of ms)if(!m.st){m.st='Not linked yet';m.warn=true}continue}
+  let total=0;for(const m of ms)total+=m.out;if(!total)continue;
+  const r=DEFS[n.type].out;let i=n.rr||0,fails=0;
+  while(total>0&&fails<ls.length){const l=ls[i%ls.length];i++;
+   let t=null,lo=1e9;for(const m of mem(l.b))if(accepts(m,r)){const v=m.inb?(m.inb[r]||0):0;if(v<lo){lo=v;t=m}}
+   if(t){const src=ms.find(m=>m.out>0);src.out--;total--;give(t,r);fails=0;if(vis)pulse(l,r)}else fails++}
   n.rr=i%ls.length}}
 
 function nodeHTML(n){
  if(nex(n))return`<div class="node nexus" data-id="${n.id}" style="left:${n.x}px;top:${n.y}px"><div class="inp"></div><div><div class="nt">Nexus</div><div class="ns">Level <span class="nlv"></span><br>banks what arrives</div></div></div>`;
  const d=DEFS[n.type];
- return`<div class="node${n.bp?' bp':''}" data-id="${n.id}" style="--c:${RES[d.out].c};left:${n.x}px;top:${n.y}px">${d.kind==='conv'||n.bp||n.up?`<div class="inp${n.bp||n.up?' job':''}"></div>`:''}<div class="t"><span class="orb"></span>${d.name}</div><div class="m"><span class="tl"></span><span class="rt"></span></div><div class="bar"><i></i></div><div class="st"></div>${n.bp?'':'<div class="port" title="Drag to link"></div>'}</div>`}
+ return`<div class="node${n.bp?' bp':''}" data-id="${n.id}" style="--c:${RES[d.out].c};left:${n.x}px;top:${n.y}px">${d.kind==='conv'||n.bp||n.up?`<div class="inp${n.bp||n.up?' job':''}"></div>`:''}<div class="t"><span class="orb"></span><span class="nmx">${d.short}</span><span class="tb"></span><span class="cnt"></span></div><div class="bar"><i></i></div><div class="st"></div>${n.bp?'':'<div class="port" title="Drag to link"></div>'}</div>`}
 function renderNodes(){
- board.querySelectorAll('.node').forEach(e=>e.remove());board.insertAdjacentHTML('beforeend',S.nodes.map(nodeHTML).join(''));els={};
- for(const e of board.querySelectorAll('.node'))els[e.dataset.id]={el:e,bar:e.querySelector('.bar i'),st:e.querySelector('.st'),tl:e.querySelector('.tl'),rt:e.querySelector('.rt'),nlv:e.querySelector('.nlv')};
+ recomputeGroups();board.querySelectorAll('.node').forEach(e=>e.remove());board.insertAdjacentHTML('beforeend',S.nodes.map(nodeHTML).join(''));els={};
+ for(const e of board.querySelectorAll('.node'))els[e.dataset.id]={el:e,bar:e.querySelector('.bar i'),st:e.querySelector('.st'),tb:e.querySelector('.tb'),cnt:e.querySelector('.cnt'),nlv:e.querySelector('.nlv')};
  markSel();styleStacks()}
-function markSel(){for(const id in els)els[id].el.classList.toggle('sel',id===sel)}
+function markSel(){for(const id in els)els[id].el.classList.toggle('sel',id===sel);hotLinks()}
+function hotLinks(){const L=sel&&byId(sel)?lead(sel):null;for(const g of lg.querySelectorAll('.lk'))g.classList.toggle('hot',!!L&&(g.dataset.a===L||g.dataset.b===L))}
 const child=n=>S.nodes.find(c=>c.p===n.id);
 function chain(n){const a=[n];let c;while((c=child(a[a.length-1]))&&a.length<60)a.push(c);return a}
 function detach(n){const c=child(n);if(c){c.p=n.p||null;if(!n.p){c.x=n.x;c.y=n.y}}n.p=null}
@@ -275,19 +302,19 @@ function insertChain(ch,t,below){const a=ch[0],b=ch[ch.length-1];
 function layout(){
  for(const n of S.nodes){if(n.p&&!byId(n.p))n.p=null}
  for(const n of S.nodes){if(nex(n)||n.p)continue;const ch=chain(n);n.y=Math.min(n.y,BH-ch.length*NH-4);ch.forEach((c,i)=>{c.x=n.x;c.y=n.y+i*NH})}}
-function styleStacks(){for(const n of S.nodes){const e=els[n.id];if(!e||nex(n))continue;e.el.classList.toggle('sp',!!n.p);e.el.classList.toggle('sc',!!child(n))}}
+function styleStacks(){for(const n of S.nodes){const e=els[n.id];if(!e||nex(n))continue;e.el.classList.toggle('sp',!!n.p);e.el.classList.toggle('sc',!!child(n));e.el.classList.toggle('gm',lead(n.id)!==n.id)}}
 function posAll(){for(const n of S.nodes){const e=els[n.id];if(e){e.el.style.left=n.x+'px';e.el.style.top=n.y+'px'}}}
 let snapEl=null;
 function clearSnap(){if(snapEl)snapEl.classList.remove('snapT','snapB');snapEl=null}
 function updateNodes(){
  for(const n of S.nodes){const e=els[n.id];if(!e)continue;
   if(nex(n)){if(e.nlv.textContent!=String(S.nl))e.nlv.textContent=S.nl;continue}
-  const d=DEFS[n.type],r=rate(n);
-  if(n.bp){e.bar.style.width=jobFrac(n.bp)*100+'%';e.tl.textContent='Blueprint';e.rt.textContent=Math.floor(jobFrac(n.bp)*100)+'%'}
-  else{e.bar.style.width=(r>6?100:Math.min(1,n.prog)*100)+'%';e.tl.textContent=TN[n.tier];e.rt.textContent=(r<10?r.toFixed(2):r.toFixed(1))+'/s'}
+  const r=rate(n),tb=n.bp?'':['','II','III','IV'][n.tier],k=lead(n.id)===n.id?mem(n.id).length:1,ct=k>1?'×'+k:'';
+  if(e.tb.textContent!==tb)e.tb.textContent=tb;if(e.cnt.textContent!==ct)e.cnt.textContent=ct;
+  e.bar.style.width=(n.bp?jobFrac(n.bp):r>6?1:Math.min(1,n.prog))*100+'%';
   let s=n.st,cls='';
   if(!n.bp&&n.up){s='Upgrading · '+jobText(n.up);cls='job'}
-  else if(!s)s=d.kind==='conv'?Object.keys(d.in).map(k=>`${n.inb[k]||0} ${RES[k].name.split(' ')[0].toLowerCase()}`).join(' · '):'Gathering '+RES[d.out].name.toLowerCase();
+  else if(!n.warn&&!n.bp)s='';
   if(n.bp)cls='job';
   if(e.st.textContent!==s)e.st.textContent=s;e.st.classList.toggle('warn',!!n.warn&&!cls);e.st.classList.toggle('job',!!cls)}}
 
@@ -296,11 +323,12 @@ const portIn=n=>nex(n)?[n.x,n.y+XW/2]:[n.x,n.y+NH/2];
 function curve([sx,sy],[tx,ty]){const dx=Math.max(40,Math.abs(tx-sx)/2);return`M${sx} ${sy}C${sx+dx} ${sy},${tx-dx} ${ty},${tx} ${ty}`}
 function renderLinks(){
  lg.innerHTML=S.links.map(l=>{const a=byId(l.a),b=byId(l.b);if(!a||!b)return'';const dd=curve(portOut(a),portIn(b));
-  return`<g class="lk" data-l="${l.id}" style="--c:${RES[DEFS[a.type].out].c}"><path class="l" d="${dd}"/><path class="hit" d="${dd}"><title>Click to remove link</title></path></g>`}).join('');
- paths={};for(const g of lg.querySelectorAll('.lk')){const p=g.querySelector('.l');paths[g.dataset.l]={p,len:p.getTotalLength()}}}
+  return`<g class="lk" data-l="${l.id}" data-a="${l.a}" data-b="${l.b}" style="--c:${RES[DEFS[a.type].out].c}"><path class="l" d="${dd}"/><path class="hit" d="${dd}"><title>Click to remove link</title></path></g>`}).join('');
+ paths={};for(const g of lg.querySelectorAll('.lk')){const p=g.querySelector('.l');paths[g.dataset.l]={p,len:p.getTotalLength(),g}}
+ hotLinks()}
 function drawPulses(dt){
  pulses=pulses.filter(p=>(p.t+=dt/.75)<1&&paths[p.l]);
- pg.innerHTML=pulses.map(p=>{const q=paths[p.l],pt=q.p.getPointAtLength(q.len*p.t),o=Math.sin(p.t*Math.PI);
+ pg.innerHTML=pulses.map(p=>{const q=paths[p.l],pt=q.p.getPointAtLength(q.len*p.t),o=Math.sin(p.t*Math.PI)*(q.g.classList.contains('hot')?1:.4);
   return`<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="9" fill="${RES[p.r].c}" opacity="${(o*.18).toFixed(2)}"/><circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="4" fill="${RES[p.r].c}" opacity="${o.toFixed(2)}"/>`}).join('')}
 
 const orb=r=>`<span class="orb" style="--c:${RES[r].c}"></span>`;
@@ -333,13 +361,14 @@ function sideHTML(){
   else mk=`<button class="wide" data-act="tier"><span>Start ${TN[n.tier+1]} upgrade (×${TM[n.tier+1]/TM[n.tier]} speed)</span>${needChips(tc)}</button>`;
   h+=`<div class="card" data-sec="inspect"><h2>${d.name}</h2><dl class="stats"><dt>Tier</dt><dd>${TN[n.tier]}</dd><dt>Speed</dt><dd>${rate(n).toFixed(2)} per second</dd>
   <dt>Recipe</dt><dd>${d.kind==='conv'?Object.keys(d.in).map(r=>RES[r].name).join(' + ')+' → ':''}${RES[d.out].name}</dd></dl>
+  ${mem(n.id).length>1?`<p class="hint">Part of a stack of ${mem(n.id).length}. They share links, together making ${mem(n.id).reduce((a,m)=>a+rate(m),0).toFixed(2)} per second.</p>`:''}
   ${mk}
   <button class="wide danger" data-act="del"><span>${armDel===n.id?'Press again to remove':'Remove machine'}</span><span class="sub">no refund</span></button></div>`}
  else h+=`<div class="card mob" data-sec="inspect"><h2>Nothing selected</h2><p class="hint">Tap a machine or the Nexus on the board to inspect and upgrade it.</p></div>`;
  h+=`<div class="card" data-sec="build"><h2>Build</h2><p class="hint">A new machine starts as a blueprint. Link resources into it until it is full. Each extra copy costs more.</p>`+Object.keys(DEFS).map(t=>{const d=DEFS[t],c=buildCost(t),locked=S.nl<d.nl;
   return`<div class="row"><div><div class="nm">${orb(d.out)}${d.name}</div><div class="sub">${d.kind==='conv'?Object.keys(d.in).map(r=>RES[r].name).join(' + ')+' → '+RES[d.out].name:'Gathers '+rname(d.out)}</div>${locked?`<span class="sub">Needs Nexus level ${d.nl}</span>`:needChips(c)}</div>
   <button data-act="build" data-t="${t}" ${locked?'disabled':''}>Place</button></div>`}).join('')+`</div>`;
- h+=`<div class="card" data-sec="quest"><h2>How to play</h2><ul class="help"><li>Drag from a machine's glowing right-hand dot onto another machine to link them.</li><li>New machines and Mk upgrades are fed by links. Once full, links they no longer need are removed for you.</li><li>The Nexus banks everything. Spend the bank on Nexus levels, which unlock new machines and Mk tiers.</li><li>To produce more, build more machines or upgrade their Mk tier.</li><li>Drop a machine onto another to stack them. Drag the top block to move the whole stack, or drag any other block out to separate it.</li><li>Click a link to remove it. Mergers need both inputs, so keep each line fed.</li><li>Progress saves in this browser. Machines only run while the game is open. Use Restart at the top to start a fresh game.</li></ul></div>`;
+ h+=`<div class="card" data-sec="quest"><h2>How to play</h2><ul class="help"><li>Drag from a machine's glowing right-hand dot onto another machine to link them.</li><li>New machines and Mk upgrades are fed by links. Once full, links they no longer need are removed for you.</li><li>The Nexus banks everything. Spend the bank on Nexus levels, which unlock new machines and Mk tiers.</li><li>To produce more, build more machines or upgrade their Mk tier.</li><li>Drop a machine onto another to stack them. Machines of the same type in a stack share one set of links. Drag the top block to move the whole stack, or drag any other block out to separate it (it keeps a copy of the links).</li><li>Click a link to remove it. Mergers need both inputs, so keep each line fed.</li><li>Progress saves in this browser. Machines only run while the game is open. Use Restart at the top to start a fresh game.</li></ul></div>`;
  return h}
 function renderSide(){if(busy)return;const h=sideHTML();if(h!==lastSide){lastSide=h;side.innerHTML=h}
  const Q=QUESTS[S.q],pt=Q?`Quest ${S.q+1}: <span>${Q.t}</span>`:'<span>All quests complete</span>';if(pill.innerHTML!==pt)pill.innerHTML=pt}
@@ -371,9 +400,9 @@ function act(b){
  if(a==='build'){const t=b.dataset.t;if(S.nl<DEFS[t].nl)return;const c=buildCost(t),p=freeSpot();
   const nn={id:'n'+S.seq++,type:t,x:p[0],y:p[1],lvl:1,tier:0,prog:0,out:0,inb:{},bp:{need:c,fed:{}}};S.nodes.push(nn);sel=nn.id;setTab(mob()?null:'inspect');renderNodes();renderLinks();toast(`${DEFS[t].name} blueprint placed. Link resources into it.`)}
  else if(a==='tier'&&n&&!n.up){const c=mkCost(n);if(c&&S.nl>=n.tier+2){n.up={need:{...c},fed:{}};renderNodes();toast(`Upgrade started. Link ${Object.keys(c).map(rname).join(' and ')} into the ${DEFS[n.type].name}.`)}}
- else if(a==='cancelup'&&n){n.up=null;S.links=S.links.filter(l=>{if(l.b!==n.id)return true;const d=DEFS[n.type],s=byId(l.a);return s&&d.kind==='conv'&&d.in[DEFS[s.type].out]});renderNodes();renderLinks()}
+ else if(a==='cancelup'&&n){n.up=null;pruneInputs(n);renderNodes();renderLinks()}
  else if(a==='nexus'){const nx=NEXUS[S.nl];if(nx&&afford(nx.cost)){pay(nx.cost);S.nl++;toast(`Nexus reached level ${S.nl}`)}}
- else if(a==='del'&&n){if(armDel!==n.id)armDel=n.id;else{detach(n);layout();S.nodes=S.nodes.filter(x=>x!==n);S.links=S.links.filter(l=>l.a!==n.id&&l.b!==n.id);sel=null;armDel=null;renderNodes();renderLinks()}}
+ else if(a==='del'&&n){if(armDel!==n.id)armDel=n.id;else{restructure(()=>{detach(n);S.nodes=S.nodes.filter(x=>x!==n)});sel=null;armDel=null;renderNodes();renderLinks()}}
  tick();renderSide()}
 side.addEventListener('pointerdown',e=>{const b=e.target.closest('button[data-act]');if(b&&!b.disabled&&e.pointerType==='mouse'&&e.button===0){e.preventDefault();act(b)}});
 side.addEventListener('click',e=>{const b=e.target.closest('button[data-act]');if(b&&!b.disabled&&(e.pointerType!=='mouse'||e.detail===0))act(b)});
@@ -387,10 +416,10 @@ function freeSpot(){
 function bpos(e){const r=board.getBoundingClientRect();return[(e.clientX-r.left)/z,(e.clientY-r.top)/z]}
 function nodeAt(e){const el=document.elementFromPoint(e.clientX,e.clientY);return el&&el.closest('.node')}
 function tryLink(a,b){
- if(!a||!b||a===b)return;const src=byId(a),t=byId(b);if(!src||!t||nex(src)||src.bp)return;
+ if(!a||!b)return;a=lead(a);b=lead(b);if(a===b)return;const src=byId(a),t=byId(b);if(!src||!t||nex(src)||src.bp)return;
  if(S.links.some(l=>l.a===a&&l.b===b))return toast('Those are already linked');
  const r=DEFS[src.type].out;
- if(!couldUse(t,r))return toast(t.bp?`This blueprint does not need ${rname(r)}`:`${DEFS[t.type].name} does not use ${rname(r)}`);
+ if(!mem(b).some(m=>couldUse(m,r)))return toast(t.bp?`This blueprint does not need ${rname(r)}`:`${DEFS[t.type].name} does not use ${rname(r)}`);
  if(S.links.some(l=>l.a===b&&l.b===a))return toast('That would make a loop');
  S.links.push({id:'l'+S.seq++,a,b});renderLinks()}
 
@@ -406,7 +435,7 @@ window.addEventListener('pointermove',e=>{
  if(!drag)return;
  if(drag.k==='move'){const dx=(e.clientX-drag.sx)/z,dy=(e.clientY-drag.sy)/z;if(Math.abs(dx)+Math.abs(dy)>4)drag.moved=true;if(!drag.moved)return;
   const n=drag.n;
-  if(!drag.set){if(n.p){detach(n);layout();posAll()}drag.set=nex(n)?[n]:chain(n);drag.ox=n.x;drag.oy=n.y;drag.set.forEach(c=>els[c.id].el.classList.add('dragging'));styleStacks()}
+  if(!drag.set){if(n.p){restructure(()=>detach(n));posAll();styleStacks()}drag.set=nex(n)?[n]:chain(n);drag.ox=n.x;drag.oy=n.y;drag.set.forEach(c=>els[c.id].el.classList.add('dragging'));styleStacks()}
   const set=drag.set,w=nex(n)?XW:NW,h=nex(n)?XW:NH*set.length;
   n.x=Math.round(Math.min(BW-w-4,Math.max(4,drag.ox+dx)));n.y=Math.round(Math.min(BH-h-4,Math.max(4,drag.oy+dy)));
   set.forEach((c,i)=>{if(i){c.x=n.x;c.y=n.y+i*NH}const el=els[c.id].el;el.style.left=c.x+'px';el.style.top=c.y+'px'});
@@ -422,7 +451,7 @@ window.addEventListener('pointerup',e=>{
  if(!drag)return;const d=drag;drag=null;
  if(d.k==='move'&&!d.moved){sel=d.n.id;armDel=null;markSel();renderSide();setTab('inspect')}
  else if(d.k==='move'){clearSnap();d.set.forEach(c=>els[c.id].el.classList.remove('dragging'));
-  if(d.t){insertChain(d.set,d.t,d.below);layout();posAll();styleStacks()}renderLinks()}
+  if(d.t){restructure(()=>insertChain(d.set,d.t,d.below));posAll();styleStacks()}renderLinks()}
  else if(d.k==='link'){tmp.setAttribute('d','');if(dropEl)dropEl.classList.remove('drop');dropEl=null;const t=nodeAt(e);tryLink(d.from,t&&t.dataset.id)}
  else if((d.k==='pan'&&!d.moved)||d.k==='tap'){if(!nodeAt(e)){if(sel){sel=null;markSel();renderSide()}if(mob())setTab(null)}}});
 window.addEventListener('pointercancel',()=>{if(drag&&drag.set)drag.set.forEach(c=>els[c.id]&&els[c.id].el.classList.remove('dragging'));clearSnap();drag=null;tmp.setAttribute('d','')});
@@ -436,16 +465,16 @@ function centre(){view.scrollLeft=870*z-view.clientWidth/2;view.scrollTop=470*z-
 
 const rb=$('restart');let rbT;
 rb.addEventListener('click',()=>{if(!armReset){armReset=true;rb.textContent='Tap again to wipe';clearTimeout(rbT);rbT=setTimeout(()=>{armReset=false;rb.textContent='Restart'},3000);return}
- clearTimeout(rbT);armReset=false;rb.textContent='Restart';S=fresh();sel=null;pulses=[];lastSide='';hist=[];renderNodes();renderLinks();save();centre();renderSide();toast('Fresh start')});
+ clearTimeout(rbT);armReset=false;rb.textContent='Restart';S=fresh();sel=null;pulses=[];lastSide='';hist=[];recomputeGroups();renderNodes();renderLinks();save();centre();renderSide();toast('Fresh start')});
 S=load();
 try{localStorage.removeItem('cosmic-alchemy-v1')}catch(e){}
 {let sz=NaN;try{sz=parseFloat(localStorage.getItem(KEY+'-zoom')||localStorage.getItem('cosmic-alchemy-v1-zoom'))}catch(e){}z=sz>=.4&&sz<=1.4?sz:(innerWidth<600?.7:1)}
-layout();applyZoom();renderNodes();renderLinks();renderSide();centre();setTab(mob()?null:'quest');
+layout();recomputeGroups();normLinks();applyZoom();renderNodes();renderLinks();renderSide();centre();setTab(mob()?null:'quest');
 let last=performance.now(),acc=0,ui=0,sv=0,gs=0;
 function loop(now){
  const dt=Math.min(.25,(now-last)/1000);last=now;acc+=dt;
  while(acc>=.1){step(.1,true);acc-=.1}
- if(dirty){dirty=false;renderNodes();renderLinks()}
+ if(dirty){dirty=false;restructure(()=>{});renderNodes();renderLinks()}
  drawPulses(dt);updateNodes();tick();
  ui+=dt;sv+=dt;gs+=dt;
  if(ui>.3){ui=0;quests();renderSide()}
