@@ -1,0 +1,27 @@
+name: Update MPG data
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 9 3 * *"   # monthly
+  push:
+    paths: ["scripts/build_mpg.py", ".github/workflows/update-mpg.yml"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download EPA data
+        run: |
+          curl -fsSL -o vehicles.zip https://www.fueleconomy.gov/feg/epadata/vehicles.csv.zip
+          unzip -o vehicles.zip
+      - name: Build year files
+        run: python3 scripts/build_mpg.py vehicles.csv
+      - name: Commit if changed
+        run: |
+          rm -f vehicles.zip vehicles.csv
+          git config user.name "github-actions[bot]"
+          git config user.email "41898+github-actions[bot]@users.noreply.github.com"
+          git add mpg
+          git diff --cached --quiet || (git commit -m "Update MPG data from fueleconomy.gov" && git push)
