@@ -321,18 +321,15 @@ $("exportBtn").onclick = () => {
   a.download = `driver-shifts-${today()}.csv`; a.click(); URL.revokeObjectURL(a.href);
 };
 
-// ---------- Car lookup (EPA fueleconomy.gov, free, no key) ----------
-const FE = "https://www.fueleconomy.gov/ws/rest/vehicle/";
-async function fe(path) {
-  const r = await fetch(FE + path, { headers: { Accept: "application/json" } });
-  if (!r.ok) throw new Error(r.status);
-  return r.json();
+// ---------- Car lookup (EPA fueleconomy.gov data, copied into this repo monthly) ----------
+const yearCache = {};
+async function loadYear(year) {
+  if (!yearCache[year]) { const r = await fetch(`mpg/${year}.json`); if (!r.ok) throw new Error(r.status); yearCache[year] = await r.json(); }
+  return yearCache[year];
 }
-const items = j => { const m = j && j.menuItem; return !m ? [] : Array.isArray(m) ? m : [m]; }; // API returns one object instead of a list when there's only one match
 const words = s => s.toLowerCase().replace(/[^a-z0-9.]+/g, " ").trim().split(" ").filter(Boolean);
-// Score how well a menu entry's words match what the user typed
-const score = (text, typed) => { const w = words(text); return w.filter(x => typed.includes(x)).length - 0.01 * w.length; }; // extra words cost a little, so "Accord" beats "Accord Hybrid" for "accord"
-const best = (list, typed) => list.map(i => [score(i.text, typed), i]).filter(([s]) => s >= 0.5).sort((a, b) => b[0] - a[0])[0]?.[1];
+// Score how well a name's words match what the user typed; extra words cost a little, so "Accord" beats "Accord Hybrid" for "accord"
+const score = (text, typed) => { const w = words(text); return w.filter(x => typed.includes(x)).length - 0.01 * w.length; };
 
 $("carGo").onclick = carSearch;
 $("carQ").onkeydown = e => { if (e.key === "Enter") carSearch(); };
@@ -343,31 +340,21 @@ async function carSearch() {
   const year = (q.match(/\b(19[89]\d|20[0-4]\d)\b/) || [])[1];
   if (!year) return msg("Include the year, like “2016 Honda Accord”.");
   msg("Searching…");
-  try {
-    const make = best(items(await fe("menu/make?year=" + year)), typed);
-    if (!make) return msg(`Couldn't find that make for ${year}. Check the spelling.`);
-    const models = items(await fe(`menu/model?year=${year}&make=${encodeURIComponent(make.value)}`));
-    // Keep every model that matches as well as the best one (e.g. "Accord" and "Accord Hybrid")
-    const scored = models.map(m => [score(m.text, typed), m]).filter(([s]) => s >= 0.5).sort((a, b) => b[0] - a[0]);
-    if (!scored.length) return msg(`Found ${make.text}, but not that model for ${year}.`);
-    const top = scored.filter(([s]) => s >= scored[0][0] - 0.5).slice(0, 4).map(([, m]) => m);
-    const opts = [];
-    for (const m of top) {
-      const list = items(await fe(`menu/options?year=${year}&make=${encodeURIComponent(make.value)}&model=${encodeURIComponent(m.value)}`));
-      for (const o of list) {
-        const v = await fe(o.value);
-        if (v && v.comb08) opts.push({ label: `${m.text} · ${o.text}`, mpg: +v.comb08, city: v.city08, hwy: v.highway08, s: score(m.text + " " + o.text, typed) });
-      }
-    }
-    if (!opts.length) return msg("Found the car but no MPG data for it.");
-    opts.sort((a, b) => b.s - a.s); // stable sort keeps the EPA order within a model
-    $("carOpt").innerHTML = (opts.length > 1 ? `<option value="" disabled selected>Choose your engine / version…</option>` : "") + opts.map((o, i) => `<option value="${i}">${o.label} — ${o.mpg} MPG combined (${o.city} city / ${o.hwy} hwy)</option>`).join("");
-    $("carOpt")._opts = opts;
-    $("carPick").classList.remove("hide");
-    msg(`${year} ${make.text}: ${opts.length} version${opts.length > 1 ? "s" : ""} found. Pick the one that matches your engine (check your registration or the sticker in the door if unsure).`);
-  } catch (e) {
-    msg("Couldn't reach fueleconomy.gov right now. You can still type your MPG below.");
-  }
+  let data;
+  try { data = await loadYear(year); } catch (e) { return msg(`No MPG data for ${year} yet. You can still type your MPG below.`); }
+  const make = Object.keys(data).map(m => [score(m, typed), m]).filter(([s]) => s >= 0.5).sort((a, b) => b[0] - a[0])[0]?.[1];
+  if (!make) return msg(`Couldn't find that make for ${year}. Check the spelling.`);
+  // Keep every model that matches about as well as the best one (e.g. "Accord" and "Accord Hybrid")
+  const models = [...new Set(data[make].map(r => r[0]))].map(m => [score(m, typed), m]).filter(([s]) => s >= 0.5).sort((a, b) => b[0] - a[0]);
+  if (!models.length) return msg(`Found ${make}, but not that model for ${year}.`);
+  const top = models.filter(([s]) => s >= models[0][0] - 0.5).slice(0, 4).map(([, m]) => m);
+  const opts = data[make].filter(r => top.includes(r[0]))
+    .map(([model, ver, mpg, city, hwy]) => ({ label: `${model} · ${ver}`, mpg, city, hwy, s: score(model, typed) }))
+    .sort((a, b) => b.s - a.s);
+  $("carOpt").innerHTML = (opts.length > 1 ? `<option value="" disabled selected>Choose your engine / version…</option>` : "") + opts.map((o, i) => `<option value="${i}">${o.label} — ${o.mpg} MPG combined (${o.city} city / ${o.hwy} hwy)</option>`).join("");
+  $("carOpt")._opts = opts;
+  $("carPick").classList.remove("hide");
+  msg(`${year} ${make}: ${opts.length} version${opts.length > 1 ? "s" : ""} found. Pick the one that matches your engine (check your registration or the sticker in the door if unsure).`);
 }
 $("carUse").onclick = () => {
   const o = $("carOpt")._opts?.[$("carOpt").value];
