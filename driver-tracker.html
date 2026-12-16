@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Driver Tracker</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#15191e">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>
+:root{color-scheme:dark;--bg:#15191e;--card:#1e242c;--line:rgba(255,255,255,.08);--ink:#eef1f5;--mut:#9aa4b2;--c:#4fd1a5;--dd:#ff6b5a;--ue:#5bd06b;--warn:#f0c45a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;padding:max(16px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(90px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+.wrap{max-width:640px;margin:0 auto}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+header a{color:var(--mut);text-decoration:none;font-size:14px}
+h1{font-size:24px;margin:0}
+h2{font-size:17px;margin:0 0 10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+label{display:block;font-size:13px;color:var(--mut);margin-bottom:4px}
+input,select{width:100%;font:inherit;font-size:17px;color:var(--ink);background:#12161b;border:1px solid var(--line);border-radius:10px;padding:10px}
+input:focus,select:focus{outline:2px solid var(--c);border-color:transparent}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+.row.one{grid-template-columns:1fr}
+.seg{display:flex;gap:6px;margin-bottom:10px}
+.seg button{flex:1}
+button{font:inherit;font-weight:700;border:1px solid var(--line);background:#262d37;color:var(--ink);border-radius:10px;padding:10px;cursor:pointer}
+button.on{background:var(--c);color:#06261b;border-color:transparent}
+button.primary{width:100%;background:var(--c);color:#06261b;border:0;padding:14px;font-size:17px}
+button.small{padding:6px 10px;font-size:13px}
+button.danger{color:#ff8a80}
+.hint{font-size:13px;color:var(--mut);margin:-4px 0 10px}
+.hint.warn{color:var(--warn)}
+.big{font-size:34px;font-weight:800;line-height:1.1}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{background:#12161b;border-radius:10px;padding:10px}
+.stat b{display:block;font-size:20px}
+.stat small{color:var(--mut);font-size:12.5px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:right;padding:6px 4px;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+.shift{display:flex;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}
+.shift:last-child{border-bottom:0}
+.shift .meta{color:var(--mut);font-size:13px}
+.tag{display:inline-block;font-size:11.5px;font-weight:700;padding:1px 7px;border-radius:999px;margin-right:4px}
+.tag.dd{background:#ff6b5a33;color:var(--dd)}.tag.ue{background:#5bd06b33;color:var(--ue)}.tag.both{background:#9aa4b233;color:var(--ink)}.tag.est{background:#f0c45a33;color:var(--warn)}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:#101418;border-top:1px solid var(--line);padding:6px max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
+nav button{flex:1;background:none;border:0;color:var(--mut);padding:10px 4px}
+nav button.on{color:var(--c);background:none}
+.hide{display:none}
+.toast{position:fixed;left:50%;bottom:86px;transform:translateX(-50%);background:var(--c);color:#06261b;font-weight:700;padding:8px 16px;border-radius:999px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.show{opacity:1}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><h1>Driver Tracker</h1><a href="index.html">← Prototypes</a></header>
+
+<!-- LOG TAB: enter a shift -->
+<section id="tab-log">
+  <div class="card">
+    <h2 id="formTitle">Log a shift</h2>
+    <label>App</label>
+    <div class="seg" id="appSeg">
+      <button data-app="dd" class="on">DoorDash</button>
+      <button data-app="ue">Uber Eats</button>
+      <button data-app="both">Both</button>
+    </div>
+    <div class="row">
+      <div><label for="date">Date</label><input type="date" id="date"></div>
+      <div><label for="hours">Hours worked</label><input type="number" id="hours" inputmode="decimal" step="0.25" min="0" placeholder="4.5"></div>
+    </div>
+    <div class="row">
+      <div><label for="pay">Earnings incl. tips ($)</label><input type="number" id="pay" inputmode="decimal" step="0.01" min="0" placeholder="85.40"></div>
+      <div><label for="tips">Of that, tips ($) <small>optional</small></label><input type="number" id="tips" inputmode="decimal" step="0.01" min="0" placeholder="30.00"></div>
+    </div>
+    <label>Miles</label>
+    <div class="seg" id="mileSeg">
+      <button data-m="odo" class="on">Odometer</button>
+      <button data-m="est">I forgot — estimate</button>
+    </div>
+    <div id="odoBox">
+      <div class="row">
+        <div><label for="odoStart">Start odometer</label><input type="number" id="odoStart" inputmode="numeric" min="0"></div>
+        <div><label for="odoEnd">End odometer</label><input type="number" id="odoEnd" inputmode="numeric" min="0"></div>
+      </div>
+      <p class="hint" id="odoHint"></p>
+    </div>
+    <div id="estBox" class="hide">
+      <div class="row one"><div><label for="estMiles">About how many miles?</label><input type="number" id="estMiles" inputmode="decimal" min="0" placeholder="60"></div></div>
+      <p class="hint warn">This shift will be marked “estimated” so you know it's less exact.</p>
+    </div>
+    <p class="hint warn hide" id="formErr"></p>
+    <button class="primary" id="saveBtn">Save shift</button>
+    <button class="small hide" id="cancelEdit" style="margin-top:8px;width:100%">Cancel edit</button>
+  </div>
+  <div class="card" id="lastCard"></div>
+</section>
+
+<!-- STATS TAB: what you really made -->
+<section id="tab-stats" class="hide">
+  <div class="seg" id="rangeSeg">
+    <button data-r="week" class="on">This week</button>
+    <button data-r="month">This month</button>
+    <button data-r="year">This year</button>
+    <button data-r="all">All</button>
+  </div>
+  <div class="card">
+    <small style="color:var(--mut)">Safe to spend (after gas, car wear &amp; tax set-aside)</small>
+    <div class="big" id="safe">$0.00</div>
+    <div style="color:var(--mut);font-size:14px" id="realHourly"></div>
+  </div>
+  <div class="card"><div class="stats" id="statGrid"></div></div>
+  <div class="card"><h2>Which app pays you better?</h2><div id="appTable"></div></div>
+  <div class="card"><h2>By time of week</h2><div id="dayTable"></div></div>
+</section>
+
+<!-- HISTORY TAB: past shifts -->
+<section id="tab-history" class="hide">
+  <div class="card"><h2>Shifts</h2><div id="list"></div></div>
+  <button class="primary" id="exportBtn">Export CSV (for taxes)</button>
+</section>
+
+<!-- SETTINGS TAB -->
+<section id="tab-settings" class="hide">
+  <div class="card">
+    <h2>Your car &amp; costs</h2>
+    <div class="row">
+      <div><label for="mpg">Car MPG</label><input type="number" id="mpg" inputmode="decimal" step="0.1" min="1"></div>
+      <div><label for="gas">Gas price ($/gal)</label><input type="number" id="gas" inputmode="decimal" step="0.01" min="0"></div>
+    </div>
+    <p class="hint">Look up your car's combined MPG at fueleconomy.gov.</p>
+    <div class="row">
+      <div><label for="wear">Car wear ($/mile) <small>optional</small></label><input type="number" id="wear" inputmode="decimal" step="0.01" min="0"></div>
+      <div><label for="tax">Tax set-aside (%)</label><input type="number" id="tax" inputmode="decimal" step="1" min="0" max="100"></div>
+    </div>
+    <p class="hint">Car wear covers tires, oil and repairs. Leave it at 0 if you'd rather not guess.</p>
+    <button class="primary" id="saveSettings">Save settings</button>
+  </div>
+  <div class="card">
+    <h2>Data</h2>
+    <p class="hint" style="margin:0 0 10px">Everything stays in this browser. Nothing is sent anywhere.</p>
+    <button class="small danger" id="wipe">Delete all shifts</button>
+  </div>
+</section>
+</div>
+
+<nav>
+  <button data-tab="log" class="on">Log</button>
+  <button data-tab="stats">Stats</button>
+  <button data-tab="history">History</button>
+  <button data-tab="settings">Settings</button>
+</nav>
+<div class="toast" id="toast"></div>
+
+<script>
+// ---------- Storage (saved in this browser only) ----------
+const KEY = "driverTracker.v1";
+const DEFAULTS = { settings: { mpg: 30, gas: 4.75, wear: 0, tax: 20 }, shifts: [] };
+function load() {
+  try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.shifts) return { settings: { ...DEFAULTS.settings, ...d.settings }, shifts: d.shifts }; } catch (e) {}
+  return structuredClone(DEFAULTS);
+}
+function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { toast("Couldn't save in this browser"); } }
+let db = load();
+
+// ---------- Helpers ----------
+const $ = id => document.getElementById(id);
+const money = n => (n < 0 ? "-$" : "$") + Math.abs(n).toFixed(2);
+const num = v => { const n = parseFloat(v); return isFinite(n) ? n : NaN; };
+const APP = { dd: "DoorDash", ue: "Uber Eats", both: "Both" };
+const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 1600); }
+
+// Money math for one shift: gas, wear, tax set-aside, and what's left
+function calc(s, st = db.settings) {
+  const gas = st.mpg > 0 ? (s.miles / st.mpg) * st.gas : 0;
+  const wear = s.miles * st.wear;
+  const tax = s.pay * st.tax / 100;
+  const safe = s.pay - gas - wear - tax;
+  return { gas, wear, tax, safe };
+}
+
+// ---------- Tabs ----------
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
+function showTab(name) {
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === name));
+  ["log", "stats", "history", "settings"].forEach(t => $("tab-" + t).classList.toggle("hide", t !== name));
+  if (name === "stats") renderStats();
+  if (name === "history") renderList();
+  if (name === "settings") fillSettings();
+  window.scrollTo(0, 0);
+}
+
+// ---------- Log form ----------
+let app = "dd", mileMode = "odo", editingId = null;
+function segPick(segId, attr, val) { document.querySelectorAll(`#${segId} button`).forEach(b => b.classList.toggle("on", b.dataset[attr] === val)); }
+document.querySelectorAll("#appSeg button").forEach(b => b.onclick = () => { app = b.dataset.app; segPick("appSeg", "app", app); });
+document.querySelectorAll("#mileSeg button").forEach(b => b.onclick = () => setMileMode(b.dataset.m));
+function setMileMode(m) { mileMode = m; segPick("mileSeg", "m", m); $("odoBox").classList.toggle("hide", m !== "odo"); $("estBox").classList.toggle("hide", m !== "est"); }
+
+// Pre-fill the start odometer from the last shift's end reading
+function lastEndOdo() {
+  const withOdo = db.shifts.filter(s => s.odoEnd != null).sort((a, b) => b.odoEnd - a.odoEnd);
+  return withOdo.length ? withOdo[0].odoEnd : null;
+}
+function resetForm() {
+  editingId = null;
+  $("formTitle").textContent = "Log a shift"; $("saveBtn").textContent = "Save shift"; $("cancelEdit").classList.add("hide");
+  $("date").value = today(); ["hours", "pay", "tips", "odoEnd", "estMiles"].forEach(id => $(id).value = "");
+  const last = lastEndOdo();
+  $("odoStart").value = last ?? "";
+  $("odoHint").textContent = last != null ? "Start filled in from your last shift's end reading. Change it if you drove in between." : "";
+  setMileMode("odo"); $("formErr").classList.add("hide");
+}
+$("cancelEdit").onclick = resetForm;
+
+$("saveBtn").onclick = () => {
+  const pay = num($("pay").value), hours = num($("hours").value), tips = num($("tips").value);
+  let miles, odoStart = null, odoEnd = null, est = false;
+  const err = m => { $("formErr").textContent = m; $("formErr").classList.remove("hide"); };
+  if (!(pay >= 0)) return err("Enter your earnings for the shift.");
+  if (!(hours > 0)) return err("Enter how many hours you worked.");
+  if (mileMode === "odo") {
+    odoStart = num($("odoStart").value); odoEnd = num($("odoEnd").value);
+    if (!(odoStart >= 0) || !(odoEnd >= 0)) return err("Enter both odometer readings, or tap “I forgot — estimate”.");
+    if (odoEnd < odoStart) return err("End odometer is lower than the start. Double-check the numbers.");
+    miles = odoEnd - odoStart;
+  } else {
+    miles = num($("estMiles").value); est = true;
+    if (!(miles >= 0)) return err("Enter a rough mileage.");
+  }
+  const shift = { id: editingId || Date.now().toString(36), date: $("date").value || today(), app, hours, pay, tips: tips >= 0 ? tips : null, miles, odoStart, odoEnd, est };
+  if (editingId) db.shifts = db.shifts.map(s => s.id === editingId ? shift : s); else db.shifts.push(shift);
+  save(); toast(editingId ? "Shift updated" : "Shift saved"); resetForm(); renderLast();
+};
+
+// Card under the form showing the shift you just logged
+function renderLast() {
+  const s = [...db.shifts].sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))[0];
+  if (!s) { $("lastCard").innerHTML = `<h2>How it works</h2><p class="hint" style="margin:0">Log each shift after you finish: earnings, hours and odometer. The Stats tab shows what you really made per hour after gas and taxes.</p>`; return; }
+  const c = calc(s);
+  $("lastCard").innerHTML = `<h2>Last shift · ${s.date}</h2>
+    <div class="stats">
+      <div class="stat"><b>${money(c.safe)}</b><small>safe to spend</small></div>
+      <div class="stat"><b>${money(c.safe / s.hours)}/hr</b><small>real hourly</small></div>
+      <div class="stat"><b>${money(c.tax)}</b><small>set aside for taxes</small></div>
+      <div class="stat"><b>${money(c.gas + c.wear)}</b><small>gas${db.settings.wear ? " + wear" : ""} (${s.miles.toFixed(0)} mi)</small></div>
+    </div>`;
+}
+
+// ---------- Stats ----------
+let range = "week";
+document.querySelectorAll("#rangeSeg button").forEach(b => b.onclick = () => { range = b.dataset.r; segPick("rangeSeg", "r", range); renderStats(); });
+function inRange(s) {
+  if (range === "all") return true;
+  const d = new Date(s.date + "T12:00"), now = new Date();
+  if (range === "year") return d.getFullYear() === now.getFullYear();
+  if (range === "month") return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+  const start = new Date(now); start.setHours(0, 0, 0, 0); start.setDate(start.getDate() - ((start.getDay() + 6) % 7)); // week starts Monday
+  return d >= start;
+}
+function sum(list) {
+  const t = { pay: 0, tips: 0, hours: 0, miles: 0, gas: 0, wear: 0, tax: 0, safe: 0, n: list.length };
+  list.forEach(s => { const c = calc(s); t.pay += s.pay; t.tips += s.tips || 0; t.hours += s.hours; t.miles += s.miles; t.gas += c.gas; t.wear += c.wear; t.tax += c.tax; t.safe += c.safe; });
+  return t;
+}
+function renderStats() {
+  const list = db.shifts.filter(inRange), t = sum(list);
+  $("safe").textContent = money(t.safe);
+  $("realHourly").textContent = t.hours ? `${money(t.safe / t.hours)}/hr real vs ${money(t.pay / t.hours)}/hr on the app` : "No shifts in this range yet.";
+  $("statGrid").innerHTML = [
+    [money(t.pay), "total earnings"], [t.hours.toFixed(1) + " h", `${t.n} shift${t.n === 1 ? "" : "s"}`],
+    [t.miles.toFixed(0) + " mi", "miles driven"], [money(t.gas + t.wear), "gas" + (db.settings.wear ? " + wear" : "")],
+    [money(t.tax), `tax set-aside (${db.settings.tax}%)`], [t.miles ? money(t.pay / t.miles) + "/mi" : "—", "earnings per mile"],
+  ].map(([b, s]) => `<div class="stat"><b>${b}</b><small>${s}</small></div>`).join("");
+  // Per-app comparison
+  const rows = ["dd", "ue", "both"].map(a => [a, sum(list.filter(s => s.app === a))]).filter(([, x]) => x.n);
+  $("appTable").innerHTML = rows.length ? `<table><tr><th>App</th><th>Shifts</th><th>App $/hr</th><th>Real $/hr</th></tr>${rows.map(([a, x]) => `<tr><td><span class="tag ${a}">${APP[a]}</span></td><td>${x.n}</td><td>${money(x.pay / x.hours)}</td><td><b>${money(x.safe / x.hours)}</b></td></tr>`).join("")}</table>` : `<p class="hint" style="margin:0">Log shifts on different apps to compare them.</p>`;
+  // Weekday vs weekend
+  const isWknd = s => [0, 5, 6].includes(new Date(s.date + "T12:00").getDay());
+  const groups = [["Mon–Thu", list.filter(s => !isWknd(s))], ["Fri–Sun", list.filter(isWknd)]].map(([n, l]) => [n, sum(l)]).filter(([, x]) => x.n);
+  $("dayTable").innerHTML = groups.length ? `<table><tr><th>Days</th><th>Shifts</th><th>Real $/hr</th></tr>${groups.map(([n, x]) => `<tr><td>${n}</td><td>${x.n}</td><td><b>${money(x.safe / x.hours)}</b></td></tr>`).join("")}</table>` : `<p class="hint" style="margin:0">No shifts yet.</p>`;
+}
+
+// ---------- History ----------
+function renderList() {
+  const list = [...db.shifts].sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+  if (!list.length) { $("list").innerHTML = `<p class="hint" style="margin:0">No shifts logged yet.</p>`; return; }
+  $("list").innerHTML = list.map(s => { const c = calc(s); return `<div class="shift">
+    <div><div><span class="tag ${s.app}">${APP[s.app]}</span>${s.est ? '<span class="tag est">estimated</span>' : ""}</div>
+      <div><b>${money(s.pay)}</b> · ${s.hours} h · ${s.miles.toFixed(0)} mi</div>
+      <div class="meta">${s.date} · ${money(c.safe / s.hours)}/hr real</div></div>
+    <div style="display:flex;flex-direction:column;gap:6px"><button class="small" data-edit="${s.id}">Edit</button><button class="small danger" data-del="${s.id}">Delete</button></div>
+  </div>`; }).join("");
+  $("list").querySelectorAll("[data-del]").forEach(b => b.onclick = () => { if (confirm("Delete this shift?")) { db.shifts = db.shifts.filter(s => s.id !== b.dataset.del); save(); renderList(); renderLast(); } });
+  $("list").querySelectorAll("[data-edit]").forEach(b => b.onclick = () => startEdit(b.dataset.edit));
+}
+function startEdit(id) {
+  const s = db.shifts.find(x => x.id === id); if (!s) return;
+  showTab("log"); editingId = id;
+  $("formTitle").textContent = "Edit shift"; $("saveBtn").textContent = "Update shift"; $("cancelEdit").classList.remove("hide");
+  app = s.app; segPick("appSeg", "app", app);
+  $("date").value = s.date; $("hours").value = s.hours; $("pay").value = s.pay; $("tips").value = s.tips ?? "";
+  if (s.est) { setMileMode("est"); $("estMiles").value = s.miles; } else { setMileMode("odo"); $("odoStart").value = s.odoStart; $("odoEnd").value = s.odoEnd; }
+  $("odoHint").textContent = "";
+}
+
+// CSV export: one row per shift, ready for a tax preparer or spreadsheet
+$("exportBtn").onclick = () => {
+  const head = ["Date", "App", "Hours", "Earnings", "Tips", "Miles", "Odometer start", "Odometer end", "Estimated miles", "Gas cost", "Car wear", "Tax set-aside", "Safe to spend"];
+  const rows = [...db.shifts].sort((a, b) => a.date.localeCompare(b.date)).map(s => { const c = calc(s); return [s.date, APP[s.app], s.hours, s.pay.toFixed(2), s.tips ?? "", s.miles, s.odoStart ?? "", s.odoEnd ?? "", s.est ? "yes" : "no", c.gas.toFixed(2), c.wear.toFixed(2), c.tax.toFixed(2), c.safe.toFixed(2)]; });
+  const csv = [head, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+  a.download = `driver-shifts-${today()}.csv`; a.click(); URL.revokeObjectURL(a.href);
+};
+
+// ---------- Settings ----------
+function fillSettings() { const s = db.settings; $("mpg").value = s.mpg; $("gas").value = s.gas; $("wear").value = s.wear; $("tax").value = s.tax; }
+$("saveSettings").onclick = () => {
+  const mpg = num($("mpg").value), gas = num($("gas").value), wear = num($("wear").value), tax = num($("tax").value);
+  if (!(mpg > 0) || !(gas >= 0) || !(wear >= 0) || !(tax >= 0 && tax <= 100)) return toast("Check the numbers");
+  db.settings = { mpg, gas, wear, tax }; save(); toast("Settings saved"); renderLast();
+};
+$("wipe").onclick = () => { if (confirm("Delete ALL shifts? This can't be undone.")) { db.shifts = []; save(); renderLast(); renderList(); toast("All shifts deleted"); } };
+
+// ---------- Start ----------
+resetForm(); renderLast();
+if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+</script>
+</body>
+</html>
