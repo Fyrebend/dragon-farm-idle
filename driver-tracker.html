@@ -61,6 +61,10 @@ nav button.on{color:var(--c);background:none}
 <section id="tab-log">
   <div class="card">
     <h2 id="formTitle">Log a shift</h2>
+    <button id="shotBtn" style="width:100%;margin-bottom:6px">📷 Fill from screenshots</button>
+    <input type="file" id="shotFile" accept="image/*" multiple class="hide">
+    <p class="hint" id="shotMsg">Screenshot the shift's earnings screen with the breakdown opened up so tips show. You can pick more than one screenshot. Everything is read on your phone; nothing is uploaded.</p>
+    <div id="shotWarn" class="hide" style="background:#f0c45a22;border:1px solid #f0c45a66;border-radius:10px;padding:10px;margin-bottom:10px;font-size:14px"></div>
     <label>App</label>
     <div class="seg" id="appSeg">
       <button data-app="dd" class="on">DoorDash</button>
@@ -236,7 +240,7 @@ $("saveBtn").onclick = () => {
   }
   const shift = { id: editingId || Date.now().toString(36), date: $("date").value || today(), app, hours, pay, tips: tips >= 0 ? tips : null, miles, odoStart, odoEnd, est };
   if (editingId) db.shifts = db.shifts.map(s => s.id === editingId ? shift : s); else db.shifts.push(shift);
-  save(); toast(editingId ? "Shift updated" : "Shift saved"); resetForm(); renderLast();
+  save(); toast(editingId ? "Shift updated" : "Shift saved"); resetForm(); renderLast(); $("shotWarn").classList.add("hide");
 };
 
 // Card under the form showing the shift you just logged
@@ -252,6 +256,66 @@ function renderLast() {
       <div class="stat"><b>${money(c.gas + c.wear)}</b><small>gas${db.settings.wear ? " + wear" : ""} (${s.miles.toFixed(0)} mi)</small></div>
     </div>`;
 }
+
+// ---------- Screenshot reader (text recognition runs in the browser with Tesseract.js) ----------
+let ocrLib = null;
+function loadOCR() {
+  if (window.Tesseract) return Promise.resolve();
+  return ocrLib ??= new Promise((ok, fail) => { const sc = document.createElement("script"); sc.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"; sc.onload = ok; sc.onerror = fail; document.head.appendChild(sc); });
+}
+const amt = t => { const m = t.match(/\$\s?(\d{1,4}(?:,\d{3})*\.\d{2})/); return m ? parseFloat(m[1].replace(/,/g, "")) : null; };
+const allAmts = t => [...t.matchAll(/\$\s?(\d{1,4}(?:,\d{3})*\.\d{2})/g)].map(m => parseFloat(m[1].replace(/,/g, "")));
+// Turn "3 hr 25 min", "3h 25m", "45 min" into hours
+function parseHours(line) {
+  const h = line.match(/(\d+)\s*(?:hours|hour|hrs|hr|h)(?![a-z])/i), m = line.match(/(\d+)\s*(?:minutes|mins|min|m)(?![a-z])/i);
+  if (!h && !m) return null;
+  return (h ? +h[1] : 0) + (m ? +m[1] / 60 : 0);
+}
+// Pull totals out of the recognized text of one or more screenshots
+function readShots(text) {
+  const lines = text.split(/\n/).map(l => l.trim()).filter(Boolean);
+  const out = { app: null, pay: null, tips: null, hours: null, miles: null, tipWord: false };
+  if (/dasher|doordash|dash summary|dash earnings/i.test(text)) out.app = "dd";
+  else if (/uber/i.test(text)) out.app = "ue";
+  const valueNear = (i, f) => f(lines[i]) ?? (lines[i + 1] ? f(lines[i + 1]) : null);
+  lines.forEach((l, i) => {
+    if (/tip/i.test(l)) { out.tipWord = true; const v = valueNear(i, amt); if (v != null) out.tips = (out.tips ?? 0) + v; }
+    if (out.pay == null && /\btotal\b|you earned|earnings\b/i.test(l) && !/tip/i.test(l)) out.pay = valueNear(i, amt);
+    if (/dash time|online|time on|active time|time\b/i.test(l)) { const v = valueNear(i, parseHours); if (v != null && (out.hours == null || /dash time|online/i.test(l))) out.hours = v; }
+    const mi = l.match(/(\d+(?:\.\d+)?)\s*(?:mi|miles)\b/i); if (mi) out.miles = Math.max(out.miles ?? 0, parseFloat(mi[1]));
+  });
+  if (out.pay == null) { const a = allAmts(text); if (a.length) out.pay = Math.max(...a); } // fall back to the biggest dollar amount
+  return out;
+}
+$("shotBtn").onclick = () => $("shotFile").click();
+$("shotFile").onchange = async e => {
+  const files = [...e.target.files]; e.target.value = ""; if (!files.length) return;
+  const msg = t => $("shotMsg").textContent = t, warn = $("shotWarn");
+  warn.classList.add("hide");
+  try {
+    msg("Loading the screenshot reader (first time takes a few seconds)…");
+    await loadOCR();
+    let text = "";
+    for (let i = 0; i < files.length; i++) {
+      msg(`Reading screenshot ${i + 1} of ${files.length}…`);
+      const { data } = await Tesseract.recognize(files[i], "eng");
+      text += "\n" + data.text;
+    }
+    const r = readShots(text), found = [], warns = [];
+    if (r.app) { app = r.app; segPick("appSeg", "app", app); found.push(APP[r.app]); }
+    if (r.pay != null) { $("pay").value = r.pay.toFixed(2); found.push("earnings"); }
+    if (r.tips != null) { $("tips").value = r.tips.toFixed(2); found.push("tips"); }
+    if (r.hours != null) { $("hours").value = +r.hours.toFixed(2); found.push("hours"); }
+    if (r.miles != null && !$("odoEnd").value) { setMileMode("est"); $("estMiles").value = r.miles; found.push("miles"); warns.push("Miles came from the app, which only counts miles while on a delivery. Your odometer is more complete, so switch to Odometer if you have the readings."); }
+    if (!r.tipWord) warns.unshift("⚠️ No tips found. The earnings breakdown may be collapsed. Open it up so the tips line shows, then take a new screenshot. Or type the tips yourself.");
+    else if (r.tips == null) warns.unshift("⚠️ I saw a tips line but couldn't read the amount. Check the tips box.");
+    if (r.pay == null) warns.unshift("⚠️ Couldn't find the total earnings. Type it in.");
+    msg(found.length ? `Filled in: ${found.join(", ")}. Check every number before saving.` : "Couldn't read any numbers from that. Try a clearer screenshot or type it in.");
+    if (warns.length) { warn.innerHTML = warns.map(w => `<div>${w}</div>`).join('<div style="height:6px"></div>'); warn.classList.remove("hide"); }
+  } catch (err) {
+    msg("Couldn't load the screenshot reader. Check your internet connection, or type it in.");
+  }
+};
 
 // ---------- Stats ----------
 let range = "week";
