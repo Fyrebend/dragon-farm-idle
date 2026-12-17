@@ -321,9 +321,12 @@ function calc(s, st = db.settings) {
 // DoorDash checks weekly, Uber every 2 weeks. Its money is spread over the shifts in that period.
 const isTopup = s => s.type === "topup";
 const addDays = (iso, n) => { const d = new Date(iso + "T12:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+// Uber pays its top-up for the 2 complete Monday–Sunday weeks before the payout week.
+// Paid Thu Nov 12 → covers Mon Oct 26 – Sun Nov 8.
+function uberCovers(paid) { const d = new Date(paid + "T12:00"); d.setDate(d.getDate() - (d.getDay() + 6) % 7); const mon = d.toISOString().slice(0, 10); return [addDays(mon, -14), addDays(mon, -1)]; }
 function makeTopup(date, amount, i = 0, app = "ue", covers = null) {
   date = date || today();
-  covers = covers || [addDays(date, -14), addDays(date, -1)]; // Uber default: the 2 weeks before it was paid (editable)
+  covers = covers || uberCovers(date); // Uber default: the 2 full Mon–Sun weeks before the week it was paid (editable)
   return { id: Date.now().toString(36) + "t" + i, type: "topup", date, app, hours: 0, pay: amount, tips: null, active: null, split: null, miles: 0, odoStart: null, odoEnd: null, est: false, week: null, weekStart: null, weekEnd: null, covers };
 }
 function addTopup(t) { // skip if the same top-up is already logged
@@ -1313,6 +1316,9 @@ function renderStats() {
 
 // ---------- History ----------
 // Weeks run Monday–Sunday. Each entry belongs to the week of its date (week entries: the week they cover).
+// One-time fix for Uber top-ups saved with the old rule (the 14 days right before the payout): move them to whole weeks.
+// Dates someone changed by hand don't match the old pattern, so they're left alone.
+db.shifts.forEach(t => { if (isTopup(t) && t.app !== "dd" && t.covers && t.covers[0] === addDays(t.date, -14) && t.covers[1] === addDays(t.date, -1)) t.covers = uberCovers(t.date); });
 const mondayOf = iso => { const d = new Date(iso + "T12:00"); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return d.toISOString().slice(0, 10); };
 const statDate = s => isTopup(s) ? (ALLOC.at[s.id] || s.covers?.[1] || s.date) : s.date; // a top-up counts in the period it covers, not when it was paid
 const weekOf = s => mondayOf(s.weekStart || statDate(s));
