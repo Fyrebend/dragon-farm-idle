@@ -216,18 +216,17 @@ nav button.on{color:var(--c);background:none}
 <!-- Minimum pay rule picker (shown when turning on the estimate) -->
 <div id="mpModal" class="sheetwrap hide"><div class="sheetBox">
   <h2 style="margin:0 0 6px">⚠️ Before you turn this on</h2>
-  <div class="hint" style="margin:0 0 10px;color:var(--ink)">A minimum pay guarantee only exists in some places, like California (Prop 22) and New York City, and the rules differ. This is a <b>rough estimate</b>, not what the apps will pay. Pick the rule that applies to you:</div>
-  <label class="mpopt"><input type="radio" name="mprule" value="ca"> <span><b>California Prop 22</b><br><small>DoorDash checks each week, Uber every 2 weeks. Uses 120% of your local minimum wage per active hour plus a per-mile amount.</small></span></label>
-  <div id="mpCa" class="hide" style="padding-left:30px">
-    <div class="row"><div><label for="mpWage">Local minimum wage ($/hr)</label><input type="number" id="mpWage" inputmode="decimal" step="0.01" min="0"></div><div><label for="mpMile">Per engaged mile ($)</label><input type="number" id="mpMile" inputmode="decimal" step="0.01" min="0"></div></div>
-    <p class="hint">2026 defaults: $16.90 state minimum wage and $0.37 per mile. Many cities have a higher minimum wage, so check yours. The guarantee uses the pickup city's.</p>
-  </div>
-  <label class="mpopt"><input type="radio" name="mprule" value="custom"> <span><b>Another place (enter its rule)</b><br><small>For example New York City's minimum pay rate. Enter the amount per active hour, and per mile if there is one.</small></span></label>
-  <div id="mpCustom" class="hide" style="padding-left:30px">
-    <div class="row"><div><label for="mpRate">$ per active hour</label><input type="number" id="mpRate" inputmode="decimal" step="0.01" min="0"></div><div><label for="mpRateMile">$ per mile</label><input type="number" id="mpRateMile" inputmode="decimal" step="0.01" min="0" placeholder="0"></div></div>
-    <p class="hint">Check your city's or state's official site for the current rate.</p>
-  </div>
-  <label class="mpopt"><input type="radio" name="mprule" value="none"> <span><b>None of these apply to me</b><br><small>Keeps this stat off.</small></span></label>
+  <div class="hint" style="margin:0 0 10px;color:var(--ink)">Minimum pay guarantees for delivery only exist in a few places, and each has its own rules. This is a <b>rough estimate</b>, not what the apps will pay. Pick where you deliver:</div>
+  <label for="mpPlace">Where do you deliver?</label>
+  <select id="mpPlace">
+    <option value="">Choose…</option>
+    <option value="ca">California (Prop 22)</option>
+    <option value="nyc">New York City</option>
+    <option value="sea">Seattle</option>
+    <option value="custom">Somewhere else with a minimum (enter its rule)</option>
+    <option value="none">None of these / not sure</option>
+  </select>
+  <div id="mpRule" style="margin-top:10px"></div>
   <div class="seg" style="margin:10px 0 0"><button id="mpCancel">Cancel</button><button id="mpOk" class="on">Turn on</button></div>
 </div></div>
 <!-- Review sheet for saving several screenshots at once -->
@@ -810,34 +809,46 @@ const STATS = [
 const shown = k => (db.settings.show || {})[k] ?? (k !== "minPay");
 function setShown(k, v) { db.settings.show = { ...(db.settings.show || {}), [k]: v }; save(); }
 function renderToggles() {
-  $("statToggles").innerHTML = STATS.map(([k, label]) => `<label class="tog"><span>${label}${k === "minPay" && shown(k) && db.settings.minRule ? `<br><small style="color:var(--mut)">${db.settings.minRule.type === "ca" ? "California Prop 22" : "Custom rule"} · <a href="#" data-mpedit style="color:var(--c)">change</a></small>` : ""}</span><input type="checkbox" data-k="${k}" ${shown(k) ? "checked" : ""}></label>`).join("");
+  $("statToggles").innerHTML = STATS.map(([k, label]) => `<label class="tog"><span>${label}${k === "minPay" && shown(k) && db.settings.minRule ? `<br><small style="color:var(--mut)">${PLACES[db.settings.minRule.type]?.name || "Custom rule"} · <a href="#" data-mpedit style="color:var(--c)">change</a></small>` : ""}</span><input type="checkbox" data-k="${k}" ${shown(k) ? "checked" : ""}></label>`).join("");
   $("statToggles").querySelectorAll("input").forEach(c => c.onchange = () => {
     if (c.dataset.k === "minPay" && c.checked) { c.checked = false; return openMinPay(); } // must pick a rule first
     setShown(c.dataset.k, c.checked); renderToggles();
   });
   $("statToggles").querySelector("[data-mpedit]")?.addEventListener("click", e => { e.preventDefault(); openMinPay(); });
 }
-// The warning + rule picker for the minimum pay estimate
+// The warning + rule picker for the minimum pay estimate. Each place has its own rule and defaults (2026 rates).
+const PLACES = {
+  ca: { name: "California (Prop 22)", hint: "Guarantee: 120% of the pickup city's minimum wage for active time, plus a per-mile amount for engaged miles. Tips don't count. DoorDash checks each week, Uber every 2 weeks. Defaults: $16.90 state minimum wage and $0.37 per mile (2026). Many cities have a higher minimum wage, so check yours.",
+        fields: [["wage", "Local minimum wage ($/hr)", 16.90], ["mileRate", "Per engaged mile ($)", 0.37]] },
+  nyc: { name: "New York City", hint: "Guarantee: a minimum per hour of time spent preparing for and making deliveries (about the same as active time), not counting tips. Default $22.13/hr. It goes up every April 1, so check nyc.gov for the current rate.",
+        fields: [["rate", "Minimum per active hour ($)", 22.13]] },
+  sea: { name: "Seattle", hint: "Guarantee: a per-minute amount for engaged time plus a per-mile amount for engaged miles, or a minimum per order, whichever is more (tips don't count). 2026: $0.47/min and $0.80/mile, or $5.34 per order. This estimate uses the per-minute and per-mile part only. Rates change each January 1.",
+        fields: [["perMin", "Per engaged minute ($)", 0.47], ["mileRate", "Per engaged mile ($)", 0.80]] },
+  custom: { name: "Custom rule", hint: "Enter the rule from your city's or state's official site.",
+        fields: [["rate", "Minimum per active hour ($)", ""], ["mileRate", "Per engaged mile ($, 0 if none)", 0]] },
+};
+function ruleRates(r) { // → $ per active hour and $ per engaged mile
+  if (r.type === "ca") return { hour: 1.2 * r.wage, mile: r.mileRate ?? r.mile ?? 0 }; // (older saves used "mile")
+  if (r.type === "sea") return { hour: 60 * r.perMin, mile: r.mileRate };
+  return { hour: r.rate, mile: r.mileRate ?? r.rateMile ?? 0 };
+}
 function openMinPay() {
-  const r = db.settings.minRule || {};
-  document.querySelectorAll('input[name="mprule"]').forEach(x => x.checked = x.value === r.type);
-  $("mpWage").value = r.wage ?? 16.90; $("mpMile").value = r.mile ?? 0.37; $("mpRate").value = r.rate ?? ""; $("mpRateMile").value = r.rateMile ?? "";
-  const sync = () => { const v = document.querySelector('input[name="mprule"]:checked')?.value; $("mpCa").classList.toggle("hide", v !== "ca"); $("mpCustom").classList.toggle("hide", v !== "custom"); $("mpOk").textContent = v === "none" ? "Keep it off" : "Turn on"; };
-  document.querySelectorAll('input[name="mprule"]').forEach(x => x.onchange = sync); sync();
+  const cur = db.settings.minRule || {};
+  const draw = () => {
+    const v = $("mpPlace").value, P = PLACES[v];
+    $("mpOk").textContent = v === "none" ? "Keep it off" : "Turn on";
+    $("mpRule").innerHTML = !P ? "" : `<p class="hint" style="margin:0 0 10px">${P.hint}</p><div class="row">${P.fields.map(([k, label, def]) => `<div><label for="mp_${k}">${label}</label><input type="number" id="mp_${k}" inputmode="decimal" step="0.01" min="0" value="${cur.type === v && cur[k] != null ? cur[k] : def}"></div>`).join("")}</div>`;
+  };
+  $("mpPlace").value = cur.type || ""; $("mpPlace").onchange = draw; draw();
   $("mpCancel").onclick = () => $("mpModal").classList.add("hide");
   $("mpOk").onclick = () => {
-    const v = document.querySelector('input[name="mprule"]:checked')?.value;
-    if (!v) return toast("Pick one option");
-    if (v === "none") { setShown("minPay", false); }
-    else if (v === "ca") {
-      const wage = num($("mpWage").value), mile = num($("mpMile").value);
-      if (!(wage > 0) || !(mile >= 0)) return toast("Check the numbers");
-      db.settings.minRule = { type: "ca", wage, mile }; setShown("minPay", true);
-    } else {
-      const rate = num($("mpRate").value), rateMile = num($("mpRateMile").value) || 0;
-      if (!(rate > 0)) return toast("Enter the $ per active hour");
-      db.settings.minRule = { type: "custom", rate, rateMile }; setShown("minPay", true);
-    }
+    const v = $("mpPlace").value;
+    if (!v) return toast("Choose where you deliver");
+    if (v === "none") { setShown("minPay", false); $("mpModal").classList.add("hide"); return renderToggles(); }
+    const r = { type: v };
+    for (const [k] of PLACES[v].fields) { const n = num($("mp_" + k).value); if (!(n >= 0)) return toast("Check the numbers"); r[k] = n; }
+    if (!(ruleRates(r).hour > 0)) return toast("The hourly amount can't be 0");
+    db.settings.minRule = r; setShown("minPay", true);
     $("mpModal").classList.add("hide"); renderToggles();
   };
   $("mpModal").classList.remove("hide");
@@ -852,13 +863,13 @@ function renderMinPay() {
     const parts = s.split ? [["dd", s.split.dd], ["ue", s.split.ue]] : s.app !== "both" ? [[s.app, s]] : [];
     parts.forEach(([a, p]) => { if (!(p.pay > 0)) return; per[a].base += p.pay - (p.tips || 0); if (p.active > 0) per[a].act += p.active; else per[a].miss++; }); // tips don't count toward the guarantee
   });
-  const mph = estMph(), hourRate = r.type === "ca" ? 1.2 * r.wage : r.rate, mileRate = r.type === "ca" ? r.mile : r.rateMile;
+  const mph = estMph(), { hour: hourRate, mile: mileRate } = ruleRates(r);
   const rows = Object.entries(per).filter(([, x]) => x.act > 0).map(([a, x]) => {
     const miles = x.act * mph, floor = x.act * hourRate + miles * mileRate, est = Math.max(0, floor - x.base);
     return `<tr><td><span class="tag ${a}">${APP[a]}</span></td><td>${money(x.base)}</td><td>${money(floor)}</td><td><b>${est > 0.004 ? money(est) : "none"}</b></td></tr>`;
   });
   $("minPay").innerHTML = rows.length ? `<table><tr><th>App</th><th>Pay (no tips)</th><th>Minimum</th><th>Est. top-up</th></tr>${rows.join("")}</table>
-    <p class="hint" style="margin:8px 0 0">Rough estimate for ${weekLabel(mon)}: ${money(hourRate)} per active hour + ${money(mileRate)} per mile, with engaged miles guessed as active time × ${mph} mi/hr. ${r.type === "ca" ? "Uber checks over 2 weeks, so its real top-up also depends on the other week. " : ""}The apps calculate the real amount, and it can differ.${per.dd.miss + per.ue.miss ? " Some entries this week have no active time, so they're left out." : ""}</p>`
+    <p class="hint" style="margin:8px 0 0">Rough estimate for ${weekLabel(mon)} using ${PLACES[r.type]?.name || "your rule"}: ${money(hourRate)} per active hour + ${money(mileRate)} per mile, with engaged miles guessed as active time × ${mph} mi/hr. ${r.type === "ca" ? "Uber checks over 2 weeks, so its real top-up also depends on the other week. " : r.type === "sea" ? "Seattle also has a per-order minimum, which this doesn't include. " : ""}The apps calculate the real amount, and it can differ.${per.dd.miss + per.ue.miss ? " Some entries this week have no active time, so they're left out." : ""}</p>`
     : `<p class="hint" style="margin:0">No shifts with active time logged this week yet.</p>`;
 }
 function renderStats() {
