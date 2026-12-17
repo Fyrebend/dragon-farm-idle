@@ -80,7 +80,7 @@ nav button.on{color:var(--c);background:none}
 #oaFullWrap.hide{display:none}
 #odoPics.hide{display:none}
 .odopic{flex:1;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#000;position:relative;cursor:zoom-in}
-.odopic img{width:100%;height:110px;object-fit:cover;object-position:50% 55%;display:block}
+.odopic img{width:100%;height:auto;aspect-ratio:2.2;object-fit:cover;display:block}
 .odopic span{position:absolute;left:6px;bottom:4px;font-size:12px;font-weight:700;background:rgba(0,0,0,.6);padding:1px 6px;border-radius:6px}
 .addbar{display:flex;gap:8px;margin-bottom:12px}
 .addbar.hide{display:none}
@@ -142,8 +142,8 @@ nav button.on{color:var(--c);background:none}
         <div><label for="odoStart">Start odometer</label><input type="number" id="odoStart" inputmode="numeric" min="0"></div>
         <div><label for="odoEnd">End odometer</label><input type="number" id="odoEnd" inputmode="numeric" min="0"></div>
       </div>
+      <div id="odoPics" class="hide" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:-4px 0 8px"></div>
       <p class="hint" id="odoHint"></p>
-      <div id="odoPics" class="hide" style="display:flex;gap:8px;margin:-4px 0 10px"></div>
     </div>
     <div id="estBox" class="hide">
       <div class="row one"><div><label for="estMiles">About how many miles?</label><p class="hint" id="estHint" style="margin:4px 0 0"></p><input type="number" id="estMiles" inputmode="decimal" min="0" placeholder="60"></div></div>
@@ -163,14 +163,14 @@ nav button.on{color:var(--c);background:none}
     <button data-r="year">This year</button>
     <button data-r="all">All</button>
   </div>
-  <label class="card tog hide" id="incEstWrap" style="padding:14px;border:1px solid var(--line)"><span>Add estimated top-up<br><small style="color:var(--mut)">Until the real one is logged</small></span><input type="checkbox" id="incEst"></label>
   <div class="card" id="cardHead">
     <small style="color:var(--mut)" id="safeLabel">After costs</small>
     <div class="big" id="safe">$0.00</div>
     <div style="color:var(--mut);font-size:14px" id="realHourly"></div>
   </div>
   <div class="card" id="cardGrid"><div class="stats" id="statGrid"></div></div>
-  <div class="card" id="cardMinPay"><h2>Minimum pay top-up · this week <span class="tag est" style="vertical-align:middle">estimated</span></h2><div id="minPay"></div></div>
+  <div class="card" id="cardMinPay"><h2>Minimum pay top-up · this week <span class="tag est" style="vertical-align:middle">estimated</span></h2><div id="minPay"></div>
+    <label class="tog hide" id="incEstWrap" style="border-top:1px solid var(--line);margin-top:10px;padding-top:12px;border-bottom:0"><span>Add it to this week's stats<br><small style="color:var(--mut)">Until the real top-up is logged</small></span><input type="checkbox" id="incEst"></label></div>
   <div class="card" id="cardApps"><h2>Which app pays you better? <span class="tag est hide" id="appsEst" style="vertical-align:middle">estimated</span></h2><div id="appTable"></div></div>
   <div class="card" id="cardWeeks"><h2>By week</h2><div id="weekTable"></div></div>
   <div class="card" id="cardDays"><h2>By time of week</h2><div id="dayTable"></div></div>
@@ -231,6 +231,7 @@ nav button.on{color:var(--c);background:none}
   <canvas id="oaCrop" style="width:100%;border-radius:10px;background:#000;display:block"></canvas>
   <button class="small" id="oaMove" style="margin:8px 0;width:100%">Wrong spot? Tap the odometer on the full photo</button>
   <div id="oaFullWrap" class="hide"><p class="hint" style="margin:0 0 6px">Tap the odometer number. This spot is remembered for your next photos.</p><canvas id="oaFull" style="width:100%;border-radius:10px;display:block;cursor:crosshair"></canvas></div>
+  <p class="hint" id="oaGuess" style="margin:0 0 4px"></p>
   <label for="oaNum" style="margin-top:6px">Odometer reading (miles)</label>
   <input id="oaNum" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="Type the number" autocomplete="off" style="font-size:24px;letter-spacing:2px;text-align:center">
   <p class="hint warn hide" id="oaErr" style="margin:6px 0 0"></p>
@@ -267,7 +268,7 @@ nav button.on{color:var(--c);background:none}
 const KEY = "driverTracker.v1";
 const DEFAULTS = { settings: { mpg: 30, gas: 4.75, wear: 0, mph: 17 }, shifts: [] };
 function load() {
-  try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.shifts) return { settings: { ...DEFAULTS.settings, ...d.settings }, shifts: d.shifts }; } catch (e) {}
+  try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.shifts) return { ...d, settings: { ...DEFAULTS.settings, ...d.settings }, shifts: d.shifts }; /* keep everything else too (waiting odometer start, learned digits) */ } catch (e) {}
   return structuredClone(DEFAULTS);
 }
 function save() { allocate(); try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { toast("Couldn't save in this browser"); } }
@@ -626,8 +627,9 @@ function readShot(text, words, bar) {
 const topupCovers = x => x.app === "dd" && x.weekStart ? [x.weekStart, x.weekEnd] : x.app !== "dd" && x.weekStart ? [addDays(x.weekStart, -14), addDays(x.weekStart, -1)] : null;
 // Put odometer readings into the form; a start with no end is kept as a waiting start reading
 function showOdoPics(pair) {
-  const pics = [pair?.start && ["Start", pair.start], pair?.end && ["End", pair.end]].filter(x => x && x[1].thumb);
-  $("odoPics").innerHTML = pics.map(([l, o], i) => `<div class="odopic" data-i="${i}"><img src="${o.thumb}" alt="${l} odometer photo"><span>${l} · ${clock(o.time)}</span></div>`).join("");
+  const slots = [pair?.start && ["Start", pair.start], pair?.end && ["End", pair.end]];
+  const pics = slots.filter(x => x && x[1].thumb);
+  $("odoPics").innerHTML = slots.map((x, k) => x && x[1].thumb ? `<div class="odopic" data-i="${pics.indexOf(x)}"><img src="${x[1].thumb}" alt="${x[0]} odometer photo"><span>${x[0]} · ${clock(x[1].time)}</span></div>` : "<div></div>").join(""); // start photo under the start box, end photo under the end box
   $("odoPics").classList.toggle("hide", !pics.length);
   $("odoPics").querySelectorAll(".odopic").forEach((d, i) => d.onclick = () => { $("picImg").src = pics[i][1].thumb; $("picImg").style.width = "100%"; $("picView").classList.remove("hide"); });
 }
@@ -806,6 +808,100 @@ function drawCrop(o) {
   cv.getContext("2d").drawImage(o.img, x, y, w, h, 0, 0, cv.width, cv.height);
   o.thumb = cv.toDataURL("image/jpeg", 0.8); // small zoomed copy, used for the form preview
 }
+// ---------- Learns your odometer's digits from your corrections ----------
+// Each typed number teaches the app what each digit looks like on your dash (tiny 12×20 shapes, saved in this browser).
+const GW = 12, GH = 20, MATCH_OK = 0.2;
+function cropGray(o, rect = cropRect(o)) {
+  const [x, y, w, h] = rect, W = 800, H = Math.round(W / 2.2), cv = document.createElement("canvas");
+  cv.width = W; cv.height = H; const g = cv.getContext("2d"); g.drawImage(o.img, x, y, w, h, 0, 0, W, H);
+  const px = g.getImageData(0, 0, W, H).data, a = new Uint8Array(W * H);
+  for (let i = 0; i < a.length; i++) a[i] = 0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2];
+  return { a, W, H };
+}
+function otsu(a) {
+  const hist = new Array(256).fill(0); a.forEach(v => hist[v]++);
+  let sum = 0; hist.forEach((c, t) => sum += t * c);
+  let wb = 0, sb = 0, best = 0, th = 128;
+  for (let t = 0; t < 256; t++) { wb += hist[t]; if (!wb) continue; const wf = a.length - wb; if (!wf) break; sb += t * hist[t]; const mb = sb / wb, mf = (sum - sb) / wf, v = wb * wf * (mb - mf) ** 2; if (v > best) { best = v; th = t; } }
+  return th;
+}
+// Split the zoomed crop into rows of digits; each digit becomes a small GW×GH shape
+function digitRows({ a, W, H }) {
+  const th = otsu(a); let on = 0; const fg = new Uint8Array(a.length);
+  for (let i = 0; i < a.length; i++) { fg[i] = a[i] > th ? 1 : 0; on += fg[i]; }
+  if (on > a.length / 2) for (let i = 0; i < fg.length; i++) fg[i] ^= 1; // digits are the minority color, light or dark
+  const x0 = Math.round(W * 0.15), x1 = Math.round(W * 0.85), bands = []; let s = -1;
+  for (let y = 0; y <= H; y++) {
+    let c = 0; if (y < H) for (let x = x0; x < x1; x++) c += fg[y * W + x];
+    if (c > W * 0.01 && s < 0) s = y; else if (c <= W * 0.01 && s >= 0) { if (y - s >= H * 0.06) bands.push([s, y]); s = -1; }
+  }
+  bands.sort((p, q) => Math.abs((p[0] + p[1]) / 2 - H / 2) - Math.abs((q[0] + q[1]) / 2 - H / 2)); // nearest the middle first
+  return bands.slice(0, 4).map(([b0, b1]) => {
+    const bh = b1 - b0; let best = null;
+    for (let k = -12; k <= 12; k++) { // straighten slanted digits: try a few slants, keep the one that separates the most digits
+      const ang = k * 0.025, shift = y => Math.round((y - bh / 2) * ang), col = new Int32Array(W);
+      for (let y = 0; y < bh; y++) { const sh = shift(y); for (let x = 0; x < W; x++) if (fg[(b0 + y) * W + x]) { const nx = x + sh; if (nx >= 0 && nx < W) col[nx]++; } }
+      const runs = []; let r = -1;
+      for (let x = 0; x <= W; x++) { if (x < W && col[x] > 0) { if (r < 0) r = x; } else if (r >= 0) { runs.push([r, x]); r = -1; } }
+      const tall = [];
+      for (const [r0, r1] of runs) {
+        if (r1 - r0 < bh * 0.15) continue;
+        let top = bh, bot = -1;
+        for (let y = 0; y < bh; y++) { const sh = shift(y); for (let x = r0; x < r1; x++) { const ox = x - sh; if (ox >= 0 && ox < W && fg[(b0 + y) * W + ox]) { if (y < top) top = y; if (y > bot) bot = y; break; } } }
+        if (bot - top + 1 < bh * 0.7) continue; // skip small letters like "miles"
+        const g = new Uint8Array(GW * GH);
+        for (let gy = 0; gy < GH; gy++) for (let gx = 0; gx < GW; gx++) {
+          const y = Math.min(bh - 1, Math.floor(top + (gy + 0.5) * (bot - top + 1) / GH)), x = Math.floor(r0 + (gx + 0.5) * (r1 - r0) / GW), ox = x - shift(y);
+          g[gy * GW + gx] = ox >= 0 && ox < W ? fg[(b0 + y) * W + ox] : 0;
+        }
+        tall.push(g);
+      }
+      if (!best || tall.length > best.length) best = tall;
+    }
+    return best;
+  });
+}
+const toBits = g => Array.from(g).join(""), fromBits = s => Uint8Array.from(s, c => +c);
+// Nearby zoom windows to try (the crop may be a bit off or too wide): current one first, then tighter/shifted ones
+function* windows(o) {
+  const [x, y, w, h] = cropRect(o), W = o.img.width, H = o.img.height;
+  for (const sc of [1, 0.8, 0.65]) for (const dy of [0, -0.18, 0.18]) for (const dx of [0, -0.2, 0.2]) {
+    const ww = w * sc, hh = h * sc, cx = x + w / 2 + dx * w, cy = y + h / 2 + dy * h;
+    yield [Math.max(0, Math.min(W - ww, cx - ww / 2)), Math.max(0, Math.min(H - hh, cy - hh / 2)), ww, hh];
+  }
+}
+function learnOdo(o, typed) {
+  try {
+    const digits = String(typed).replace(/\D/g, "");
+    for (const rect of windows(o)) {
+      const row = digitRows(cropGray(o, rect)).find(r => r.length === digits.length);
+      if (!row) continue; // couldn't split this window cleanly into that many digits
+      const L = db.odoLearn ||= { len: digits.length, t: {} }; L.len = digits.length;
+      row.forEach((g, i) => { const d = digits[i], list = (L.t[d] ||= []); list.push(toBits(g)); if (list.length > 6) list.shift(); });
+      if (!db.settings.odoTapped) { const [x, y, w] = rect; db.settings.odoCrop = { cx: (x + w / 2) / o.img.width, cy: (y + w / 4.4) / o.img.height, w: w / o.img.width }; } // remember the window that worked
+      save(); return true;
+    }
+  } catch (e) {}
+  return false;
+}
+// Read with the learned shapes. Only answers when every digit matches well; otherwise leaves it blank.
+function readLearned(o) {
+  const L = db.odoLearn; if (!L || !Object.keys(L.t).length) return null;
+  const known = Object.entries(L.t).flatMap(([d, list]) => list.map(b => [d, fromBits(b)]));
+  const match = g => { let bd = null, bs = 1; for (const [d, t] of known) { let diff = 0; for (let i = 0; i < g.length; i++) diff += g[i] !== t[i]; if (diff / g.length < bs) { bs = diff / g.length; bd = d; } } return [bd, bs]; };
+  let best = null;
+  for (const rect of windows(o)) {
+    for (const row of digitRows(cropGray(o, rect))) {
+      for (let st = 0; st + L.len <= row.length; st++) { // a longer row may include a stray mark; try each stretch of the right length
+        let out = "", worst = 0;
+        for (const g of row.slice(st, st + L.len)) { const [d, sc] = match(g); out += d; worst = Math.max(worst, sc); if (worst >= MATCH_OK) break; }
+        if (worst < MATCH_OK && (!best || worst < best.worst)) best = { out, worst };
+      }
+    }
+    if (best && best.worst < 0.08) break; // clear match, stop looking
+  }
+  return best ? +best.out : null;
+}
 // Ask for each photo's number, one by one (prefilled if the reader got it)
 function askOdoNumbers(odos) {
   const list = [...odos].sort((a, b) => a.time - b.time);
@@ -817,21 +913,29 @@ function askOdoNumbers(odos) {
       $("oaTitle").textContent = n === 1 ? "Odometer" : i === 0 ? "Start odometer" : i === n - 1 ? "End odometer" : `Odometer ${i + 1}`;
       $("oaStep").textContent = n > 1 ? `${i + 1} of ${n}` : "";
       $("oaTime").textContent = `Photo taken ${o.time.toLocaleDateString([], { month: "short", day: "numeric" })}, ${clock(o.time)}${o.sure ? "" : " (time not certain)"}`;
-      $("oaNum").value = o.value ?? ""; $("oaErr").classList.add("hide"); $("oaFullWrap").classList.add("hide");
+      $("oaErr").classList.add("hide"); $("oaFullWrap").classList.add("hide");
       $("oaNext").textContent = i === n - 1 ? "Done" : "Next";
-      drawCrop(o); $("odoAsk").classList.remove("hide"); setTimeout(() => $("oaNum").focus(), 50);
+      drawCrop(o);
+      { const g = readLearned(o); if (g != null) { o.value = g; o.guessed = true; } } // learned shapes beat the general reader for your dash
+      $("oaNum").value = o.value ?? "";
+      $("oaGuess").textContent = o.guessed ? "Filled in from what it learned from your past photos. Check it against the photo." : db.odoLearn ? "" : "Type the number once and the app starts learning your odometer's digits.";
+      $("odoAsk").classList.remove("hide"); setTimeout(() => $("oaNum").focus(), 50);
     };
     $("oaMove").onclick = () => {
       const o = list[i], cv = $("oaFull"), sc = Math.min(1, 900 / o.img.width);
       cv.width = Math.round(o.img.width * sc); cv.height = Math.round(o.img.height * sc);
       cv.getContext("2d").drawImage(o.img, 0, 0, cv.width, cv.height);
       $("oaFullWrap").classList.remove("hide");
-      cv.onclick = e => { const r = cv.getBoundingClientRect(); db.settings.odoCrop = { cx: (e.clientX - r.left) / r.width, cy: (e.clientY - r.top) / r.height, w: 0.24 }; save(); drawCrop(o); $("oaFullWrap").classList.add("hide"); };
+      cv.onclick = e => {
+        const r = cv.getBoundingClientRect(); db.settings.odoCrop = { cx: (e.clientX - r.left) / r.width, cy: (e.clientY - r.top) / r.height, w: 0.24 }; db.settings.odoTapped = true; save(); drawCrop(o); $("oaFullWrap").classList.add("hide");
+        if (o.guessed || o.value == null) { o.guessed = false; o.value = readLearned(o); if (o.value != null) o.guessed = true; $("oaNum").value = o.value ?? ""; }
+      };
     };
     $("oaSkip").onclick = () => { list[i].value = null; i++; show(); };
     $("oaNext").onclick = () => {
       const t = $("oaNum").value.replace(/[^\d]/g, "");
       if (!t) { $("oaErr").textContent = "Type the number, or tap Skip."; $("oaErr").classList.remove("hide"); return; }
+      learnOdo(list[i], $("oaNum").value); // teach it this photo's digits (leading zeros included)
       list[i].value = +t; i++; show();
     };
     $("oaNum").onkeydown = e => { if (e.key === "Enter") $("oaNext").click(); };
