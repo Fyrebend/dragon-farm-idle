@@ -40,6 +40,16 @@ button.danger{color:#ff8a80}
 table{width:100%;border-collapse:collapse;font-size:14px}
 th,td{text-align:right;padding:6px 4px;border-bottom:1px solid var(--line)}
 th:first-child,td:first-child{text-align:left}
+details.wk{border-bottom:1px solid var(--line)}
+details.wk:last-child{border-bottom:0}
+details.wk summary{list-style:none;cursor:pointer;padding:12px 0;display:flex;justify-content:space-between;gap:8px;align-items:center}
+details.wk summary::-webkit-details-marker{display:none}
+details.wk summary .arrow{color:var(--mut);transition:transform .15s}
+details.wk[open] summary .arrow{transform:rotate(90deg)}
+details.wk .r1,details.wk .r2{display:flex;justify-content:space-between;gap:8px;align-items:center}
+details.wk .r2{margin-top:4px}
+details.wk .r2 .tag{margin-right:4px}
+details.wk .inner{padding:0 0 6px 10px;border-left:2px solid var(--line);margin-bottom:10px}
 .shift{display:flex;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}
 .shift:last-child{border-bottom:0}
 .shift .meta{color:var(--mut);font-size:13px}
@@ -143,12 +153,13 @@ nav button.on{color:var(--c);background:none}
   </div>
   <div class="card"><div class="stats" id="statGrid"></div></div>
   <div class="card"><h2>Which app pays you better?</h2><div id="appTable"></div></div>
+  <div class="card"><h2>By week</h2><div id="weekTable"></div></div>
   <div class="card"><h2>By time of week</h2><div id="dayTable"></div></div>
 </section>
 
 <!-- HISTORY TAB: past shifts -->
 <section id="tab-history" class="hide">
-  <div class="card"><h2>Shifts</h2><div id="list"></div></div>
+  <div class="card"><h2>Weeks</h2><p class="hint" style="margin:-4px 0 6px">Tap a week to see its days and entries. $/hr is after gas.</p><div id="list"></div></div>
   <button class="primary" id="exportBtn">Export CSV (for records or backup)</button>
   <button class="primary" id="importBtn" style="margin-top:10px;background:#262d37;color:var(--ink)">Import CSV</button>
   <input type="file" id="importFile" accept=".csv,text/csv" class="hide">
@@ -761,6 +772,9 @@ function renderStats() {
   });
   const rows = Object.entries(per).filter(([, x]) => x.act > 0);
   $("appTable").innerHTML = rows.length ? `<table><tr><th>App</th><th>Earned</th><th>Active hrs</th><th>$/active hr</th><th>After gas</th></tr>${rows.map(([a, x]) => `<tr><td><span class="tag ${a}">${APP[a]}</span></td><td>${money(x.pay)}</td><td>${x.act.toFixed(1)}</td><td>${money(x.pay / x.act)}</td><td><b>${money((x.pay - x.cost) / x.act)}</b></td></tr>`).join("")}</table><p class="hint" style="margin:8px 0 0">Uses each app's active time. Gas is split between apps by active time.${db.shifts.some(isTopup) ? " Minimum pay top-ups (like Prop 22) are spread over the shifts they cover." : ""}${list.some(x => isTopup(x) && ALLOC.left[x.id] > 0) ? ` ${money(list.filter(isTopup).reduce((t, x) => t + (ALLOC.left[x.id] || 0), 0))} in top-ups covers days you haven't logged, so it's only in your totals.` : ""}</p>` : `<p class="hint" style="margin:0">Add active minutes from each app (screenshots fill them in) to compare apps.</p>`;
+  // Week by week (each day's entries add into its week)
+  const wks = groupWeeks(list).slice(0, 12);
+  $("weekTable").innerHTML = wks.length ? `<table><tr><th>Week</th><th>Earned</th><th>Hrs</th><th>After gas $/hr</th></tr>${wks.map(([mon, items]) => { const x = sum(items); return `<tr><td>${weekLabel(mon)}</td><td>${money(x.pay)}</td><td>${x.hours.toFixed(1)}</td><td><b>${x.hours ? money(x.net / x.hours) : "—"}</b></td></tr>`; }).join("")}</table>${groupWeeks(list).length > 12 ? '<p class="hint" style="margin:8px 0 0">Showing the 12 most recent weeks.</p>' : ""}` : `<p class="hint" style="margin:0">No shifts yet.</p>`;
   // Weekday vs weekend
   const isWknd = s => [0, 5, 6].includes(new Date(s.date + "T12:00").getDay());
   const shiftsOnly = list.filter(s => !isTopup(s));
@@ -769,20 +783,56 @@ function renderStats() {
 }
 
 // ---------- History ----------
-function renderList() {
-  const list = [...db.shifts].sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
-  if (!list.length) { $("list").innerHTML = `<p class="hint" style="margin:0">No shifts logged yet.</p>`; return; }
-  $("list").innerHTML = list.map(s => { const c = calc(s); if (isTopup(s)) return `<div class="shift">
+// Weeks run Monday–Sunday. Each entry belongs to the week of its date (week entries: the week they cover).
+const mondayOf = iso => { const d = new Date(iso + "T12:00"); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return d.toISOString().slice(0, 10); };
+const weekOf = s => mondayOf(s.weekStart || s.date);
+function weekLabel(mon) {
+  const a = shortDate(mon), b = shortDate(addDays(mon, 6));
+  return a.split(" ")[0] === b.split(" ")[0] ? `${a}–${b.split(" ")[1]}` : `${a}–${b}`;
+}
+function groupWeeks(list) { // → [[monday, entries], ...] newest first
+  const g = {}; list.forEach(s => (g[weekOf(s)] ??= []).push(s));
+  return Object.entries(g).sort((a, b) => b[0].localeCompare(a[0]));
+}
+function appSplit(list) { // earnings per app, top-up shares included
+  const t = { dd: 0, ue: 0 };
+  list.forEach(s => {
+    const ex = ALLOC.extra[s.id] || { dd: 0, ue: 0 };
+    if (isTopup(s)) t[s.app] += payOf(s);
+    else if (s.split) { t.dd += s.split.dd.pay + ex.dd; t.ue += s.split.ue.pay + ex.ue; }
+    else if (s.app !== "both") t[s.app] += s.pay + ex.dd + ex.ue;
+  });
+  return t;
+}
+const openWeeks = new Set();
+function entryHtml(s) {
+  const c = calc(s);
+  if (isTopup(s)) return `<div class="shift">
     <div><div><span class="tag ${s.app}">${APP[s.app]}</span><span class="tag both">Minimum pay top-up</span></div>
-      <div><b>${money(s.pay)}</b> · <span class="meta">covers ${s.covers ? s.covers[0] + " to " + s.covers[1] : s.date}</span></div>
-      <div class="meta">paid ${s.date} · ${ALLOC.n[s.id] ? `spread over ${ALLOC.n[s.id]} shift${ALLOC.n[s.id] === 1 ? "" : "s"}` : "no shifts logged in that period yet"}</div></div>
+      <div><b>${money(s.pay)}</b> · <span class="meta">covers ${s.covers ? shortDate(s.covers[0]) + " – " + shortDate(s.covers[1]) : shortDate(s.date)}</span></div>
+      <div class="meta">paid ${shortDate(s.date)} · ${ALLOC.n[s.id] ? `spread over ${ALLOC.n[s.id]} shift${ALLOC.n[s.id] === 1 ? "" : "s"}` : "no shifts logged in that period yet"}</div></div>
     <div style="display:flex;flex-direction:column;gap:6px"><button class="small" data-cover="${s.id}">Dates</button><button class="small danger" data-del="${s.id}">Delete</button></div>
-  </div>`; return `<div class="shift">
-    <div><div><span class="tag ${s.app}">${APP[s.app]}</span>${s.est ? '<span class="tag est">estimated</span>' : ""}${s.week ? `<span class="tag both">week ${s.week}</span>` : ""}</div>
+  </div>`;
+  return `<div class="shift">
+    <div><div><span class="tag ${s.app}">${APP[s.app]}</span>${s.est ? '<span class="tag est">estimated</span>' : ""}${s.week ? `<span class="tag both">whole week</span>` : ""}</div>
       <div><b>${money(s.pay)}</b>${s.split ? ` <span class="meta">(DD ${money(s.split.dd.pay)} + UE ${money(s.split.ue.pay)})</span>` : ""}${extraOf(s) > 0.004 ? ` <span class="meta">+ ${money(extraOf(s))} top-up</span>` : ""} · ${s.hours} h · ${s.miles.toFixed(0)} mi</div>
-      <div class="meta">${s.date} · ${money(c.net / s.hours)}/hr after gas</div></div>
+      <div class="meta">${s.week ? s.week : shortDate(s.date)} · ${money(c.net / s.hours)}/hr after gas</div></div>
     <div style="display:flex;flex-direction:column;gap:6px"><button class="small" data-edit="${s.id}">Edit</button><button class="small danger" data-del="${s.id}">Delete</button></div>
-  </div>`; }).join("");
+  </div>`;
+}
+function renderList() {
+  if (!db.shifts.length) { $("list").innerHTML = `<p class="hint" style="margin:0">No shifts logged yet.</p>`; return; }
+  $("list").innerHTML = groupWeeks(db.shifts).map(([mon, items]) => {
+    const t = sum(items), ap = appSplit(items);
+    items.sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+    const apps = [ap.dd > 0.004 ? `<span class="tag dd">DD ${money(ap.dd)}</span>` : "", ap.ue > 0.004 ? `<span class="tag ue">UE ${money(ap.ue)}</span>` : ""].join("");
+    return `<details class="wk" data-wk="${mon}" ${openWeeks.has(mon) ? "open" : ""}>
+      <summary><div style="flex:1"><div class="r1"><b>${weekLabel(mon)}</b><b>${money(t.pay)}</b></div>
+        <div class="r2"><span>${apps}</span><span class="meta" style="white-space:nowrap">${t.hours.toFixed(1)} h${t.hours ? ` · ${money(t.net / t.hours)}/hr` : ""}</span></div></div><span class="arrow">›</span></summary>
+      <div class="inner">${items.map(entryHtml).join("")}</div>
+    </details>`;
+  }).join("");
+  $("list").querySelectorAll("details.wk").forEach(d => d.ontoggle = () => d.open ? openWeeks.add(d.dataset.wk) : openWeeks.delete(d.dataset.wk));
   $("list").querySelectorAll("[data-del]").forEach(b => b.onclick = () => { if (confirm("Delete this shift?")) { db.shifts = db.shifts.filter(s => s.id !== b.dataset.del); save(); renderList(); renderLast(); } });
   $("list").querySelectorAll("[data-edit]").forEach(b => b.onclick = () => startEdit(b.dataset.edit));
   $("list").querySelectorAll("[data-cover]").forEach(b => b.onclick = () => { // change which dates a top-up covers
