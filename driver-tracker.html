@@ -25,6 +25,16 @@ input:focus,select:focus{outline:2px solid var(--c);border-color:transparent}
 .row.one{grid-template-columns:1fr}
 .seg{display:flex;gap:6px;margin-bottom:10px}
 .seg button{flex:1}
+.seg.tight{gap:4px;background:#12161b;border:1px solid var(--line);border-radius:12px;padding:4px;margin-bottom:8px}
+.seg.tight button{padding:8px 4px;font-size:15px;border:0;background:transparent;white-space:nowrap}
+.seg.tight button.on{background:var(--c)}
+.period{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.period.hide{display:none}
+.period>div{flex:1;text-align:center;line-height:1.2}
+.period b{display:block;font-size:17px}
+.period small{color:var(--mut);font-size:12.5px}
+.period button{width:48px;font-size:22px;padding:4px 0;line-height:1.3}
+.period button:disabled{opacity:.3;cursor:default}
 button{font:inherit;font-weight:700;border:1px solid var(--line);background:#262d37;color:var(--ink);border-radius:10px;padding:10px;cursor:pointer}
 button.on{background:var(--c);color:#06261b;border-color:transparent}
 button.primary{width:100%;background:var(--c);color:#06261b;border:0;padding:14px;font-size:17px}
@@ -157,11 +167,16 @@ nav button.on{color:var(--c);background:none}
 
 <!-- STATS TAB: what you really made -->
 <section id="tab-stats">
-  <div class="seg" id="rangeSeg">
-    <button data-r="week" class="on">This week</button>
-    <button data-r="month">This month</button>
-    <button data-r="year">This year</button>
+  <div class="seg tight" id="rangeSeg">
+    <button data-r="week" class="on">Week</button>
+    <button data-r="month">Month</button>
+    <button data-r="year">Year</button>
     <button data-r="all">All</button>
+  </div>
+  <div class="period" id="period">
+    <button id="perPrev" aria-label="Earlier">‹</button>
+    <div><b id="perLabel"></b><small id="perSub"></small></div>
+    <button id="perNext" aria-label="Later">›</button>
   </div>
   <div class="card" id="cardHead">
     <small style="color:var(--mut)" id="safeLabel">After costs</small>
@@ -170,7 +185,7 @@ nav button.on{color:var(--c);background:none}
   </div>
   <div class="card" id="cardGrid"><div class="stats" id="statGrid"></div></div>
   <div class="card" id="cardMinPay"><h2>Minimum pay top-up · this week <span class="tag est" style="vertical-align:middle">estimated</span></h2><div id="minPay"></div>
-    <label class="tog hide" id="incEstWrap" style="border-top:1px solid var(--line);margin-top:10px;padding-top:12px;border-bottom:0"><span>Add it to this week's stats<br><small style="color:var(--mut)">Until the real top-up is logged</small></span><input type="checkbox" id="incEst"></label></div>
+    <label class="tog hide" id="incEstWrap" style="border-top:1px solid var(--line);margin-top:10px;padding-top:12px;border-bottom:0"><span>Add it to my stats<br><small style="color:var(--mut)">Counts in any view that includes this week, until the real top-up is logged</small></span><input type="checkbox" id="incEst"></label></div>
   <div class="card" id="cardApps"><h2>Which app pays you better? <span class="tag est hide" id="appsEst" style="vertical-align:middle">estimated</span></h2><div id="appTable"></div></div>
   <div class="card" id="cardWeeks"><h2>By week</h2><div id="weekTable"></div></div>
   <div class="card" id="cardDays"><h2>By time of week</h2><div id="dayTable"></div></div>
@@ -1060,15 +1075,36 @@ $("shotFile").onchange = async e => {
 };
 
 // ---------- Stats ----------
-let range = "week";
-document.querySelectorAll("#rangeSeg button").forEach(b => b.onclick = () => { range = b.dataset.r; segPick("rangeSeg", "r", range); renderStats(); });
+// Time period: Week / Month / Year / All, with ‹ › to step back and forward. off = 0 is the current one, -1 the one before, etc.
+let range = "week", off = 0;
+document.querySelectorAll("#rangeSeg button").forEach(b => b.onclick = () => { range = b.dataset.r; off = 0; segPick("rangeSeg", "r", range); renderStats(); });
+$("perPrev").onclick = () => { off--; renderStats(); };
+$("perNext").onclick = () => { if (off < 0) { off++; renderStats(); } };
+const pad2 = n => String(n).padStart(2, "0");
+function period() { // { from, to, label, sub } as ISO dates; null for All
+  if (range === "all") return null;
+  const now = new Date();
+  if (range === "week") {
+    const from = addDays(mondayOf(today()), off * 7), to = addDays(from, 6);
+    return { from, to, label: weekLabel(from), sub: off === 0 ? "This week" : off === -1 ? "Last week" : "" };
+  }
+  if (range === "month") {
+    const d = new Date(now.getFullYear(), now.getMonth() + off, 1), y = d.getFullYear(), m = d.getMonth();
+    const last = new Date(y, m + 1, 0).getDate();
+    return { from: `${y}-${pad2(m + 1)}-01`, to: `${y}-${pad2(m + 1)}-${pad2(last)}`, label: `${["January","February","March","April","May","June","July","August","September","October","November","December"][m]} ${y}`, sub: off === 0 ? "This month" : off === -1 ? "Last month" : "" };
+  }
+  const y = now.getFullYear() + off;
+  return { from: `${y}-01-01`, to: `${y}-12-31`, label: String(y), sub: off === 0 ? "This year" : off === -1 ? "Last year" : "" };
+}
 function inRange(s) {
-  if (range === "all") return true;
-  const d = new Date(statDate(s) + "T12:00"), now = new Date();
-  if (range === "year") return d.getFullYear() === now.getFullYear();
-  if (range === "month") return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
-  const start = new Date(now); start.setHours(0, 0, 0, 0); start.setDate(start.getDate() - ((start.getDay() + 6) % 7)); // week starts Monday
-  return d >= start;
+  const p = period(); if (!p) return true;
+  const d = statDate(s); return !!d && d >= p.from && d <= p.to;
+}
+function renderPeriod() {
+  const p = period();
+  $("period").classList.toggle("hide", !p); if (!p) return;
+  $("perLabel").textContent = p.label; $("perSub").textContent = p.sub || "\u00a0";
+  $("perNext").disabled = off >= 0;
 }
 // Multi-apping: DoorDash and Uber entries for the same day (or week) usually cover the same time on the road.
 // With the setting on, that time and estimated mileage count once (the longer app), not twice.
@@ -1189,15 +1225,16 @@ function renderMinPay() {
     : `<p class="hint" style="margin:0">No shifts with active time logged this week yet.</p>`;
 }
 function renderStats() {
+  renderPeriod();
   const list = db.shifts.filter(inRange), t = sum(list);
-  // Optional: add this week's estimated top-up (This week only, minimum pay estimate on)
-  const canEst = range === "week" && shown("minPay") && !!db.settings.minRule;
+  // Optional: add this week's estimated top-up to any view that includes today (this week, this month, this year, All)
+  const canEst = shown("minPay") && !!db.settings.minRule, p = period(), nowIn = !p || (today() >= p.from && today() <= p.to);
   $("incEstWrap").classList.toggle("hide", !canEst); $("incEst").checked = !!db.settings.incEst;
-  const est = canEst && db.settings.incEst ? estTopups() : null, estOn = !!est && est.total > 0.004;
+  const est = canEst && nowIn && db.settings.incEst ? estTopups() : null, estOn = !!est && est.total > 0.004;
   if (estOn) { t.pay += est.total; t.net += est.total; }
   $("safeLabel").textContent = `Earnings after gas${db.settings.wear ? " & car wear" : ""}`;
   $("safe").textContent = money(t.net);
-  $("realHourly").textContent = t.hours ? `${money(t.net / t.hours)}/hr after gas · ${money(t.pay / t.hours)}/hr before` : "No shifts in this range yet.";
+  $("realHourly").textContent = t.hours ? `${money(t.net / t.hours)}/hr after gas · ${money(t.pay / t.hours)}/hr before` : "No shifts in this period.";
   const grid = [
     ["total", money(t.pay), "earned"], ["hours", t.hours.toFixed(1) + " h", `${t.n} shift${t.n === 1 ? "" : "s"}`],
     ["miles", t.miles.toFixed(0) + " mi", "miles"], ["gas", money(t.gas + t.wear), "gas" + (db.settings.wear ? " + wear" : "")],

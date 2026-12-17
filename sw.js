@@ -1,6 +1,6 @@
 // Service worker: lets the game install as an app and open offline.
 // Strategy: try the network first (so updates show up right away), fall back to the saved copy offline.
-const CACHE = "dragon-farm-idle-v3";
+const CACHE = "dragon-farm-idle-v4";
 const FILES = [
   "./",
   "./index.html",
