@@ -373,7 +373,7 @@ function overlaps(s) {
 }
 
 // Shown at the bottom of Settings so you can tell the newest version loaded. Update with every change.
-const LATEST_UPDATE = "Dec 16: odometer photos remember up to 5 spots where your odometer was found or tapped, so differently framed photos need fewer taps.";
+const LATEST_UPDATE = "Dec 16: odometer readings now fill in when you add DoorDash and Uber Eats screenshots together.";
 $("latestUpdate").textContent = LATEST_UPDATE;
 
 // ---------- Tabs ----------
@@ -780,7 +780,7 @@ async function batchSave(shots, msg, warn) {
   finishAdd(`Saved ${saved} shift${saved === 1 ? "" : "s"}${tops ? ` + ${tops} top-up${tops === 1 ? "" : "s"}` : ""}`, problems);
 }
 // Screenshots from both apps (or one app while "Both" is picked): fill each app's own boxes
-function fillSplit(d, u, hasD, hasU, msg, warn) {
+function fillSplit(d, u, hasD, hasU, msg, warn, pair = null) {
   setApp("both");
   const found = [], warns = [];
   const put = (r, pre, name, has) => {
@@ -798,6 +798,7 @@ function fillSplit(d, u, hasD, hasU, msg, warn) {
   // Running both apps at once overlaps, so use the longer time rather than adding them
   const hrs = [d.hours, u.hours, num($("hours").value)].filter(h => h > 0);
   if (hrs.length) { $("hours").value = +Math.max(...hrs).toFixed(2); found.push("hours"); warns.push("Hours: used the longer of the two apps' times, since you usually run both at once. If you did them one after the other, add them up instead."); }
+  if (pair) applyOdo(pair, found, warns); // odometer photos added with both apps' screenshots
   showSplitTotal();
   msg(`Filled in: ${found.join(", ")}. Check every number before saving.`);
   warn.innerHTML = warns.map(w => `<div>${w}</div>`).join('<div style="height:6px"></div>'); warn.classList.toggle("hide", !warns.length);
@@ -1099,7 +1100,7 @@ $("shotFile").onchange = async e => {
     }
     shotNote = merged.length ? `Combined ${merged.join(" and ")} into one shift. To keep them separate, add one screenshot at a time.` : "";
     const dd = combined.filter(x => x.app === "dd"), ue = combined.filter(x => x.app === "ue");
-    if ((dd.length && ue.length) || (app === "both" && (dd.length || ue.length))) return fillSplit(merge(dd), merge(ue), dd.length > 0, ue.length > 0, msg, warn);
+    if ((dd.length && ue.length) || (app === "both" && (dd.length || ue.length))) return fillSplit(merge(dd), merge(ue), dd.length > 0, ue.length > 0, msg, warn, odos.length ? odoPair(odos) : null);
     const r = merge(combined);
     const pair = odos.length ? odoPair(odos) : null;
     if (r.prop22 != null) {
