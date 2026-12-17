@@ -261,30 +261,80 @@ function renderLast() {
 let ocrLib = null;
 function loadOCR() {
   if (window.Tesseract) return Promise.resolve();
-  return ocrLib ??= new Promise((ok, fail) => { const sc = document.createElement("script"); sc.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"; sc.onload = ok; sc.onerror = fail; document.head.appendChild(sc); });
+  return ocrLib ??= new Promise((ok, fail) => { const sc = document.createElement("script"); sc.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"; sc.onload = ok; sc.onerror = () => { ocrLib = null; fail(); }; document.head.appendChild(sc); });
 }
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const amt = t => { const m = t.match(/\$\s?(\d{1,4}(?:,\d{3})*\.\d{2})/); return m ? parseFloat(m[1].replace(/,/g, "")) : null; };
 const allAmts = t => [...t.matchAll(/\$\s?(\d{1,4}(?:,\d{3})*\.\d{2})/g)].map(m => parseFloat(m[1].replace(/,/g, "")));
-// Turn "3 hr 25 min", "3h 25m", "45 min" into hours
+// Turn "3 hr 25 min", "2h 32m", "1 h 1 m" into hours. OCR often reads 1 as l, I or |, so fix those first.
 function parseHours(line) {
+  line = line.replace(/[lI|](?=\s*[hm\d])|(?<=[\dh]\s*)[lI|]/g, "1");
   const h = line.match(/(\d+)\s*(?:hours|hour|hrs|hr|h)(?![a-z])/i), m = line.match(/(\d+)\s*(?:minutes|mins|min|m)(?![a-z])/i);
   if (!h && !m) return null;
   return (h ? +h[1] : 0) + (m ? +m[1] / 60 : 0);
 }
-// Pull totals out of the recognized text of one or more screenshots
-function readShots(text) {
+// A month + day with no year: pick the most recent one that isn't in the future
+function recentDate(month, day) {
+  const now = new Date(); let y = now.getFullYear();
+  if (new Date(y, month, day) > now) y--;
+  return `${y}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+function dayOnly(day) { // day of month only (Uber's week strip): this month, or last month if that's still ahead
+  const now = new Date(); let y = now.getFullYear(), m = now.getMonth();
+  if (day > now.getDate()) { m--; if (m < 0) { m = 11; y--; } }
+  return `${y}-${String(m + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+// Grayscale, flip dark mode to dark-on-light, shrink to 540px wide: reads much better
+function prepImage(img) {
+  const scale = Math.min(1, 540 / img.width), w = Math.round(img.width * scale), h = Math.round(img.height * scale);
+  const color = document.createElement("canvas"); color.width = w; color.height = h;
+  color.getContext("2d").drawImage(img, 0, 0, w, h);
+  const px = color.getContext("2d").getImageData(0, 0, w, h);
+  const gray = document.createElement("canvas"); gray.width = w; gray.height = h;
+  const g = new ImageData(w, h); let sum = 0;
+  for (let i = 0; i < px.data.length; i += 4) { const v = 0.299 * px.data[i] + 0.587 * px.data[i + 1] + 0.114 * px.data[i + 2]; g.data[i] = g.data[i + 1] = g.data[i + 2] = v; g.data[i + 3] = 255; sum += v; }
+  if (sum / (w * h) < 128) for (let i = 0; i < g.data.length; i += 4) g.data[i] = g.data[i + 1] = g.data[i + 2] = 255 - g.data[i];
+  gray.getContext("2d").putImageData(g, 0, 0);
+  return { gray, px, w, h };
+}
+// Uber marks the chosen day with a blue bar above the week strip. Find it and return its center x.
+function blueBar({ px, w, h }) {
+  let minX = w, maxX = -1, maxY = -1;
+  for (let y = 0; y < h * 0.35; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4, r = px.data[i], g = px.data[i + 1], b = px.data[i + 2];
+    if (b > 170 && r < 110 && g < 160 && b - r > 90) { if (x < minX) minX = x; if (x > maxX) maxX = x; if (y > maxY) maxY = y; }
+  }
+  return maxX - minX > w * 0.04 && maxX - minX < w * 0.25 ? { x: (minX + maxX) / 2, y: maxY } : null;
+}
+function readShot(text, words, bar) {
   const lines = text.split(/\n/).map(l => l.trim()).filter(Boolean);
-  const out = { app: null, pay: null, tips: null, hours: null, miles: null, tipWord: false };
-  if (/dasher|doordash|dash summary|dash earnings/i.test(text)) out.app = "dd";
-  else if (/uber/i.test(text)) out.app = "ue";
+  const out = { app: null, total: null, base: null, tips: null, hours: null, miles: null, tipWord: false, date: null, week: null };
+  if (/dasher|doordash|dash time|dash summary/i.test(text)) out.app = "dd";
+  else if (/uber|net fare|online/i.test(text)) out.app = "ue";
+  const mon = "(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?\\s*(\\d{1,2})";
+  const range = text.match(new RegExp(mon + "\\s*[-–]\\s*" + mon, "i"));
+  if (range) out.week = `${range[1]} ${range[2]} – ${range[3]} ${range[4]}`;
+  const dates = [...text.matchAll(new RegExp("(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*,?\\s*" + mon, "gi"))]
+    .map(m => recentDate(MONTHS.indexOf(m[1].slice(0, 3).toLowerCase()), +m[2])).sort();
+  if (dates.length) out.date = dates[dates.length - 1];
+  else if (!range) { const one = text.match(new RegExp("\\b" + mon + "\\b", "i")); if (one) out.date = recentDate(MONTHS.indexOf(one[1].slice(0, 3).toLowerCase()), +one[2]); }
+  if (!out.date && bar && words) { // Uber: day number just under the blue bar
+    const nums = words.filter(wd => /^\d{1,2}$/.test(wd.text) && wd.bbox.y0 >= bar.y - 5 && wd.bbox.y0 < bar.y + 60);
+    const near = nums.sort((a, b) => Math.abs((a.bbox.x0 + a.bbox.x1) / 2 - bar.x) - Math.abs((b.bbox.x0 + b.bbox.x1) / 2 - bar.x))[0];
+    if (near && +near.text >= 1 && +near.text <= 31) out.date = dayOnly(+near.text);
+  }
   const valueNear = (i, f) => f(lines[i]) ?? (lines[i + 1] ? f(lines[i + 1]) : null);
+  const isDayRow = l => /^(mon|tue|wed|thu|fri|sat|sun)[a-z]*,/i.test(l);
   lines.forEach((l, i) => {
-    if (/tip/i.test(l)) { out.tipWord = true; const v = valueNear(i, amt); if (v != null) out.tips = (out.tips ?? 0) + v; }
-    if (out.pay == null && /\btotal\b|you earned|earnings\b/i.test(l) && !/tip/i.test(l)) out.pay = valueNear(i, amt);
-    if (/dash time|online|time on|active time|time\b/i.test(l)) { const v = valueNear(i, parseHours); if (v != null && (out.hours == null || /dash time|online/i.test(l))) out.hours = v; }
+    if (isDayRow(l)) return;
+    if (/\btips?\b/i.test(l)) { out.tipWord = true; const v = valueNear(i, amt); if (v != null) out.tips = (out.tips ?? 0) + v; return; }
+    if (out.total == null && /\btotal\b|you earned/i.test(l)) { out.total = valueNear(i, amt); return; }
+    if (/\b(pay|fare)\b/i.test(l) && !/how we|guarantee/i.test(l)) { const v = valueNear(i, amt); if (v != null) out.base = (out.base ?? 0) + v; }
+    if (/dash time|online|active time|time on/i.test(l)) { const v = valueNear(i, parseHours); if (v != null && (out.hours == null || /dash time|online/i.test(l))) out.hours = v; }
     const mi = l.match(/(\d+(?:\.\d+)?)\s*(?:mi|miles)\b/i); if (mi) out.miles = Math.max(out.miles ?? 0, parseFloat(mi[1]));
   });
-  if (out.pay == null) { const a = allAmts(text); if (a.length) out.pay = Math.max(...a); } // fall back to the biggest dollar amount
+  // Total: the labeled total, else pay + tips, else the biggest dollar amount
+  out.pay = out.total ?? (out.base != null && out.tips != null ? +(out.base + out.tips).toFixed(2) : (allAmts(text).length ? Math.max(...allAmts(text)) : null));
   return out;
 }
 $("shotBtn").onclick = () => $("shotFile").click();
@@ -295,24 +345,30 @@ $("shotFile").onchange = async e => {
   try {
     msg("Loading the screenshot reader (first time takes a few seconds)…");
     await loadOCR();
-    let text = "";
+    const r = { app: null, pay: null, tips: null, hours: null, miles: null, tipWord: false, date: null, week: null };
     for (let i = 0; i < files.length; i++) {
       msg(`Reading screenshot ${i + 1} of ${files.length}…`);
-      const { data } = await Tesseract.recognize(files[i], "eng");
-      text += "\n" + data.text;
+      const img = await createImageBitmap(files[i]), prep = prepImage(img);
+      const { data } = await Tesseract.recognize(prep.gray, "eng");
+      const one = readShot(data.text, data.words, blueBar(prep));
+      for (const k of Object.keys(r)) if (r[k] == null || r[k] === false) r[k] = one[k] ?? r[k]; // first screenshot that has a value wins
     }
-    const r = readShots(text), found = [], warns = [];
+    const found = [], warns = [];
     if (r.app) { app = r.app; segPick("appSeg", "app", app); found.push(APP[r.app]); }
+    if (r.date) { $("date").value = r.date; found.push("date"); }
     if (r.pay != null) { $("pay").value = r.pay.toFixed(2); found.push("earnings"); }
     if (r.tips != null) { $("tips").value = r.tips.toFixed(2); found.push("tips"); }
     if (r.hours != null) { $("hours").value = +r.hours.toFixed(2); found.push("hours"); }
     if (r.miles != null && !$("odoEnd").value) { setMileMode("est"); $("estMiles").value = r.miles; found.push("miles"); warns.push("Miles came from the app, which only counts miles while on a delivery. Your odometer is more complete, so switch to Odometer if you have the readings."); }
+    if (r.week) warns.unshift(`⚠️ This screenshot covers a whole week (${r.week}), not one shift. For one shift, tap that day's dash and screenshot it. If you save this, it's logged as one entry dated ${r.date || "today"}.`);
+    if (!r.date) warns.push("Couldn't find the date. Check the date box.");
     if (!r.tipWord) warns.unshift("⚠️ No tips found. The earnings breakdown may be collapsed. Open it up so the tips line shows, then take a new screenshot. Or type the tips yourself.");
     else if (r.tips == null) warns.unshift("⚠️ I saw a tips line but couldn't read the amount. Check the tips box.");
     if (r.pay == null) warns.unshift("⚠️ Couldn't find the total earnings. Type it in.");
     msg(found.length ? `Filled in: ${found.join(", ")}. Check every number before saving.` : "Couldn't read any numbers from that. Try a clearer screenshot or type it in.");
     if (warns.length) { warn.innerHTML = warns.map(w => `<div>${w}</div>`).join('<div style="height:6px"></div>'); warn.classList.remove("hide"); }
   } catch (err) {
+    console.error(err);
     msg("Couldn't load the screenshot reader. Check your internet connection, or type it in.");
   }
 };
