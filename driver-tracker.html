@@ -76,6 +76,8 @@ nav button.on{color:var(--c);background:none}
 .srow:not(.on){opacity:.45}
 .srow .amt{text-align:right;font-weight:700}
 .srow .sub{color:var(--mut);font-size:12.5px}
+.addbar{display:flex;gap:8px;margin-bottom:12px}
+.addbar.hide{display:none}
 .toast{position:fixed;left:50%;bottom:86px;transform:translateX(-50%);background:var(--c);color:#06261b;font-weight:700;padding:8px 16px;border-radius:999px;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.show{opacity:1}
 </style>
@@ -83,14 +85,16 @@ nav button.on{color:var(--c);background:none}
 <body>
 <div class="wrap">
 <header><h1>Driver Tracker</h1><a href="index.html">← Prototypes</a></header>
+<div id="addBar" class="addbar"><button class="primary" id="addPhotos" style="flex:1;padding:12px">📷 Add photos</button><button id="addManual" style="flex:1">✏️ Add manually</button></div>
+<div id="notice" class="hide" style="background:#f0c45a22;border:1px solid #f0c45a66;border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:14px"></div>
 
 <!-- LOG TAB: enter a shift -->
-<section id="tab-log">
-  <div class="card">
-    <h2 id="formTitle">Log a shift</h2>
-    <button id="shotBtn" style="width:100%;margin-bottom:6px">📷 Fill from screenshots</button>
+<!-- ADD / EDIT SHIFT POPUP -->
+<div id="addModal" class="sheetwrap hide"><div class="sheetBox" style="max-height:92vh">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><h2 id="formTitle" style="margin:0">Add a shift</h2><button class="small" id="addClose" aria-label="Close">✕</button></div>
+    <button id="shotBtn" style="width:100%;margin-bottom:6px">📷 Fill from screenshots or photos</button>
     <input type="file" id="shotFile" accept="image/*" multiple class="hide">
-    <p class="hint" id="shotMsg">Screenshot the shift's earnings screen with the breakdown opened up so tips show. You can pick more than one screenshot. Everything is read on your phone; nothing is uploaded.</p>
+    <p class="hint" id="shotMsg">Pick app screenshots (breakdown opened so tips show) and odometer photos. They're read on your phone, then discarded.</p>
     <div id="shotWarn" class="hide" style="background:#f0c45a22;border:1px solid #f0c45a66;border-radius:10px;padding:10px;margin-bottom:10px;font-size:14px"></div>
     <label>App</label>
     <div class="seg" id="appSeg">
@@ -141,12 +145,11 @@ nav button.on{color:var(--c);background:none}
     <p class="hint warn hide" id="formErr"></p>
     <button class="primary" id="saveBtn">Save shift</button>
     <button class="small hide" id="cancelEdit" style="margin-top:8px;width:100%">Cancel edit</button>
-  </div>
-  <div class="card" id="lastCard"></div>
-</section>
+    <div id="lastCard" class="hide"></div>
+</div></div>
 
 <!-- STATS TAB: what you really made -->
-<section id="tab-stats" class="hide">
+<section id="tab-stats">
   <div class="seg" id="rangeSeg">
     <button data-r="week" class="on">This week</button>
     <button data-r="month">This month</button>
@@ -159,12 +162,12 @@ nav button.on{color:var(--c);background:none}
     <div class="big" id="safe">$0.00</div>
     <div style="color:var(--mut);font-size:14px" id="realHourly"></div>
   </div>
-  <div class="card" id="cardGrid"><div class="stats" id="statGrid"></div><p class="hint" style="margin:10px 0 0">Per hour = all dash/online time. Active = time on deliveries. Downtime = waiting between orders.</p></div>
+  <div class="card" id="cardGrid"><div class="stats" id="statGrid"></div></div>
   <div class="card" id="cardMinPay"><h2>Minimum pay top-up · this week <span class="tag est" style="vertical-align:middle">estimated</span></h2><div id="minPay"></div></div>
   <div class="card" id="cardApps"><h2>Which app pays you better? <span class="tag est hide" id="appsEst" style="vertical-align:middle">estimated</span></h2><div id="appTable"></div></div>
   <div class="card" id="cardWeeks"><h2>By week</h2><div id="weekTable"></div></div>
   <div class="card" id="cardDays"><h2>By time of week</h2><div id="dayTable"></div></div>
-  <p class="hint" style="text-align:center">Choose which stats show in Settings → Stats to show.</p>
+  <p class="hint" style="text-align:center">Choose which stats show, and what each means, in Settings.</p>
 </section>
 
 <!-- HISTORY TAB: past shifts -->
@@ -209,8 +212,7 @@ nav button.on{color:var(--c);background:none}
 </div>
 
 <nav>
-  <button data-tab="log" class="on">Log</button>
-  <button data-tab="stats">Stats</button>
+  <button data-tab="stats" class="on">Stats</button>
   <button data-tab="history">History</button>
   <button data-tab="settings">Settings</button>
 </nav>
@@ -319,12 +321,30 @@ function overlaps(s) {
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
 function showTab(name) {
   document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === name));
-  ["log", "stats", "history", "settings"].forEach(t => $("tab-" + t).classList.toggle("hide", t !== name));
+  curTab = name;
+  ["stats", "history", "settings"].forEach(t => $("tab-" + t).classList.toggle("hide", t !== name));
   if (name === "stats") renderStats();
   if (name === "history") renderList();
   if (name === "settings") { fillSettings(); renderToggles(); }
+  $("addBar").classList.toggle("hide", name === "settings");
   window.scrollTo(0, 0);
 }
+
+// ---------- Add / edit popup ----------
+let curTab = "stats";
+function openAdd() { $("addModal").classList.remove("hide"); }
+function closeAdd() { $("addModal").classList.add("hide"); resetForm(); $("shotWarn").classList.add("hide"); $("shotMsg").textContent = "Pick app screenshots (breakdown opened so tips show) and odometer photos. They're read on your phone, then discarded."; refresh(); }
+function refresh() { if (curTab === "stats") renderStats(); if (curTab === "history") renderList(); }
+// After a save from photos: close the popup, show a toast, and keep any notes visible on the page
+function finishAdd(text, notes = []) {
+  closeAdd(); toast(text);
+  $("notice").innerHTML = notes.length ? `<div style="display:flex;justify-content:space-between;gap:8px"><b>Notes</b><a href="#" id="noticeX" style="color:var(--mut)">dismiss</a></div>${notes.map(n => `<div>• ${n}</div>`).join("")}` : "";
+  $("notice").classList.toggle("hide", !notes.length);
+  $("noticeX")?.addEventListener("click", e => { e.preventDefault(); $("notice").classList.add("hide"); });
+}
+$("addManual").onclick = () => { resetForm(); openAdd(); };
+$("addPhotos").onclick = () => { resetForm(); openAdd(); $("shotFile").click(); };
+$("addClose").onclick = closeAdd;
 
 // ---------- Log form ----------
 let app = "dd", mileMode = "odo", editingId = null, pendingWeek = null, pendingRange = null; // pendingWeek: label when the shift came from a whole-week screenshot
@@ -368,14 +388,14 @@ function lastEndOdo() {
 }
 function resetForm() {
   editingId = null;
-  $("formTitle").textContent = "Log a shift"; $("saveBtn").textContent = "Save shift"; $("cancelEdit").classList.add("hide");
+  $("formTitle").textContent = "Add a shift"; $("saveBtn").textContent = "Save shift"; $("cancelEdit").classList.add("hide");
   $("date").value = today(); ["hours", "pay", "tips", "active", "odoEnd", "estMiles", ...SPLIT].forEach(id => $(id).value = ""); showSplitTotal();
-  const last = lastEndOdo();
-  $("odoStart").value = last ?? "";
-  $("odoHint").textContent = last != null ? "Start filled in from your last shift's end reading. Change it if you drove in between." : "";
+  const last = lastEndOdo(), p = pendingStart();
+  $("odoStart").value = p ? p.value : last ?? "";
+  $("odoHint").textContent = p ? `Start read from your photo at ${clock(new Date(p.time))}.` : last != null ? "Start filled in from your last shift's end reading. Change it if you drove in between." : "";
   estTyped = false; pendingWeek = null; pendingRange = null; pendingTopup = null; setMileMode("odo"); $("formErr").classList.add("hide");
 }
-$("cancelEdit").onclick = resetForm;
+$("cancelEdit").onclick = closeAdd;
 
 $("saveBtn").onclick = () => {
   let pay = num($("pay").value), tips = num($("tips").value), split = null;
@@ -405,8 +425,10 @@ $("saveBtn").onclick = () => {
   const clash = overlaps(shift).filter(o => o.id !== editingId);
   if (clash.length && !confirm(`This overlaps ${clash.length} entr${clash.length === 1 ? "y" : "ies"} you already logged (${clash.map(o => o.week ? "week " + o.week : o.date).join(", ")}). A week entry and a day entry from the same week count that money twice. Save anyway?`)) return;
   if (editingId) db.shifts = db.shifts.map(s => s.id === editingId ? shift : s); else db.shifts.push(shift);
+  if (db.pendingOdo && odoStart != null && odoEnd != null && db.pendingOdo.value === odoStart) delete db.pendingOdo; // the waiting start has been used
   if (pendingTopup) addTopup(makeTopup(pendingTopup.date, pendingTopup.amount, 0, pendingTopup.app, pendingTopup.covers));
-  save(); toast(editingId ? "Shift updated" : "Shift saved"); resetForm(); renderLast(); $("shotWarn").classList.add("hide");
+  const wasEdit = !!editingId;
+  save(); closeAdd(); toast(wasEdit ? "Shift updated" : "Shift saved");
 };
 
 // Card under the form showing the shift you just logged
@@ -468,8 +490,8 @@ function dayOnly(day) { // day of month only (Uber's week strip): this month, or
   return `${y}-${String(m + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 // Grayscale, flip dark mode to dark-on-light, shrink to 540px wide: reads much better
-function prepImage(img) {
-  const scale = Math.min(1, 540 / img.width), w = Math.round(img.width * scale), h = Math.round(img.height * scale);
+function prepImage(img, width = 540) {
+  const scale = Math.min(1, width / img.width), w = Math.round(img.width * scale), h = Math.round(img.height * scale);
   const color = document.createElement("canvas"); color.width = w; color.height = h;
   color.getContext("2d").drawImage(img, 0, 0, w, h);
   const px = color.getContext("2d").getImageData(0, 0, w, h);
@@ -578,6 +600,33 @@ function readShot(text, words, bar) {
 }
 // Which dates a top-up covers: DoorDash = that week; Uber = the 2 weeks before it (before the week, for a week screenshot)
 const topupCovers = x => x.app === "dd" && x.weekStart ? [x.weekStart, x.weekEnd] : x.app !== "dd" && x.weekStart ? [addDays(x.weekStart, -14), addDays(x.weekStart, -1)] : null;
+// Put odometer readings into the form; a start with no end is kept as a waiting start reading
+function applyOdo(pair, found, warns) {
+  setMileMode("odo");
+  $("odoStart").value = pair.start.value; found.push("start odometer");
+  if (!pair.start.sure && pair.start.time) warns.push("Couldn't tell exactly when the odometer photo was taken, so check the date.");
+  if (pair.end) {
+    $("odoEnd").value = pair.end.value; found.push("end odometer");
+    const mi = pair.end.value - pair.start.value;
+    if (mi < 0 || mi > 500) warns.unshift(`⚠️ Odometer readings give ${mi} miles. Check both numbers.`);
+    $("odoHint").textContent = `From your photos: ${clock(pair.start.time)} → ${clock(pair.end.time)} (${mi} mi). Check the numbers.`;
+  } else {
+    db.pendingOdo = { value: pair.start.value, time: +pair.start.time }; save();
+    $("odoHint").textContent = `Start read from your photo at ${clock(pair.start.time)}. Add the end photo after your shift, or type it.`;
+  }
+}
+// Only odometer photos were picked: fill the readings and date, or save a waiting start
+function fillOdo(odos, msg, warn) {
+  const unread = odos.filter(o => o.value == null).length, pair = odoPair(odos), found = [], warns = [];
+  if (unread) warns.push(`⚠️ Couldn't read the number on ${unread === 1 ? "a photo" : unread + " photos"}. Try a closer, straight-on photo, or type it.`);
+  if (pair) {
+    applyOdo(pair, found, warns);
+    $("date").value = isoLocal(pair.start.time); found.push("date");
+    if (!pair.end) { msg(`Start odometer ${pair.start.value.toLocaleString()} saved (${clock(pair.start.time)}). After your shift, add the end photo and your screenshots.`); }
+    else msg(`Filled in: ${found.join(", ")}. Add your earnings (or screenshots) and save.`);
+  } else msg("Couldn't read an odometer number. Type it in instead.");
+  warn.innerHTML = warns.map(w => `<div>${w}</div>`).join('<div style="height:6px"></div>'); warn.classList.toggle("hide", !warns.length);
+}
 let shotNote = "";
 function combineDashes(g) {
   if (g.length === 1) return { ...g[0], dashes: 1 };
@@ -603,7 +652,7 @@ function reviewSheet(shots) {
       $("sheetSub").textContent = `${money(total)} · ${hrs.toFixed(1)} h total`;
       $("sheetOk").disabled = !kept.length;
       $("sheetRows").innerHTML = shots.map((x, i) => {
-        const extras = [x.weekStart ? "week" : "", x.dashes > 1 ? `${x.dashes} dashes` : "", x.dateGuessed ? "date guessed, tap date to change" : "", x.prop22 != null ? `min. pay top-up ${money(x.prop22)}` : "", !ok(x) ? (!(x.date || x.weekStart) && x.pay != null ? "no date found, tap to set it" : `couldn't read the ${x.pay == null ? "total" : !x.app ? "app" : "time"}, skipped`) : ""].filter(Boolean).join(" · ");
+        const extras = [x.weekStart ? "week" : "", x.dashes > 1 ? `${x.dashes} dashes` : "", x.odoEnd != null ? `odometer ${x.odoEnd - x.odoStart} mi` : "", x.dateGuessed ? "date guessed, tap date to change" : "", x.prop22 != null ? `min. pay top-up ${money(x.prop22)}` : "", !ok(x) ? (!(x.date || x.weekStart) && x.pay != null ? "no date found, tap to set it" : `couldn't read the ${x.pay == null ? "total" : !x.app ? "app" : "time"}, skipped`) : ""].filter(Boolean).join(" · ");
         return `<div class="srow ${keep[i] && ok(x) ? "on" : ""}" data-i="${i}"><span class="chk">${keep[i] && ok(x) ? "✓" : ""}</span><span class="tag ${x.app || "both"}" style="margin:0">${x.app === "dd" ? "DD" : x.app === "ue" ? "UE" : "?"}</span>
           <span><span class="when" data-w="${i}" style="${x.dateGuessed || !(x.date || x.weekStart) ? "text-decoration:underline dotted;color:var(--warn)" : ""}">${shortWhen(x)}</span>${extras ? `<div class="sub">${extras}</div>` : ""}</span><span class="amt">${x.pay != null ? money(x.pay) : "—"}<div class="sub" style="font-weight:400">${x.hours > 0 ? (+x.hours.toFixed(1)) + " h" : ""}</div></span></div>`;
       }).join("");
@@ -625,7 +674,7 @@ async function batchSave(shots, msg, warn) {
   msg("Check the list, then tap Save.");
   shots = [...shots].sort((a, b) => (b.weekStart || b.date || "").localeCompare(a.weekStart || a.date || "")); // newest first
   shots = await reviewSheet(shots);
-  if (!shots) { msg("Not saved."); return; }
+  if (!shots) { closeAdd(); toast("Not saved"); return; }
   shots = [...shots.filter(x => !x.weekStart), ...shots.filter(x => x.weekStart)]; // save single days first; a week that overlaps them is skipped
   const key = s => [s.date, s.app, s.pay.toFixed(2), s.hours].join("|"), have = new Set(db.shifts.map(key));
   let saved = 0, tops = 0; const problems = [];
@@ -637,17 +686,15 @@ async function batchSave(shots, msg, warn) {
       if (x.pay < 0.01) return; // nothing else on that day
     }
     if (x.pay == null || !(x.hours > 0) || !x.app) { problems.push(`${label}: couldn't read it, add by hand`); return; }
-    const miles = Math.round(x.hours * estMph() * 10) / 10;
-    const s = { id: Date.now().toString(36) + i.toString(36), date: x.date, app: x.app, hours: +x.hours.toFixed(2), pay: x.pay, tips: x.tips, active: x.active, split: null, miles, odoStart: null, odoEnd: null, est: true, week: x.week, weekStart: x.weekStart, weekEnd: x.weekEnd };
+    const hasOdo = x.odoEnd != null, miles = hasOdo ? x.odoEnd - x.odoStart : Math.round(x.hours * estMph() * 10) / 10;
+    const s = { id: Date.now().toString(36) + i.toString(36), date: x.date, app: x.app, hours: +x.hours.toFixed(2), pay: x.pay, tips: x.tips, active: x.active, split: null, miles, odoStart: hasOdo ? x.odoStart : null, odoEnd: hasOdo ? x.odoEnd : null, est: !hasOdo, week: x.week, weekStart: x.weekStart, weekEnd: x.weekEnd };
     if (have.has(key(s))) { problems.push(`${label}: already logged`); return; }
     const clash = overlaps(s); if (clash.length) { problems.push(`${label}: ${x.weekStart ? "days in that week already logged, so the week was skipped" : "a week covering this day is already logged, so it was skipped"}${x.prop22 != null ? " (its minimum pay top-up was still added to those days)" : ""}`); return; }
     if (!x.tipWord || x.tips == null) problems.push(`${label}: saved, but no tips found`);
     have.add(key(s)); db.shifts.push(s); saved++;
   });
-  save(); renderLast();
-  msg(`Saved ${saved} shift${saved === 1 ? "" : "s"}${tops ? ` and ${tops} minimum pay top-up${tops === 1 ? "" : "s"}` : ""}. They're in History.`);
-  warn.innerHTML = problems.length ? `<div style="margin-bottom:4px"><b>Notes</b></div>` + problems.map(w => `<div>• ${w}</div>`).join("") : "";
-  warn.classList.toggle("hide", !problems.length);
+  save();
+  finishAdd(`Saved ${saved} shift${saved === 1 ? "" : "s"}${tops ? ` + ${tops} top-up${tops === 1 ? "" : "s"}` : ""}`, problems);
 }
 // Screenshots from both apps (or one app while "Both" is picked): fill each app's own boxes
 function fillSplit(d, u, hasD, hasU, msg, warn) {
@@ -673,6 +720,50 @@ function fillSplit(d, u, hasD, hasU, msg, warn) {
   warn.innerHTML = warns.map(w => `<div>${w}</div>`).join('<div style="height:6px"></div>'); warn.classList.toggle("hide", !warns.length);
 }
 $("shotBtn").onclick = () => $("shotFile").click();
+// ---------- Odometer photos: read the number and when it was taken, then discard ----------
+// When the photo was taken: EXIF DateTimeOriginal from the JPEG, else the file's date
+async function photoTime(file) {
+  try {
+    const v = new DataView(await file.slice(0, 256 * 1024).arrayBuffer());
+    if (v.getUint16(0) !== 0xFFD8) throw 0;
+    let o = 2;
+    while (o < v.byteLength - 4) {
+      const mark = v.getUint16(o), len = v.getUint16(o + 2);
+      if (mark === 0xFFE1 && v.getUint32(o + 4) === 0x45786966) { // "Exif"
+        const t = o + 10, le = v.getUint16(t) === 0x4949, u16 = x => v.getUint16(t + x, le), u32 = x => v.getUint32(t + x, le);
+        const tagIn = (ifd, want) => { const n = u16(ifd); for (let i = 0; i < n; i++) { const e = ifd + 2 + i * 12; if (u16(e) === want) return e; } return null; };
+        const str = e => { let a = ""; const off = u32(e + 8); for (let i = 0; i < 19; i++) a += String.fromCharCode(v.getUint8(t + off + i)); return a; };
+        const ifd0 = u32(4), exifPtr = tagIn(ifd0, 0x8769);
+        const e = (exifPtr != null && tagIn(u32(exifPtr + 8), 0x9003)) || tagIn(ifd0, 0x0132);
+        if (e != null) { const m = str(e).match(/(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)/); if (m) return { time: new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]), sure: true }; }
+        break;
+      }
+      if ((mark & 0xFF00) !== 0xFF00) break;
+      o += 2 + len;
+    }
+  } catch (e) {}
+  return { time: new Date(file.lastModified || Date.now()), sure: false };
+}
+// The odometer number: the tallest 4–7 digit whole number in the photo (trip meters like "123.4" are skipped)
+function readOdo(words) {
+  const c = (words || []).map(w => ({ w, t: w.text.replace(/[,.](?=\d{3}\b)/g, "") }))
+    .filter(x => /^\d{4,7}$/.test(x.t) && !/\d[.,]\d$/.test(x.w.text))
+    .sort((a, b) => (b.w.bbox.y1 - b.w.bbox.y0) - (a.w.bbox.y1 - a.w.bbox.y0) || +b.t - +a.t);
+  return c.length ? +c[0].t : null;
+}
+const isoLocal = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const clock = d => d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+const PENDING_MAX = 18 * 3600e3; // a waiting start reading older than this is dropped
+function pendingStart() { const p = db.pendingOdo; return p && Date.now() - p.time < PENDING_MAX ? p : null; }
+// Turn odometer photos (sorted by time) into start/end readings for one shift
+function odoPair(odos) {
+  const ok = odos.filter(o => o.value != null).sort((a, b) => a.time - b.time);
+  if (!ok.length) return null;
+  const p = pendingStart();
+  if (ok.length >= 2) return { start: ok[0], end: ok[ok.length - 1] };
+  if (p && ok[0].time - p.time < PENDING_MAX && ok[0].value > p.value) return { start: { value: p.value, time: new Date(p.time) }, end: ok[0] };
+  return { start: ok[0], end: null };
+}
 $("shotFile").onchange = async e => {
   const files = [...e.target.files]; e.target.value = ""; if (!files.length) return;
   const msg = t => $("shotMsg").textContent = t, warn = $("shotWarn");
@@ -680,16 +771,23 @@ $("shotFile").onchange = async e => {
   try {
     msg("Loading the screenshot reader (first time takes a few seconds)…");
     await loadOCR();
-    let shots = [];
+    let shots = []; const odos = [];
     for (let i = 0; i < files.length; i++) {
-      msg(`Reading screenshot ${i + 1} of ${files.length}…`);
+      msg(`Reading ${i + 1} of ${files.length}…`);
       const img = await createImageBitmap(files[i]), prep = prepImage(img);
       const { data } = await Tesseract.recognize(prep.gray, "eng");
-      shots.push(readShot(data.text, data.words, blueBar(prep)));
+      const one = readShot(data.text, data.words, blueBar(prep));
+      if (!one.app && one.pay == null) { // not an app screenshot: treat it as an odometer photo
+        let value = readOdo(data.words);
+        if (value == null) { const big = prepImage(img, 1200); value = readOdo((await Tesseract.recognize(big.gray, "eng")).data.words); } // small digits: try a sharper pass
+        const { time, sure } = await photoTime(files[i]);
+        odos.push({ value, time, sure });
+      } else shots.push(one);
     }
     const merge = list => { const r = { app: null, pay: null, tips: null, hours: null, active: null, miles: null, tipWord: false, date: null, dateGuessed: false, headerDay: false, week: null, weekStart: null, weekEnd: null, prop22: null };
       for (const one of list) for (const k of Object.keys(r)) if (r[k] == null || r[k] === false) r[k] = one[k] ?? r[k]; // first screenshot with a value wins
       return r; };
+    if (odos.length && !shots.length) return fillOdo(odos, msg, warn);
     // Uber in two screenshots: the top one has the date or week header, the lower one has the breakdown.
     // Pair each lower one with the top one taken right before (or after) it; for days, the day number must match.
     const isTop = t => t.app === "ue" && (t.headerDay || t.weekStart) && !t.paired && !t.drop;
@@ -713,18 +811,26 @@ $("shotFile").onchange = async e => {
     const merged = combined.filter(x => x.dashes > 1).map(x => `${x.dashes} ${APP[x.app] || ""} dashes on ${x.week || x.date}`);
     // Screenshots from different days or weeks: save one entry per day (for catching up on history)
     const keys = combined.map(x => x.week || x.date || null);
-    if (combined.length > 1 && (new Set(keys).size > 1 || keys.includes(null))) return batchSave(combined, msg, warn);
+    if (combined.length > 1 && (new Set(keys).size > 1 || keys.includes(null))) {
+      combined.forEach(x => { // odometer photos taken that day become that day's start/end
+        if (x.weekStart || !x.date) return;
+        const day = odos.filter(o => o.value != null && isoLocal(o.time) === x.date).sort((a, b) => a.time - b.time);
+        if (day.length >= 2 && day[day.length - 1].value > day[0].value) { x.odoStart = day[0].value; x.odoEnd = day[day.length - 1].value; }
+      });
+      return batchSave(combined, msg, warn);
+    }
     shotNote = merged.length ? `Combined ${merged.join(" and ")} into one shift. To keep them separate, add one screenshot at a time.` : "";
     const dd = combined.filter(x => x.app === "dd"), ue = combined.filter(x => x.app === "ue");
     if ((dd.length && ue.length) || (app === "both" && (dd.length || ue.length))) return fillSplit(merge(dd), merge(ue), dd.length > 0, ue.length > 0, msg, warn);
     const r = merge(combined);
+    const pair = odos.length ? odoPair(odos) : null;
     if (r.prop22 != null) {
       const rest = r.pay != null ? +(r.pay - r.prop22).toFixed(2) : 0;
       if (rest < 0.01) { // the screenshot is only a top-up: confirm and save it, no form needed
         if (confirm(`Minimum pay top-up found: ${money(r.prop22)} from ${APP[r.app] || "Uber Eats"} on ${r.date || today()}.\n\nIt makes up pay for earlier shifts (like California's Prop 22 guarantee). Save it as its own entry? It gets spread over your shifts from the 2 weeks before it (you can change the dates in History).`)) {
           const ok = addTopup(makeTopup(r.date, r.prop22, 0, r.app || "ue", topupCovers(r))); save(); renderLast();
-          msg(ok ? `Saved the ${money(r.prop22)} minimum pay top-up. It's in History.` : "That top-up is already logged.");
-        } else msg("Not saved.");
+          finishAdd(ok ? `Saved ${money(r.prop22)} top-up` : "That top-up is already logged");
+        } else { closeAdd(); toast("Not saved"); }
         return;
       }
       pendingTopup = { date: r.date, amount: r.prop22, app: r.app || "ue", covers: topupCovers(r) };
@@ -732,8 +838,8 @@ $("shotFile").onchange = async e => {
       if (r.week && overlaps({ app: r.app, date: r.date, weekStart: r.weekStart, weekEnd: r.weekEnd }).length) {
         if (confirm(`You've already logged days in ${r.week}. Save just the ${money(r.prop22)} pay adjustment and spread it over those days?`)) {
           const ok = addTopup(makeTopup(r.date, r.prop22, 0, pendingTopup.app, pendingTopup.covers)); save(); renderLast();
-          msg(ok ? `Saved the ${money(r.prop22)} adjustment for ${r.week}.` : "That adjustment is already logged.");
-        } else msg("Not saved.");
+          finishAdd(ok ? `Saved ${money(r.prop22)} top-up for ${r.week}` : "That top-up is already logged");
+        } else { closeAdd(); toast("Not saved"); }
         pendingTopup = null; return;
       }
       r.pay = rest;
@@ -746,7 +852,8 @@ $("shotFile").onchange = async e => {
     if (r.hours != null) { $("hours").value = +r.hours.toFixed(2); found.push("hours"); }
     if (r.active != null) { $("active").value = Math.round(r.active * 60); found.push("active time"); }
     if (r.week) { pendingWeek = r.week; pendingRange = [r.weekStart, r.weekEnd]; if (!$("odoEnd").value) setMileMode("est"); }
-    if (r.miles != null && !$("odoEnd").value) { setMileMode("est"); $("estMiles").value = r.miles; estTyped = true; found.push("miles"); warns.push("Miles came from the app, which only counts miles while on a delivery. Your odometer is more complete, so switch to Odometer if you have the readings."); }
+    if (r.miles != null && !$("odoEnd").value && !pair?.end) { setMileMode("est"); $("estMiles").value = r.miles; estTyped = true; found.push("miles"); warns.push("Miles came from the app, which only counts miles while on a delivery. Your odometer is more complete, so switch to Odometer if you have the readings."); }
+    if (pair) applyOdo(pair, found, warns);
     if (shotNote) warns.unshift(shotNote);
     if (pendingTopup) warns.unshift(`Minimum pay top-up of ${money(pendingTopup.amount)} found. It's saved as its own entry when you tap Save and spread over the ${pendingTopup.app === "dd" ? "week" : "2 weeks"} it covers, so those shifts' hourly pay includes it.`);
     if (r.week) warns.unshift(`This screenshot covers a whole week (${r.week}). That's fine for past weeks: it's saved as one entry dated ${r.date || "today"}, with miles estimated from hours. For a recent shift, screenshot the single day instead.`);
@@ -802,16 +909,28 @@ function sum(list) {
   return t;
 }
 // Which stats show (Settings → Stats to show). Everything is on except the minimum pay estimate.
-const STATS = [
-  ["head", "Earnings after gas & hourly (top card)"], ["total", "Total earnings"], ["hours", "Hours & shifts"], ["miles", "Miles driven"],
-  ["gas", "Gas cost"], ["tips", "Tips"], ["perMile", "Earnings per mile"], ["perTotal", "Per total hour"], ["active", "Active time"], ["perActive", "Per active hour"],
-  ["downtime", "Downtime"], ["onDelivery", "% of time on a delivery"], ["minPay", "Estimated minimum pay top-up (this week)"],
-  ["apps", "Which app pays you better?"], ["weeks", "By week"], ["days", "By time of week"],
+const STATS = [ // [key, name, what it means]
+  ["head", "Top card", "Earnings after gas, with hourly after and before gas"],
+  ["total", "Earned", "All earnings, tips and top-ups included"],
+  ["hours", "Hours & shifts", "All dash/online time, counted once when apps overlap"],
+  ["miles", "Miles", "Odometer miles, or estimated from hours"],
+  ["gas", "Gas", "Miles ÷ your MPG × gas price (plus car wear if set)"],
+  ["tips", "Tips", "Tips from all apps"],
+  ["perMile", "Per mile", "Earnings ÷ miles"],
+  ["perTotal", "Per hour", "Earnings ÷ all dash/online time"],
+  ["active", "Active", "Time on deliveries, from each app"],
+  ["perActive", "Per active hr", "Earnings ÷ active time"],
+  ["downtime", "Downtime", "Waiting between orders (dash time minus active time)"],
+  ["onDelivery", "On deliveries", "Share of your dash time spent on a delivery"],
+  ["minPay", "Est. minimum pay top-up", "A rough guess at this week's guarantee top-up"],
+  ["apps", "Which app pays better", "Each app's pay per active hour, before and after gas"],
+  ["weeks", "By week", "Earnings and hourly for each week"],
+  ["days", "By time of week", "Weekdays vs. weekends"],
 ];
 const shown = k => (db.settings.show || {})[k] ?? (k !== "minPay");
 function setShown(k, v) { db.settings.show = { ...(db.settings.show || {}), [k]: v }; save(); }
 function renderToggles() {
-  $("statToggles").innerHTML = STATS.map(([k, label]) => `<label class="tog"><span>${label}${k === "minPay" && shown(k) && db.settings.minRule ? `<br><small style="color:var(--mut)">${PLACES[db.settings.minRule.type]?.name || "Custom rule"} · <a href="#" data-mpedit style="color:var(--c)">change</a></small>` : ""}</span><input type="checkbox" data-k="${k}" ${shown(k) ? "checked" : ""}></label>`).join("");
+  $("statToggles").innerHTML = STATS.map(([k, label, desc]) => `<label class="tog"><span>${label}<br><small style="color:var(--mut)">${desc}</small>${k === "minPay" && shown(k) && db.settings.minRule ? `<br><small style="color:var(--c)">${PLACES[db.settings.minRule.type]?.name || "Custom rule"} · <a href="#" data-mpedit style="color:var(--c);text-decoration:underline">change</a></small>` : ""}</span><input type="checkbox" data-k="${k}" ${shown(k) ? "checked" : ""}></label>`).join("");
   $("statToggles").querySelectorAll("input").forEach(c => c.onchange = () => {
     if (c.dataset.k === "minPay" && c.checked) { c.checked = false; return openMinPay(); } // must pick a rule first
     setShown(c.dataset.k, c.checked); renderToggles();
@@ -1009,7 +1128,7 @@ function renderList() {
 }
 function startEdit(id) {
   const s = db.shifts.find(x => x.id === id); if (!s) return;
-  showTab("log"); editingId = id;
+  resetForm(); openAdd(); editingId = id;
   $("formTitle").textContent = "Edit shift"; $("saveBtn").textContent = "Update shift"; $("cancelEdit").classList.remove("hide");
   setApp(s.app);
   pendingWeek = s.week || null; pendingRange = s.weekStart ? [s.weekStart, s.weekEnd] : null; $("active").value = s.active ? Math.round(s.active * 60) : "";
@@ -1095,7 +1214,7 @@ $("wipe").onclick = () => { if (confirm("Delete ALL shifts? This can't be undone
 
 $("incEst").onchange = () => { db.settings.incEst = $("incEst").checked; save(); renderStats(); };
 // ---------- Start ----------
-allocate(); resetForm(); renderLast();
+allocate(); resetForm(); showTab("stats");
 if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 </script>
 </body>
