@@ -75,9 +75,20 @@ nav button.on{color:var(--c);background:none}
       <div><label for="date">Date</label><input type="date" id="date"></div>
       <div><label for="hours">Hours worked</label><input type="number" id="hours" inputmode="decimal" step="0.25" min="0" placeholder="4.5"></div>
     </div>
-    <div class="row">
+    <div class="row" id="singlePay">
       <div><label for="pay">Earnings incl. tips ($)</label><input type="number" id="pay" inputmode="decimal" step="0.01" min="0" placeholder="85.40"></div>
       <div><label for="tips">Of that, tips ($) <small>optional</small></label><input type="number" id="tips" inputmode="decimal" step="0.01" min="0" placeholder="30.00"></div>
+    </div>
+    <div id="splitPay" class="hide">
+      <div class="row">
+        <div><label for="ddPay"><span class="tag dd">DoorDash</span> earnings incl. tips</label><input type="number" id="ddPay" inputmode="decimal" step="0.01" min="0" placeholder="48.87"></div>
+        <div><label for="ddTips">DoorDash tips <small>optional</small></label><input type="number" id="ddTips" inputmode="decimal" step="0.01" min="0" placeholder="25.12"></div>
+      </div>
+      <div class="row">
+        <div><label for="uePay"><span class="tag ue">Uber Eats</span> earnings incl. tips</label><input type="number" id="uePay" inputmode="decimal" step="0.01" min="0" placeholder="4.34"></div>
+        <div><label for="ueTips">Uber Eats tips <small>optional</small></label><input type="number" id="ueTips" inputmode="decimal" step="0.01" min="0" placeholder="1.00"></div>
+      </div>
+      <p class="hint" id="splitTotal">Enter each app's pay. The app adds them up. Leave one blank if you only earned on one app.</p>
     </div>
     <label>Miles</label>
     <div class="seg" id="mileSeg">
@@ -206,7 +217,19 @@ function showTab(name) {
 // ---------- Log form ----------
 let app = "dd", mileMode = "odo", editingId = null;
 function segPick(segId, attr, val) { document.querySelectorAll(`#${segId} button`).forEach(b => b.classList.toggle("on", b.dataset[attr] === val)); }
-document.querySelectorAll("#appSeg button").forEach(b => b.onclick = () => { app = b.dataset.app; segPick("appSeg", "app", app); });
+document.querySelectorAll("#appSeg button").forEach(b => b.onclick = () => setApp(b.dataset.app));
+// "Both" swaps the single pay boxes for one pair per app; the odometer and hours stay shared
+function setApp(a) {
+  app = a; segPick("appSeg", "app", a);
+  $("singlePay").classList.toggle("hide", a === "both"); $("splitPay").classList.toggle("hide", a !== "both");
+  showSplitTotal();
+}
+const SPLIT = ["ddPay", "ddTips", "uePay", "ueTips"];
+function showSplitTotal() {
+  const d = num($("ddPay").value), u = num($("uePay").value);
+  $("splitTotal").textContent = d >= 0 || u >= 0 ? `Total for the shift: ${money((d || 0) + (u || 0))}` : "Enter each app's pay. The app adds them up. Leave one blank if you only earned on one app.";
+}
+SPLIT.forEach(id => $(id).addEventListener("input", showSplitTotal));
 document.querySelectorAll("#mileSeg button").forEach(b => b.onclick = () => setMileMode(b.dataset.m));
 function setMileMode(m) { mileMode = m; segPick("mileSeg", "m", m); $("odoBox").classList.toggle("hide", m !== "odo"); $("estBox").classList.toggle("hide", m !== "est"); autoEstimate(); }
 // In Estimate mode, fill miles from hours × your miles-per-hour setting (until you type your own number)
@@ -234,7 +257,7 @@ function lastEndOdo() {
 function resetForm() {
   editingId = null;
   $("formTitle").textContent = "Log a shift"; $("saveBtn").textContent = "Save shift"; $("cancelEdit").classList.add("hide");
-  $("date").value = today(); ["hours", "pay", "tips", "odoEnd", "estMiles"].forEach(id => $(id).value = "");
+  $("date").value = today(); ["hours", "pay", "tips", "odoEnd", "estMiles", ...SPLIT].forEach(id => $(id).value = ""); showSplitTotal();
   const last = lastEndOdo();
   $("odoStart").value = last ?? "";
   $("odoHint").textContent = last != null ? "Start filled in from your last shift's end reading. Change it if you drove in between." : "";
@@ -243,7 +266,15 @@ function resetForm() {
 $("cancelEdit").onclick = resetForm;
 
 $("saveBtn").onclick = () => {
-  const pay = num($("pay").value), hours = num($("hours").value), tips = num($("tips").value);
+  let pay = num($("pay").value), tips = num($("tips").value), split = null;
+  const hours = num($("hours").value);
+  if (app === "both") { // add the two apps together, but keep each one's numbers
+    const v = Object.fromEntries(SPLIT.map(id => [id, num($(id).value)]));
+    if (!(v.ddPay >= 0) && !(v.uePay >= 0)) { $("formErr").textContent = "Enter the pay for at least one app."; $("formErr").classList.remove("hide"); return; }
+    split = { dd: { pay: v.ddPay >= 0 ? v.ddPay : 0, tips: v.ddTips >= 0 ? v.ddTips : null }, ue: { pay: v.uePay >= 0 ? v.uePay : 0, tips: v.ueTips >= 0 ? v.ueTips : null } };
+    pay = +(split.dd.pay + split.ue.pay).toFixed(2);
+    tips = split.dd.tips == null && split.ue.tips == null ? NaN : +((split.dd.tips || 0) + (split.ue.tips || 0)).toFixed(2);
+  }
   let miles, odoStart = null, odoEnd = null, est = false;
   const err = m => { $("formErr").textContent = m; $("formErr").classList.remove("hide"); };
   if (!(pay >= 0)) return err("Enter your earnings for the shift.");
@@ -257,7 +288,7 @@ $("saveBtn").onclick = () => {
     miles = num($("estMiles").value); est = true;
     if (!(miles >= 0)) return err("Enter a rough mileage.");
   }
-  const shift = { id: editingId || Date.now().toString(36), date: $("date").value || today(), app, hours, pay, tips: tips >= 0 ? tips : null, miles, odoStart, odoEnd, est };
+  const shift = { id: editingId || Date.now().toString(36), date: $("date").value || today(), app, hours, pay, tips: tips >= 0 ? tips : null, split, miles, odoStart, odoEnd, est };
   if (editingId) db.shifts = db.shifts.map(s => s.id === editingId ? shift : s); else db.shifts.push(shift);
   save(); toast(editingId ? "Shift updated" : "Shift saved"); resetForm(); renderLast(); $("shotWarn").classList.add("hide");
 };
@@ -356,6 +387,27 @@ function readShot(text, words, bar) {
   out.pay = out.total ?? (out.base != null && out.tips != null ? +(out.base + out.tips).toFixed(2) : (allAmts(text).length ? Math.max(...allAmts(text)) : null));
   return out;
 }
+// Screenshots from both apps (or one app while "Both" is picked): fill each app's own boxes
+function fillSplit(d, u, hasD, hasU, msg, warn) {
+  setApp("both");
+  const found = [], warns = [];
+  const put = (r, pre, name, has) => {
+    if (!has) return;
+    if (r.pay != null) { $(pre + "Pay").value = r.pay.toFixed(2); found.push(name + " earnings"); } else warns.push(`⚠️ Couldn't find the ${name} total. Type it in.`);
+    if (r.tips != null) { $(pre + "Tips").value = r.tips.toFixed(2); found.push(name + " tips"); }
+    else warns.push(r.tipWord ? `⚠️ Saw a tips line on the ${name} screenshot but couldn't read it. Check ${name} tips.` : `⚠️ No tips found on the ${name} screenshot. Open up its earnings breakdown and screenshot again, or type the tips.`);
+    if (r.week) warns.push(`⚠️ The ${name} screenshot covers a whole week (${r.week}), not one shift.`);
+  };
+  put(d, "dd", "DoorDash", hasD); put(u, "ue", "Uber Eats", hasU);
+  const date = d.date || u.date; if (date) { $("date").value = date; found.push("date"); }
+  if (hasD && hasU && d.date && u.date && d.date !== u.date) warns.unshift(`⚠️ The screenshots are from different days (DoorDash ${d.date}, Uber Eats ${u.date}). If they're separate shifts, log them one at a time.`);
+  // Running both apps at once overlaps, so use the longer time rather than adding them
+  const hrs = [d.hours, u.hours, num($("hours").value)].filter(h => h > 0);
+  if (hrs.length) { $("hours").value = +Math.max(...hrs).toFixed(2); found.push("hours"); warns.push("Hours: used the longer of the two apps' times, since you usually run both at once. If you did them one after the other, add them up instead."); }
+  showSplitTotal();
+  msg(`Filled in: ${found.join(", ")}. Check every number before saving.`);
+  warn.innerHTML = warns.map(w => `<div>${w}</div>`).join('<div style="height:6px"></div>'); warn.classList.toggle("hide", !warns.length);
+}
 $("shotBtn").onclick = () => $("shotFile").click();
 $("shotFile").onchange = async e => {
   const files = [...e.target.files]; e.target.value = ""; if (!files.length) return;
@@ -364,16 +416,21 @@ $("shotFile").onchange = async e => {
   try {
     msg("Loading the screenshot reader (first time takes a few seconds)…");
     await loadOCR();
-    const r = { app: null, pay: null, tips: null, hours: null, miles: null, tipWord: false, date: null, week: null };
+    const shots = [];
     for (let i = 0; i < files.length; i++) {
       msg(`Reading screenshot ${i + 1} of ${files.length}…`);
       const img = await createImageBitmap(files[i]), prep = prepImage(img);
       const { data } = await Tesseract.recognize(prep.gray, "eng");
-      const one = readShot(data.text, data.words, blueBar(prep));
-      for (const k of Object.keys(r)) if (r[k] == null || r[k] === false) r[k] = one[k] ?? r[k]; // first screenshot that has a value wins
+      shots.push(readShot(data.text, data.words, blueBar(prep)));
     }
+    const merge = list => { const r = { app: null, pay: null, tips: null, hours: null, miles: null, tipWord: false, date: null, week: null };
+      for (const one of list) for (const k of Object.keys(r)) if (r[k] == null || r[k] === false) r[k] = one[k] ?? r[k]; // first screenshot with a value wins
+      return r; };
+    const dd = shots.filter(x => x.app === "dd"), ue = shots.filter(x => x.app === "ue");
+    if ((dd.length && ue.length) || (app === "both" && (dd.length || ue.length))) return fillSplit(merge(dd), merge(ue), dd.length > 0, ue.length > 0, msg, warn);
+    const r = merge(shots);
     const found = [], warns = [];
-    if (r.app) { app = r.app; segPick("appSeg", "app", app); found.push(APP[r.app]); }
+    if (r.app) { setApp(r.app); found.push(APP[r.app]); }
     if (r.date) { $("date").value = r.date; found.push("date"); }
     if (r.pay != null) { $("pay").value = r.pay.toFixed(2); found.push("earnings"); }
     if (r.tips != null) { $("tips").value = r.tips.toFixed(2); found.push("tips"); }
@@ -432,7 +489,7 @@ function renderList() {
   if (!list.length) { $("list").innerHTML = `<p class="hint" style="margin:0">No shifts logged yet.</p>`; return; }
   $("list").innerHTML = list.map(s => { const c = calc(s); return `<div class="shift">
     <div><div><span class="tag ${s.app}">${APP[s.app]}</span>${s.est ? '<span class="tag est">estimated</span>' : ""}</div>
-      <div><b>${money(s.pay)}</b> · ${s.hours} h · ${s.miles.toFixed(0)} mi</div>
+      <div><b>${money(s.pay)}</b>${s.split ? ` <span class="meta">(DD ${money(s.split.dd.pay)} + UE ${money(s.split.ue.pay)})</span>` : ""} · ${s.hours} h · ${s.miles.toFixed(0)} mi</div>
       <div class="meta">${s.date} · ${money(c.safe / s.hours)}/hr real</div></div>
     <div style="display:flex;flex-direction:column;gap:6px"><button class="small" data-edit="${s.id}">Edit</button><button class="small danger" data-del="${s.id}">Delete</button></div>
   </div>`; }).join("");
@@ -443,7 +500,8 @@ function startEdit(id) {
   const s = db.shifts.find(x => x.id === id); if (!s) return;
   showTab("log"); editingId = id;
   $("formTitle").textContent = "Edit shift"; $("saveBtn").textContent = "Update shift"; $("cancelEdit").classList.remove("hide");
-  app = s.app; segPick("appSeg", "app", app);
+  setApp(s.app);
+  if (s.split) { $("ddPay").value = s.split.dd.pay || ""; $("ddTips").value = s.split.dd.tips ?? ""; $("uePay").value = s.split.ue.pay || ""; $("ueTips").value = s.split.ue.tips ?? ""; showSplitTotal(); }
   $("date").value = s.date; $("hours").value = s.hours; $("pay").value = s.pay; $("tips").value = s.tips ?? "";
   if (s.est) { estTyped = true; setMileMode("est"); $("estMiles").value = s.miles; } else { setMileMode("odo"); $("odoStart").value = s.odoStart; $("odoEnd").value = s.odoEnd; }
   $("odoHint").textContent = "";
@@ -451,8 +509,8 @@ function startEdit(id) {
 
 // CSV export: one row per shift, ready for a tax preparer or spreadsheet
 $("exportBtn").onclick = () => {
-  const head = ["Date", "App", "Hours", "Earnings", "Tips", "Miles", "Odometer start", "Odometer end", "Estimated miles", "Gas cost", "Car wear", "Tax set-aside", "Safe to spend"];
-  const rows = [...db.shifts].sort((a, b) => a.date.localeCompare(b.date)).map(s => { const c = calc(s); return [s.date, APP[s.app], s.hours, s.pay.toFixed(2), s.tips ?? "", s.miles, s.odoStart ?? "", s.odoEnd ?? "", s.est ? "yes" : "no", c.gas.toFixed(2), c.wear.toFixed(2), c.tax.toFixed(2), c.safe.toFixed(2)]; });
+  const head = ["Date", "App", "Hours", "Earnings", "Tips", "DoorDash earnings", "Uber Eats earnings", "Miles", "Odometer start", "Odometer end", "Estimated miles", "Gas cost", "Car wear", "Tax set-aside", "Safe to spend"];
+  const rows = [...db.shifts].sort((a, b) => a.date.localeCompare(b.date)).map(s => { const c = calc(s); return [s.date, APP[s.app], s.hours, s.pay.toFixed(2), s.tips ?? "", s.split ? s.split.dd.pay.toFixed(2) : s.app === "dd" ? s.pay.toFixed(2) : "", s.split ? s.split.ue.pay.toFixed(2) : s.app === "ue" ? s.pay.toFixed(2) : "", s.miles, s.odoStart ?? "", s.odoEnd ?? "", s.est ? "yes" : "no", c.gas.toFixed(2), c.wear.toFixed(2), c.tax.toFixed(2), c.safe.toFixed(2)]; });
   const csv = [head, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
@@ -486,7 +544,7 @@ $("importFile").onchange = async e => {
   if (rows.length < 2) return toast("That file has no shifts");
   const head = rows[0].map(h => h.trim().toLowerCase());
   const col = (...names) => head.findIndex(h => names.includes(h));
-  const c = { date: col("date"), app: col("app", "platform"), hours: col("hours", "hours worked"), pay: col("earnings", "pay", "total"), tips: col("tips"), miles: col("miles"), os: col("odometer start"), oe: col("odometer end"), est: col("estimated miles") };
+  const c = { date: col("date"), app: col("app", "platform"), hours: col("hours", "hours worked"), pay: col("earnings", "pay", "total"), tips: col("tips"), miles: col("miles"), os: col("odometer start"), oe: col("odometer end"), est: col("estimated miles"), dd: col("doordash earnings"), ue: col("uber eats earnings") };
   if (c.date < 0 || c.hours < 0 || c.pay < 0) return toast("Need Date, Hours and Earnings columns");
   const money2 = v => num(String(v ?? "").replace(/[$,]/g, ""));
   const key = s => [s.date, s.app, s.pay.toFixed(2), s.hours].join("|");
@@ -500,6 +558,7 @@ $("importFile").onchange = async e => {
     let miles = c.miles >= 0 ? num(r[c.miles]) : NaN;
     const hasOdo = os >= 0 && oe >= os, milesGiven = miles >= 0; if (!milesGiven) miles = hasOdo ? oe - os : 0;
     const s = { id: Date.now().toString(36) + i.toString(36), date, app, hours, pay, tips: c.tips >= 0 && money2(r[c.tips]) >= 0 ? money2(r[c.tips]) : null, miles, odoStart: hasOdo ? os : null, odoEnd: hasOdo ? oe : null, est: c.est >= 0 ? /^y/i.test(r[c.est] || "") : !(hasOdo || milesGiven) };
+    if (app === "both" && c.dd >= 0 && c.ue >= 0) s.split = { dd: { pay: money2(r[c.dd]) || 0, tips: null }, ue: { pay: money2(r[c.ue]) || 0, tips: null } };
     if (have.has(key(s))) { skipped++; return; }
     have.add(key(s)); db.shifts.push(s); added++;
   });
