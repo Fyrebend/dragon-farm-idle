@@ -63,6 +63,28 @@ details.wk .r2{margin-top:4px}
 .tag.warnTag{background:#f0c45a33;color:var(--warn);vertical-align:middle}
 details.wk .r2 .tag{margin-right:4px}
 details.wk .inner{padding:0 0 6px 10px;border-left:2px solid var(--line);margin-bottom:10px}
+details.day{background:#ffffff08;border:1px solid var(--line);border-radius:10px;margin:8px 0}
+details.day summary{list-style:none;cursor:pointer;padding:10px;display:flex;gap:8px;align-items:center}
+details.day summary::-webkit-details-marker{display:none}
+details.day summary .arrow{color:var(--mut);transition:transform .15s}
+details.day[open] summary .arrow{transform:rotate(90deg)}
+details.day .r1,details.day .r2{display:flex;justify-content:space-between;gap:8px;align-items:center}
+details.day .r2{margin-top:4px}
+details.day .r2 .meta,.daycard .r2 .meta{white-space:nowrap}
+.daycard{background:#ffffff08;border:1px solid var(--line);border-radius:10px;margin:8px 0;padding:10px 32px 10px 10px}
+.daycard .r1,.daycard .r2,.daycard .r3{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.daycard .r2{margin-top:4px}.daycard .r3{margin-top:8px}
+.daycard .meta{color:var(--mut);font-size:13px}
+.daycard .btns{display:flex;gap:6px;flex-shrink:0}
+details.day .meta{color:var(--mut);font-size:13px}
+details.day .parts{margin:0 10px 8px;padding-left:10px;border-left:2px solid var(--c)}
+.part{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
+.part:first-child{border-top:0}
+.part .pline{margin-bottom:3px}
+.part>div:first-child{flex:1;min-width:0}
+.part .btns{display:flex;flex-direction:column;gap:6px;flex-shrink:0}
+.inner>.shift{background:#ffffff08;border:1px solid var(--line);border-radius:10px;margin:8px 0;padding:10px}
+.inner>.shift:last-child{border-bottom:1px solid var(--line)}
 .shift{display:flex;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}
 .shift:last-child{border-bottom:0}
 .shift .meta{color:var(--mut);font-size:13px}
@@ -372,7 +394,7 @@ function overlaps(s) {
 }
 
 // Shown at the bottom of Settings so you can tell the newest version loaded. Update with every change.
-const LATEST_UPDATE = "Dec 16: a newer screenshot of an already saved week replaces the old week entry instead of adding a second copy.";
+const LATEST_UPDATE = "Dec 16: History shows one row per day; days with both apps open to show each app. No more Both chip.";
 $("latestUpdate").textContent = LATEST_UPDATE;
 
 // ---------- Tabs ----------
@@ -1391,7 +1413,38 @@ function appSplit(list) { // earnings per app, top-up shares included
   return t;
 }
 const openWeeks = new Set();
-function entryHtml(s) {
+const appChips = s => s.app === "both" ? '<span class="tag dd">DoorDash</span><span class="tag ue">Uber Eats</span>' : `<span class="tag ${s.app}">${APP[s.app]}</span>`;
+const longDay = iso => new Date(iso + "T12:00").toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+// One row per day inside a week. A day with one app shows everything in its row; a day with both apps opens to show each app's part.
+function daysHtml(items) {
+  const tops = items.filter(isTopup), weeks = items.filter(s => !isTopup(s) && s.weekStart), byDay = {};
+  items.filter(s => !isTopup(s) && !s.weekStart).forEach(s => (byDay[s.date] ??= []).push(s));
+  const dayRows = Object.keys(byDay).sort().reverse().map(d => {
+    const list = byDay[d];
+    if (list.length === 1 && !list[0].split) { const s = list[0], c = calc(s), ex = extraOf(s);
+      return `<div class="daycard"><div class="r1"><b>${longDay(d)}</b><b>${money(payOf(s))}</b></div>
+        <div class="r2"><span>${appChips(s)}${s.est ? '<span class="tag est">est.</span>' : ""}</span><span class="meta">${s.hours} h · ${money((c.net + ex) / s.hours)}/hr</span></div>
+        <div class="r3"><span class="meta">${[s.tips != null ? money(s.tips) + " tips" : "", s.active ? (s.active * 60).toFixed(0) + "m active" : "", s.miles.toFixed(0) + " mi", ex > 0.004 ? "incl. " + money(ex) + " top-up" : ""].filter(Boolean).join(" · ")}</span>
+          <span class="btns"><button class="small" data-edit="${s.id}">Edit</button><button class="small danger" data-del="${s.id}">Delete</button></span></div></div>`; }
+    const t = sum(list), apps = new Set(list.flatMap(s => s.split || s.app === "both" ? ["dd", "ue"] : [s.app]));
+    const chips = ["dd", "ue"].filter(a => apps.has(a)).map(a => `<span class="tag ${a}">${APP[a]}</span>`).join("");
+    const est = list.some(s => s.est) ? '<span class="tag est">est.</span>' : "";
+    const parts = list.map(s => {
+      const ex = ALLOC.extra[s.id] || { dd: 0, ue: 0 }, btns = `<div class="btns"><button class="small" data-edit="${s.id}">Edit</button><button class="small danger" data-del="${s.id}">Delete</button></div>`;
+      const line = (a, p) => { const bits = [p.tips != null ? `${money(p.tips)} tips` : "", p.active ? `${(p.active * 60).toFixed(0)}m active` : "", ex[a] > 0.004 ? `incl. ${money(ex[a])} top-up` : ""].filter(Boolean);
+        return `<div class="pline"><span class="tag ${a}">${APP[a]}</span> <b>${money(p.pay + ex[a])}</b>${bits.length ? `<div class="meta">${bits.join(" · ")}</div>` : ""}</div>`; };
+      const body = s.split ? line("dd", s.split.dd) + line("ue", s.split.ue) : s.app === "both" ? `<div class="pline"><b>${money(payOf(s))}</b> <span class="meta">(both apps, not split)</span></div>` : line(s.app, s);
+      return `<div class="part"><div>${body}<div class="meta">${s.hours} h · ${s.miles.toFixed(0)} mi${s.est ? " (est.)" : ""}</div></div>${btns}</div>`;
+    }).join("");
+    return `<details class="day" data-day="${d}" ${openDays.has(d) ? "open" : ""}><summary><div style="flex:1">
+        <div class="r1"><b>${longDay(d)}</b><b>${money(t.pay)}</b></div>
+        <div class="r2"><span>${chips}${est}</span><span class="meta">${t.hours.toFixed(1)} h${t.hours ? ` · ${money(t.net / t.hours)}/hr` : ""}</span></div></div><span class="arrow">›</span></summary>
+      <div class="parts">${parts}</div></details>`;
+  });
+  return weeks.map(s => entryHtml(s)).join("") + dayRows.join("") + tops.map(s => entryHtml(s)).join("");
+}
+const openDays = new Set();
+function entryHtml(s, title) {
   const c = calc(s);
   if (isTopup(s)) return `<div class="shift">
     <div><div><span class="tag ${s.app}">${APP[s.app]}</span><span class="tag both">Minimum pay top-up</span></div>
@@ -1400,9 +1453,9 @@ function entryHtml(s) {
     <div style="display:flex;flex-direction:column;gap:6px"><button class="small" data-cover="${s.id}">Dates</button><button class="small danger" data-del="${s.id}">Delete</button></div>
   </div>`;
   return `<div class="shift">
-    <div><div><span class="tag ${s.app}">${APP[s.app]}</span>${s.est ? '<span class="tag est">estimated</span>' : ""}${s.week ? `<span class="tag both">whole week</span>` : ""}</div>
+    <div>${title ? `<div style="margin-bottom:3px"><b>${title}</b></div>` : ""}<div>${appChips(s)}${s.est ? '<span class="tag est">estimated</span>' : ""}${s.week ? `<span class="tag both">whole week</span>` : ""}</div>
       <div><b>${money(s.pay)}</b>${s.split ? ` <span class="meta">(DD ${money(s.split.dd.pay)} + UE ${money(s.split.ue.pay)})</span>` : ""}${extraOf(s) > 0.004 ? ` <span class="meta">+ ${money(extraOf(s))} top-up</span>` : ""} · ${s.hours} h · ${s.miles.toFixed(0)} mi</div>
-      <div class="meta">${s.week ? s.week : shortDate(s.date)} · ${money(c.net / s.hours)}/hr after gas</div></div>
+      <div class="meta">${s.week ? s.week + " · " : title ? "" : shortDate(s.date) + " · "}${money(c.net / s.hours)}/hr after gas</div></div>
     <div style="display:flex;flex-direction:column;gap:6px"><button class="small" data-edit="${s.id}">Edit</button><button class="small danger" data-del="${s.id}">Delete</button></div>
   </div>`;
 }
@@ -1428,10 +1481,14 @@ function renderList() {
     return `<details class="wk" data-wk="${mon}" ${openWeeks.has(mon) ? "open" : ""}>
       <summary><div style="flex:1"><div class="r1"><b>${weekLabel(mon)}${fresh.length ? ' <span class="tag warnTag">top-up?</span>' : old.length ? ' <span class="tag oldTag">no top-up</span>' : ""}</b><b>${money(t.pay)}</b></div>
         <div class="r2"><span>${apps}</span><span class="meta" style="white-space:nowrap">${t.hours.toFixed(1)} h${t.hours ? ` · ${money(t.net / t.hours)}/hr` : ""}</span></div></div><span class="arrow">›</span></summary>
-      <div class="inner">${missHtml}${items.map(entryHtml).join("")}</div>
+      <div class="inner">${missHtml}${daysHtml(items)}</div>
     </details>`;
   }).join("");
   $("list").querySelectorAll("details.wk").forEach(d => d.ontoggle = () => d.open ? openWeeks.add(d.dataset.wk) : openWeeks.delete(d.dataset.wk));
+  $("list").querySelectorAll("details.day").forEach(d => d.ontoggle = () => { // one open day per week keeps it readable
+    if (d.open) { openDays.add(d.dataset.day); d.parentElement.querySelectorAll("details.day[open]").forEach(o => { if (o !== d) { o.open = false; openDays.delete(o.dataset.day); } }); }
+    else openDays.delete(d.dataset.day);
+  });
   $("list").querySelectorAll("[data-del]").forEach(b => b.onclick = () => { if (confirm("Delete this shift?")) { db.shifts = db.shifts.filter(s => s.id !== b.dataset.del); save(); renderList(); renderLast(); } });
   $("list").querySelectorAll("[data-edit]").forEach(b => b.onclick = () => startEdit(b.dataset.edit));
   $("list").querySelectorAll("[data-cover]").forEach(b => b.onclick = () => { // change which dates a top-up covers
