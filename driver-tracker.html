@@ -394,7 +394,7 @@ function overlaps(s) {
 }
 
 // Shown at the bottom of Settings so you can tell the newest version loaded. Update with every change.
-const LATEST_UPDATE = "Dec 16: estimated miles show as ~11 mi in History instead of an est. chip.";
+const LATEST_UPDATE = "Dec 16: whole-week entries in History use the same card style as days.";
 $("latestUpdate").textContent = LATEST_UPDATE;
 
 // ---------- Tabs ----------
@@ -1416,16 +1416,22 @@ const openWeeks = new Set();
 const appChips = s => s.app === "both" ? '<span class="tag dd">DoorDash</span><span class="tag ue">Uber Eats</span>' : `<span class="tag ${s.app}">${APP[s.app]}</span>`;
 const longDay = iso => new Date(iso + "T12:00").toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
 // One row per day inside a week. A day with one app shows everything in its row; a day with both apps opens to show each app's part.
+// A card for one entry: a day with one app, or a whole-week entry (from a week screenshot)
+function cardHtml(s, title, note = "") {
+  const c = calc(s), ex = extraOf(s), bits = [s.tips != null ? money(s.tips) + " tips" : "", s.active ? (s.active * 60).toFixed(0) + "m active" : "", (s.est ? "~" : "") + s.miles.toFixed(0) + " mi", ex > 0.004 ? "incl. " + money(ex) + " top-up" : ""].filter(Boolean);
+  return `<div class="daycard"><div class="r1"><b>${title}</b><b>${money(payOf(s))}</b></div>
+    <div class="r2"><span>${appChips(s)}</span><span class="meta">${s.hours} h · ${money((c.net + ex) / s.hours)}/hr</span></div>
+    ${note ? `<div class="meta" style="margin-top:4px">${note}</div>` : ""}
+    <div class="r3"><span class="meta">${bits.join(" · ")}</span>
+      <span class="btns"><button class="small" data-edit="${s.id}">Edit</button><button class="small danger" data-del="${s.id}">Delete</button></span></div></div>`;
+}
 function daysHtml(items) {
   const tops = items.filter(isTopup), weeks = items.filter(s => !isTopup(s) && s.weekStart), byDay = {};
   items.filter(s => !isTopup(s) && !s.weekStart).forEach(s => (byDay[s.date] ??= []).push(s));
   const dayRows = Object.keys(byDay).sort().reverse().map(d => {
     const list = byDay[d];
-    if (list.length === 1 && !list[0].split) { const s = list[0], c = calc(s), ex = extraOf(s);
-      return `<div class="daycard"><div class="r1"><b>${longDay(d)}</b><b>${money(payOf(s))}</b></div>
-        <div class="r2"><span>${appChips(s)}</span><span class="meta">${s.hours} h · ${money((c.net + ex) / s.hours)}/hr</span></div>
-        <div class="r3"><span class="meta">${[s.tips != null ? money(s.tips) + " tips" : "", s.active ? (s.active * 60).toFixed(0) + "m active" : "", (s.est ? "~" : "") + s.miles.toFixed(0) + " mi", ex > 0.004 ? "incl. " + money(ex) + " top-up" : ""].filter(Boolean).join(" · ")}</span>
-          <span class="btns"><button class="small" data-edit="${s.id}">Edit</button><button class="small danger" data-del="${s.id}">Delete</button></span></div></div>`; }
+    if (list.length === 1 && !list[0].split) return cardHtml(list[0], longDay(d));
+
     const t = sum(list), apps = new Set(list.flatMap(s => s.split || s.app === "both" ? ["dd", "ue"] : [s.app]));
     const chips = ["dd", "ue"].filter(a => apps.has(a)).map(a => `<span class="tag ${a}">${APP[a]}</span>`).join("");
     const est = "";
@@ -1441,7 +1447,7 @@ function daysHtml(items) {
         <div class="r2"><span>${chips}${est}</span><span class="meta">${t.hours.toFixed(1)} h${t.hours ? ` · ${money(t.net / t.hours)}/hr` : ""}</span></div></div><span class="arrow">›</span></summary>
       <div class="parts">${parts}</div></details>`;
   });
-  return weeks.map(s => entryHtml(s)).join("") + dayRows.join("") + tops.map(s => entryHtml(s)).join("");
+  return weeks.map(s => cardHtml(s, "Whole week", "From a week screenshot, not split by day")).join("") + dayRows.join("") + tops.map(s => entryHtml(s)).join("");
 }
 const openDays = new Set();
 function entryHtml(s, title) {
