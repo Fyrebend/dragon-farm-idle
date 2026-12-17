@@ -547,6 +547,7 @@ async function batchSave(shots, msg, warn) {
   shots = [...shots].sort((a, b) => (b.weekStart || b.date || "").localeCompare(a.weekStart || a.date || "")); // newest first
   shots = await reviewSheet(shots);
   if (!shots) { msg("Not saved."); return; }
+  shots = [...shots.filter(x => !x.weekStart), ...shots.filter(x => x.weekStart)]; // save single days first; a week that overlaps them is skipped
   const key = s => [s.date, s.app, s.pay.toFixed(2), s.hours].join("|"), have = new Set(db.shifts.map(key));
   let saved = 0, tops = 0; const problems = [];
   shots.forEach((x, i) => {
@@ -560,7 +561,7 @@ async function batchSave(shots, msg, warn) {
     const miles = Math.round(x.hours * estMph() * 10) / 10;
     const s = { id: Date.now().toString(36) + i.toString(36), date: x.date, app: x.app, hours: +x.hours.toFixed(2), pay: x.pay, tips: x.tips, active: x.active, split: null, miles, odoStart: null, odoEnd: null, est: true, week: x.week, weekStart: x.weekStart, weekEnd: x.weekEnd };
     if (have.has(key(s))) { problems.push(`${label}: already logged`); return; }
-    const clash = overlaps(s); if (clash.length) { problems.push(`${label}: days in that week already logged, so the week was skipped${x.prop22 != null ? " (its minimum pay top-up was still added to those days)" : ""}`); return; }
+    const clash = overlaps(s); if (clash.length) { problems.push(`${label}: ${x.weekStart ? "days in that week already logged, so the week was skipped" : "a week covering this day is already logged, so it was skipped"}${x.prop22 != null ? " (its minimum pay top-up was still added to those days)" : ""}`); return; }
     if (!x.tipWord || x.tips == null) problems.push(`${label}: saved, but no tips found`);
     have.add(key(s)); db.shifts.push(s); saved++;
   });
