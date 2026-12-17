@@ -458,10 +458,11 @@ function readShot(text, words, bar) {
   let range = text.match(new RegExp(mon + "\\s*[-–]\\s*0?" + mon, "i"));
   if (!range) { // end of the range misread (e.g. "Dec7-Decld"): keep the start, assume a 7-day week
     const st = text.match(new RegExp(mon + "\\s*[-–]\\s*0?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)", "i"));
-    if (st) { const e = addDays(recentDate(MONTHS.indexOf(st[1].slice(0, 3).toLowerCase()), +st[2]), 6); range = [st[0], st[1], st[2], MONTHS[+e.slice(5, 7) - 1], +e.slice(8, 10)]; }
+    if (st) { const e = addDays(recentDate(MONTHS.indexOf(st[1].slice(0, 3).toLowerCase()), +st[2]), 6); range = [st[0], st[1], st[2], MON[+e.slice(5, 7) - 1], +e.slice(8, 10)]; }
   }
   if (range) {
-    out.week = `${range[1]} ${range[2]} – ${range[3]} ${range[4]}`;
+    const cap = m => m[0].toUpperCase() + m.slice(1, 3).toLowerCase();
+    out.week = `${cap(range[1])} ${range[2]} – ${cap(range[3])} ${range[4]}`;
     // The start is in the past; the end can be later this week, so build it from the start's year
     out.weekStart = recentDate(MONTHS.indexOf(range[1].slice(0, 3).toLowerCase()), +range[2]);
     const em = MONTHS.indexOf(range[3].slice(0, 3).toLowerCase()), ey = +out.weekStart.slice(0, 4);
@@ -531,7 +532,7 @@ function combineDashes(g) {
 }
 // Short labels for the review sheet: "Dec 15", "Dec 7–13", "Nov 30–Dec 6"
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const shortDate = iso => iso ? `${MON[+iso.slice(5, 7) - 1]} ${+iso.slice(8, 10)}` : "?";
+const shortDate = iso => iso ? `${MON[+iso.slice(5, 7) - 1]} ${+iso.slice(8, 10)}` : "No date";
 function shortWhen(x) {
   if (!x.weekStart) return shortDate(x.date);
   const a = shortDate(x.weekStart), b = shortDate(x.weekEnd);
@@ -540,7 +541,7 @@ function shortWhen(x) {
 // Show the entries as a compact checklist; resolves to the ones kept, or null if cancelled
 function reviewSheet(shots) {
   return new Promise(done => {
-    const keep = shots.map(() => true), ok = x => x.pay != null && x.app && (x.hours > 0 || x.prop22 != null);
+    const keep = shots.map(() => true), ok = x => x.pay != null && x.app && (x.date || x.weekStart) && (x.hours > 0 || x.prop22 != null);
     const draw = () => {
       const kept = shots.filter((x, i) => keep[i] && ok(x));
       const total = kept.reduce((a, x) => a + (x.pay || 0), 0), hrs = kept.reduce((a, x) => a + (x.hours || 0), 0);
@@ -548,16 +549,16 @@ function reviewSheet(shots) {
       $("sheetSub").textContent = `${money(total)} · ${hrs.toFixed(1)} h total`;
       $("sheetOk").disabled = !kept.length;
       $("sheetRows").innerHTML = shots.map((x, i) => {
-        const extras = [x.weekStart ? "week" : "", x.dashes > 1 ? `${x.dashes} dashes` : "", x.dateGuessed ? "date guessed, tap date to change" : "", x.prop22 != null ? `min. pay top-up ${money(x.prop22)}` : "", !ok(x) ? `couldn't read the ${x.pay == null ? "total" : !x.app ? "app" : "time"}, skipped` : ""].filter(Boolean).join(" · ");
+        const extras = [x.weekStart ? "week" : "", x.dashes > 1 ? `${x.dashes} dashes` : "", x.dateGuessed ? "date guessed, tap date to change" : "", x.prop22 != null ? `min. pay top-up ${money(x.prop22)}` : "", !ok(x) ? (!(x.date || x.weekStart) && x.pay != null ? "no date found, tap to set it" : `couldn't read the ${x.pay == null ? "total" : !x.app ? "app" : "time"}, skipped`) : ""].filter(Boolean).join(" · ");
         return `<div class="srow ${keep[i] && ok(x) ? "on" : ""}" data-i="${i}"><span class="chk">${keep[i] && ok(x) ? "✓" : ""}</span><span class="tag ${x.app || "both"}" style="margin:0">${x.app === "dd" ? "DD" : x.app === "ue" ? "UE" : "?"}</span>
-          <span><span class="when" data-w="${i}" style="${x.dateGuessed ? "text-decoration:underline dotted;color:var(--warn)" : ""}">${shortWhen(x)}</span>${extras ? `<div class="sub">${extras}</div>` : ""}</span><span class="amt">${x.pay != null ? money(x.pay) : "—"}<div class="sub" style="font-weight:400">${x.hours > 0 ? (+x.hours.toFixed(1)) + " h" : ""}</div></span></div>`;
+          <span><span class="when" data-w="${i}" style="${x.dateGuessed || !(x.date || x.weekStart) ? "text-decoration:underline dotted;color:var(--warn)" : ""}">${shortWhen(x)}</span>${extras ? `<div class="sub">${extras}</div>` : ""}</span><span class="amt">${x.pay != null ? money(x.pay) : "—"}<div class="sub" style="font-weight:400">${x.hours > 0 ? (+x.hours.toFixed(1)) + " h" : ""}</div></span></div>`;
       }).join("");
       $("sheetRows").querySelectorAll(".srow").forEach(r => r.onclick = () => { const i = +r.dataset.i; if (ok(shots[i])) { keep[i] = !keep[i]; draw(); } });
       $("sheetRows").querySelectorAll(".when").forEach(w => w.onclick = e => { // fix a date (single days only)
         const x = shots[+w.dataset.w]; if (x.weekStart) return;
         e.stopPropagation();
         const v = prompt("Date for this entry (YYYY-MM-DD):", x.date || today());
-        if (v && /^\d{4}-\d{2}-\d{2}$/.test(v.trim())) { x.date = v.trim(); x.dateGuessed = false; draw(); }
+        if (v && /^\d{4}-\d{2}-\d{2}$/.test(v.trim())) { x.date = v.trim(); x.dateGuessed = false; const i = +w.dataset.w; if (ok(x)) keep[i] = true; draw(); }
       });
     };
     const close = v => { $("sheet").classList.add("hide"); done(v); };
@@ -635,24 +636,30 @@ $("shotFile").onchange = async e => {
     const merge = list => { const r = { app: null, pay: null, tips: null, hours: null, active: null, miles: null, tipWord: false, date: null, dateGuessed: false, headerDay: false, week: null, weekStart: null, weekEnd: null, prop22: null };
       for (const one of list) for (const k of Object.keys(r)) if (r[k] == null || r[k] === false) r[k] = one[k] ?? r[k]; // first screenshot with a value wins
       return r; };
-    // Uber day in two screenshots: the top one has the exact date, the lower one has the breakdown. Pair them by day number.
-    shots.filter(t => t.app === "ue" && t.headerDay && t.pay == null).forEach(top => {
-      const low = shots.find(y => y !== top && y.app === "ue" && y.dateGuessed && y.date && +y.date.slice(8) === +top.date.slice(8) && !y.paired);
-      if (!low) return;
-      low.date = top.date; low.dateGuessed = false; low.paired = true; top.drop = true;
+    // Uber in two screenshots: the top one has the date or week header, the lower one has the breakdown.
+    // Pair each lower one with the top one taken right before (or after) it; for days, the day number must match.
+    const isTop = t => t.app === "ue" && (t.headerDay || t.weekStart) && !t.paired && !t.drop;
+    const isLow = y => y.app === "ue" && y.total != null && !y.headerDay && !y.weekStart && (y.dateGuessed || !y.date) && !y.paired;
+    const fits = (top, low) => !low.date || !top.headerDay || +low.date.slice(8) === +top.date.slice(8);
+    shots.forEach((low, i) => {
+      if (!isLow(low)) return;
+      const top = [shots[i - 1], shots[i + 1]].find(t => t && isTop(t) && fits(t, low)) || shots.find(t => isTop(t) && t.headerDay && low.date && fits(t, low));
+      if (!top) return;
+      low.date = top.date; low.dateGuessed = false; low.week = top.week; low.weekStart = top.weekStart; low.weekEnd = top.weekEnd;
       if (low.hours == null) low.hours = top.hours; if (low.active == null) low.active = top.active;
+      low.paired = true; top.paired = true; top.drop = true;
     });
     shots = shots.filter(x => !x.drop);
     // Same screenshot picked twice: keep one
     const same = (x, y) => x.app === y.app && (x.week || x.date) === (y.week || y.date) && x.pay === y.pay && x.hours === y.hours && x.tips === y.tips;
     const uniq = shots.filter((x, i) => shots.findIndex(y => same(x, y)) === i);
     // Two dashes on the same day from the same app (you stopped and started again): add them into one shift
-    const groups = {}; uniq.forEach(x => (groups[`${x.week || x.date || "?"}|${x.app || "?"}`] ??= []).push(x));
+    const groups = {}; uniq.forEach((x, i) => (groups[`${x.week || x.date || "nodate" + i}|${x.app || "?"}`] ??= []).push(x)); // never lump undated screenshots together
     const combined = Object.values(groups).map(combineDashes);
     const merged = combined.filter(x => x.dashes > 1).map(x => `${x.dashes} ${APP[x.app] || ""} dashes on ${x.week || x.date}`);
     // Screenshots from different days or weeks: save one entry per day (for catching up on history)
-    const days = new Set(combined.map(x => x.week || x.date));
-    if (days.size > 1 && combined.every(x => x.week || x.date)) return batchSave(combined, msg, warn);
+    const keys = combined.map(x => x.week || x.date || null);
+    if (combined.length > 1 && (new Set(keys).size > 1 || keys.includes(null))) return batchSave(combined, msg, warn);
     shotNote = merged.length ? `Combined ${merged.join(" and ")} into one shift. To keep them separate, add one screenshot at a time.` : "";
     const dd = combined.filter(x => x.app === "dd"), ue = combined.filter(x => x.app === "ue");
     if ((dd.length && ue.length) || (app === "both" && (dd.length || ue.length))) return fillSplit(merge(dd), merge(ue), dd.length > 0, ue.length > 0, msg, warn);
