@@ -374,7 +374,7 @@ function renderLast() {
     <div class="stats">
       <div class="stat"><b>${money(c.net)}</b><small>after gas${db.settings.wear ? " & wear" : ""}</small></div>
       <div class="stat"><b>${money(c.net / s.hours)}/hr</b><small>hourly after gas</small></div>
-      <div class="stat"><b>${money(payOf(s))}</b><small>earned${extraOf(s) > 0.004 ? " (incl. Prop 22)" : ""}</small></div>
+      <div class="stat"><b>${money(payOf(s))}</b><small>earned${extraOf(s) > 0.004 ? " (incl. top-up)" : ""}</small></div>
       <div class="stat"><b>${money(c.gas + c.wear)}</b><small>gas${db.settings.wear ? " + wear" : ""} (${s.miles.toFixed(0)} mi)</small></div>
     </div>`;
 }
@@ -391,7 +391,7 @@ const allAmts = t => [...t.matchAll(/\$\s?(\d{1,4}(?:,\d{3})*\.\d{2})/g)].map(m 
 // Find durations like "3 hr 25 min", "2h 32m", "15 m 36 s" in a line and return each one in hours.
 // OCR often reads 1 as l, I or |, so fix those first. "1h1m 15m 36s" gives two durations.
 function timeTokens(line) {
-  line = line.replace(/[lI|](?=\s*[hm\d])|(?<=[\dh]\s*)[lI|]/g, "1");
+  line = line.replace(/(?<=\d)[lI|](?=\d)/g, "").replace(/[lI|](?=\s*[hm\d])|(?<=[\dh]\s*)[lI|]/g, "1").replace(/[Oo](?=\d)|(?<=\d)[Oo](?![a-z])/g, "0"); // OCR reads 1 as l and 0 as O
   const RANK = { h: 0, m: 1, s: 2 }, out = []; let cur = null, prev = 9;
   for (const t of line.matchAll(/(\d+)\s*(hours|hour|hrs|hr|h|minutes|mins|min|m|s)(?![a-z])/gi)) {
     const u = t[2][0].toLowerCase(), r = RANK[u];
@@ -407,6 +407,16 @@ function recentDate(month, day) {
   const now = new Date(); let y = now.getFullYear();
   if (new Date(y, month, day) > now) y--;
   return `${y}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+// Day of month + weekday, no month (Uber's week strip): the most recent date that matches both
+function dayWithWeekday(day, weekday) {
+  const now = new Date();
+  for (let back = 0; back < 36; back++) {
+    const d = new Date(now.getFullYear(), now.getMonth() - back, day);
+    if (d.getDate() !== day || d > now) continue; // skip months without that day, and the future
+    if (d.getDay() === weekday) return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  }
+  return dayOnly(day);
 }
 function dayOnly(day) { // day of month only (Uber's week strip): this month, or last month if that's still ahead
   const now = new Date(); let y = now.getFullYear(), m = now.getMonth();
@@ -461,7 +471,12 @@ function readShot(text, words, bar) {
   if (!out.date && bar && words) { // Uber: day number just under the blue bar
     const nums = words.filter(wd => /^\d{1,2}$/.test(wd.text) && wd.bbox.y0 >= bar.y - 5 && wd.bbox.y0 < bar.y + 60);
     const near = nums.sort((a, b) => Math.abs((a.bbox.x0 + a.bbox.x1) / 2 - bar.x) - Math.abs((b.bbox.x0 + b.bbox.x1) / 2 - bar.x))[0];
-    if (near && +near.text >= 1 && +near.text <= 31) out.date = dayOnly(+near.text);
+    if (near && +near.text >= 1 && +near.text <= 31) {
+      const cx = (near.bbox.x0 + near.bbox.x1) / 2;
+      const wd = words.filter(w => /^(mon|tue|wed|thu|fri|sat|sun)/i.test(w.text) && w.bbox.y0 >= near.bbox.y1 - 2 && w.bbox.y0 < near.bbox.y1 + 40)
+        .sort((a, b) => Math.abs((a.bbox.x0 + a.bbox.x1) / 2 - cx) - Math.abs((b.bbox.x0 + b.bbox.x1) / 2 - cx))[0];
+      out.date = wd ? dayWithWeekday(+near.text, ["sun", "mon", "tue", "wed", "thu", "fri", "sat"].indexOf(wd.text.slice(0, 3).toLowerCase())) : dayOnly(+near.text);
+    }
   }
   const valueNear = (i, f) => f(lines[i]) ?? (lines[i + 1] ? f(lines[i + 1]) : null);
   const isDayRow = l => /^(mon|tue|wed|thu|fri|sat|sun)[a-z]*,/i.test(l);
@@ -515,7 +530,7 @@ function reviewSheet(shots) {
       $("sheetSub").textContent = `${money(total)} · ${hrs.toFixed(1)} h total`;
       $("sheetOk").disabled = !kept.length;
       $("sheetRows").innerHTML = shots.map((x, i) => {
-        const extras = [x.weekStart ? "week" : "", x.dashes > 1 ? `${x.dashes} dashes` : "", x.prop22 != null ? `Prop 22 ${money(x.prop22)}` : "", !ok(x) ? "can't read, skipped" : ""].filter(Boolean).join(" · ");
+        const extras = [x.weekStart ? "week" : "", x.dashes > 1 ? `${x.dashes} dashes` : "", x.prop22 != null ? `min. pay top-up ${money(x.prop22)}` : "", !ok(x) ? `couldn't read the ${x.pay == null ? "total" : !x.app ? "app" : "time"}, skipped` : ""].filter(Boolean).join(" · ");
         return `<div class="srow ${keep[i] && ok(x) ? "on" : ""}" data-i="${i}"><span class="chk">${keep[i] && ok(x) ? "✓" : ""}</span><span class="tag ${x.app || "both"}" style="margin:0">${x.app === "dd" ? "DD" : x.app === "ue" ? "UE" : "?"}</span>
           <span>${shortWhen(x)}${extras ? `<div class="sub">${extras}</div>` : ""}</span><span class="amt">${x.pay != null ? money(x.pay) : "—"}<div class="sub" style="font-weight:400">${x.hours > 0 ? (+x.hours.toFixed(1)) + " h" : ""}</div></span></div>`;
       }).join("");
@@ -529,6 +544,7 @@ function reviewSheet(shots) {
 }
 async function batchSave(shots, msg, warn) {
   msg("Check the list, then tap Save.");
+  shots = [...shots].sort((a, b) => (b.weekStart || b.date || "").localeCompare(a.weekStart || a.date || "")); // newest first
   shots = await reviewSheet(shots);
   if (!shots) { msg("Not saved."); return; }
   const key = s => [s.date, s.app, s.pay.toFixed(2), s.hours].join("|"), have = new Set(db.shifts.map(key));
@@ -544,12 +560,12 @@ async function batchSave(shots, msg, warn) {
     const miles = Math.round(x.hours * estMph() * 10) / 10;
     const s = { id: Date.now().toString(36) + i.toString(36), date: x.date, app: x.app, hours: +x.hours.toFixed(2), pay: x.pay, tips: x.tips, active: x.active, split: null, miles, odoStart: null, odoEnd: null, est: true, week: x.week, weekStart: x.weekStart, weekEnd: x.weekEnd };
     if (have.has(key(s))) { problems.push(`${label}: already logged`); return; }
-    const clash = overlaps(s); if (clash.length) { problems.push(`${label}: days in that week already logged, so the week was skipped${x.prop22 != null ? " (its Prop 22 adjustment was still added to those days)" : ""}`); return; }
+    const clash = overlaps(s); if (clash.length) { problems.push(`${label}: days in that week already logged, so the week was skipped${x.prop22 != null ? " (its minimum pay top-up was still added to those days)" : ""}`); return; }
     if (!x.tipWord || x.tips == null) problems.push(`${label}: saved, but no tips found`);
     have.add(key(s)); db.shifts.push(s); saved++;
   });
   save(); renderLast();
-  msg(`Saved ${saved} shift${saved === 1 ? "" : "s"}${tops ? ` and ${tops} Prop 22 top-up${tops === 1 ? "" : "s"}` : ""}. They're in History.`);
+  msg(`Saved ${saved} shift${saved === 1 ? "" : "s"}${tops ? ` and ${tops} minimum pay top-up${tops === 1 ? "" : "s"}` : ""}. They're in History.`);
   warn.innerHTML = problems.length ? `<div style="margin-bottom:4px"><b>Notes</b></div>` + problems.map(w => `<div>• ${w}</div>`).join("") : "";
   warn.classList.toggle("hide", !problems.length);
 }
@@ -611,9 +627,9 @@ $("shotFile").onchange = async e => {
     if (r.prop22 != null) {
       const rest = r.pay != null ? +(r.pay - r.prop22).toFixed(2) : 0;
       if (rest < 0.01) { // the screenshot is only a top-up: confirm and save it, no form needed
-        if (confirm(`Prop 22 top-up found: ${money(r.prop22)} from ${APP[r.app] || "Uber Eats"} on ${r.date || today()}.\n\nSave it as its own entry? It gets spread over your shifts from the 2 weeks before it (you can change the dates in History).`)) {
+        if (confirm(`Minimum pay top-up found: ${money(r.prop22)} from ${APP[r.app] || "Uber Eats"} on ${r.date || today()}.\n\nIt makes up pay for earlier shifts (like California's Prop 22 guarantee). Save it as its own entry? It gets spread over your shifts from the 2 weeks before it (you can change the dates in History).`)) {
           const ok = addTopup(makeTopup(r.date, r.prop22, 0, r.app || "ue")); save(); renderLast();
-          msg(ok ? `Saved the ${money(r.prop22)} Prop 22 top-up. It's in History.` : "That Prop 22 top-up is already logged.");
+          msg(ok ? `Saved the ${money(r.prop22)} minimum pay top-up. It's in History.` : "That top-up is already logged.");
         } else msg("Not saved.");
         return;
       }
@@ -638,7 +654,7 @@ $("shotFile").onchange = async e => {
     if (r.week) { pendingWeek = r.week; pendingRange = [r.weekStart, r.weekEnd]; if (!$("odoEnd").value) setMileMode("est"); }
     if (r.miles != null && !$("odoEnd").value) { setMileMode("est"); $("estMiles").value = r.miles; estTyped = true; found.push("miles"); warns.push("Miles came from the app, which only counts miles while on a delivery. Your odometer is more complete, so switch to Odometer if you have the readings."); }
     if (shotNote) warns.unshift(shotNote);
-    if (pendingTopup) warns.unshift(`Prop 22 top-up of ${money(pendingTopup.amount)} found. It's saved as its own entry when you tap Save and spread over the ${pendingTopup.covers ? "week" : "2 weeks"} it covers, so those shifts' hourly pay includes it.`);
+    if (pendingTopup) warns.unshift(`Minimum pay top-up of ${money(pendingTopup.amount)} found. It's saved as its own entry when you tap Save and spread over the ${pendingTopup.covers ? "week" : "2 weeks"} it covers, so those shifts' hourly pay includes it.`);
     if (r.week) warns.unshift(`This screenshot covers a whole week (${r.week}). That's fine for past weeks: it's saved as one entry dated ${r.date || "today"}, with miles estimated from hours. For a recent shift, screenshot the single day instead.`);
     if (!r.date) warns.push("Couldn't find the date. Check the date box.");
     if (!r.tipWord) warns.unshift("⚠️ No tips found. The earnings breakdown may be collapsed. Open it up so the tips line shows, then take a new screenshot. Or type the tips yourself.");
@@ -692,7 +708,7 @@ function renderStats() {
     });
   });
   const rows = Object.entries(per).filter(([, x]) => x.act > 0);
-  $("appTable").innerHTML = rows.length ? `<table><tr><th>App</th><th>Earned</th><th>Active hrs</th><th>$/active hr</th><th>After gas</th></tr>${rows.map(([a, x]) => `<tr><td><span class="tag ${a}">${APP[a]}</span></td><td>${money(x.pay)}</td><td>${x.act.toFixed(1)}</td><td>${money(x.pay / x.act)}</td><td><b>${money((x.pay - x.cost) / x.act)}</b></td></tr>`).join("")}</table><p class="hint" style="margin:8px 0 0">Uses each app's active time. Gas is split between apps by active time.${db.shifts.some(isTopup) ? " Prop 22 top-ups are spread over the shifts they cover." : ""}${list.some(x => isTopup(x) && ALLOC.left[x.id] > 0) ? ` ${money(list.filter(isTopup).reduce((t, x) => t + (ALLOC.left[x.id] || 0), 0))} in top-ups covers days you haven't logged, so it's only in your totals.` : ""}</p>` : `<p class="hint" style="margin:0">Add active minutes from each app (screenshots fill them in) to compare apps.</p>`;
+  $("appTable").innerHTML = rows.length ? `<table><tr><th>App</th><th>Earned</th><th>Active hrs</th><th>$/active hr</th><th>After gas</th></tr>${rows.map(([a, x]) => `<tr><td><span class="tag ${a}">${APP[a]}</span></td><td>${money(x.pay)}</td><td>${x.act.toFixed(1)}</td><td>${money(x.pay / x.act)}</td><td><b>${money((x.pay - x.cost) / x.act)}</b></td></tr>`).join("")}</table><p class="hint" style="margin:8px 0 0">Uses each app's active time. Gas is split between apps by active time.${db.shifts.some(isTopup) ? " Minimum pay top-ups (like Prop 22) are spread over the shifts they cover." : ""}${list.some(x => isTopup(x) && ALLOC.left[x.id] > 0) ? ` ${money(list.filter(isTopup).reduce((t, x) => t + (ALLOC.left[x.id] || 0), 0))} in top-ups covers days you haven't logged, so it's only in your totals.` : ""}</p>` : `<p class="hint" style="margin:0">Add active minutes from each app (screenshots fill them in) to compare apps.</p>`;
   // Weekday vs weekend
   const isWknd = s => [0, 5, 6].includes(new Date(s.date + "T12:00").getDay());
   const shiftsOnly = list.filter(s => !isTopup(s));
@@ -705,13 +721,13 @@ function renderList() {
   const list = [...db.shifts].sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
   if (!list.length) { $("list").innerHTML = `<p class="hint" style="margin:0">No shifts logged yet.</p>`; return; }
   $("list").innerHTML = list.map(s => { const c = calc(s); if (isTopup(s)) return `<div class="shift">
-    <div><div><span class="tag ${s.app}">${APP[s.app]}</span><span class="tag both">Prop 22 top-up</span></div>
+    <div><div><span class="tag ${s.app}">${APP[s.app]}</span><span class="tag both">Minimum pay top-up</span></div>
       <div><b>${money(s.pay)}</b> · <span class="meta">covers ${s.covers ? s.covers[0] + " to " + s.covers[1] : s.date}</span></div>
       <div class="meta">paid ${s.date} · ${ALLOC.n[s.id] ? `spread over ${ALLOC.n[s.id]} shift${ALLOC.n[s.id] === 1 ? "" : "s"}` : "no shifts logged in that period yet"}</div></div>
     <div style="display:flex;flex-direction:column;gap:6px"><button class="small" data-cover="${s.id}">Dates</button><button class="small danger" data-del="${s.id}">Delete</button></div>
   </div>`; return `<div class="shift">
     <div><div><span class="tag ${s.app}">${APP[s.app]}</span>${s.est ? '<span class="tag est">estimated</span>' : ""}${s.week ? `<span class="tag both">week ${s.week}</span>` : ""}</div>
-      <div><b>${money(s.pay)}</b>${s.split ? ` <span class="meta">(DD ${money(s.split.dd.pay)} + UE ${money(s.split.ue.pay)})</span>` : ""}${extraOf(s) > 0.004 ? ` <span class="meta">+ ${money(extraOf(s))} Prop 22</span>` : ""} · ${s.hours} h · ${s.miles.toFixed(0)} mi</div>
+      <div><b>${money(s.pay)}</b>${s.split ? ` <span class="meta">(DD ${money(s.split.dd.pay)} + UE ${money(s.split.ue.pay)})</span>` : ""}${extraOf(s) > 0.004 ? ` <span class="meta">+ ${money(extraOf(s))} top-up</span>` : ""} · ${s.hours} h · ${s.miles.toFixed(0)} mi</div>
       <div class="meta">${s.date} · ${money(c.net / s.hours)}/hr after gas</div></div>
     <div style="display:flex;flex-direction:column;gap:6px"><button class="small" data-edit="${s.id}">Edit</button><button class="small danger" data-del="${s.id}">Delete</button></div>
   </div>`; }).join("");
@@ -739,8 +755,8 @@ function startEdit(id) {
 
 // CSV export: one row per shift, for your records or a spreadsheet
 $("exportBtn").onclick = () => {
-  const head = ["Date", "Type", "App", "Hours", "Earnings", "Tips", "DoorDash earnings", "Uber Eats earnings", "Miles", "Odometer start", "Odometer end", "Estimated miles", "Gas cost", "Car wear", "After gas & wear", "Prop 22 share", "Covers from", "Covers to"];
-  const rows = [...db.shifts].sort((a, b) => a.date.localeCompare(b.date)).map(s => { const c = calc(s); return [s.date, isTopup(s) ? "Prop 22 top-up" : "Shift", APP[s.app], s.hours, s.pay.toFixed(2), s.tips ?? "", s.split ? s.split.dd.pay.toFixed(2) : s.app === "dd" ? s.pay.toFixed(2) : "", s.split ? s.split.ue.pay.toFixed(2) : s.app === "ue" ? s.pay.toFixed(2) : "", s.miles, s.odoStart ?? "", s.odoEnd ?? "", s.est ? "yes" : "no", c.gas.toFixed(2), c.wear.toFixed(2), c.net.toFixed(2), isTopup(s) ? "" : extraOf(s).toFixed(2), s.covers?.[0] ?? "", s.covers?.[1] ?? ""]; });
+  const head = ["Date", "Type", "App", "Hours", "Earnings", "Tips", "DoorDash earnings", "Uber Eats earnings", "Miles", "Odometer start", "Odometer end", "Estimated miles", "Gas cost", "Car wear", "After gas & wear", "Top-up share", "Covers from", "Covers to"];
+  const rows = [...db.shifts].sort((a, b) => a.date.localeCompare(b.date)).map(s => { const c = calc(s); return [s.date, isTopup(s) ? "Minimum pay top-up" : "Shift", APP[s.app], s.hours, s.pay.toFixed(2), s.tips ?? "", s.split ? s.split.dd.pay.toFixed(2) : s.app === "dd" ? s.pay.toFixed(2) : "", s.split ? s.split.ue.pay.toFixed(2) : s.app === "ue" ? s.pay.toFixed(2) : "", s.miles, s.odoStart ?? "", s.odoEnd ?? "", s.est ? "yes" : "no", c.gas.toFixed(2), c.wear.toFixed(2), c.net.toFixed(2), isTopup(s) ? "" : extraOf(s).toFixed(2), s.covers?.[0] ?? "", s.covers?.[1] ?? ""]; });
   const csv = [head, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
