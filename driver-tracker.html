@@ -373,7 +373,7 @@ function overlaps(s) {
 }
 
 // Shown at the bottom of Settings so you can tell the newest version loaded. Update with every change.
-const LATEST_UPDATE = "Dec 16: odometer readings now fill in when you add DoorDash and Uber Eats screenshots together.";
+const LATEST_UPDATE = "Dec 16: the full odometer photo only opens by itself on your first odometer photo; after that it shows your remembered spot.";
 $("latestUpdate").textContent = LATEST_UPDATE;
 
 // ---------- Tabs ----------
@@ -850,7 +850,7 @@ function digitSpot(words, w, h) {
 // The zoomed-in area: where you tapped on this photo, else where digits were seen in it, else the spot that worked before
 // (photos are framed differently each time, so this photo's own clues come first), else the middle
 function cropRect(o) {
-  const c = o.tap || o.hint || db.settings.odoCrop || { cx: 0.5, cy: 0.54, w: 0.32 }, W = o.img.width, H = o.img.height;
+  const c = o.tap || o.hint || db.odoSpots?.[0] || db.settings.odoCrop || { cx: 0.5, cy: 0.54, w: 0.32 }, W = o.img.width, H = o.img.height;
   const w = Math.min(W, c.w * W), h = w / 2.2;
   return [Math.max(0, Math.min(W - w, c.cx * W - w / 2)), Math.max(0, Math.min(H - h, c.cy * H - h / 2)), w, h];
 }
@@ -1000,7 +1000,9 @@ function askOdoNumbers(odos) {
           }
         }
         if (!o.guessed && o.value != null && !ok(o.value)) o.value = null; // same check for the general reader
-        o.unsure = g == null && !o.hint && !o.tap; // no clue where the odometer is in this photo
+        // Only open the full photo on its own when there's nothing to go on yet (first odometer photo). Otherwise show the
+        // remembered spot: a blank number there usually just means some digits aren't learned yet, and "Wrong spot?" is right there.
+        o.unsure = g == null && !o.hint && !o.tap && !(db.odoSpots?.length || db.settings.odoCrop);
         if (g != null) { o.value = g; o.guessed = true; }
         drawCrop(o);
       }
