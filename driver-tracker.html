@@ -249,9 +249,9 @@ function addTopup(t) { // skip if the same top-up is already logged
   db.shifts.push(t); return true;
 }
 // Spread each top-up over that app's shifts in its period, by active time (or hours if there's none)
-let ALLOC = { extra: {}, left: {}, n: {} };
+let ALLOC = { extra: {}, left: {}, n: {}, at: {} };
 function allocate() {
-  const extra = {}, left = {}, n = {};
+  const extra = {}, left = {}, n = {}, at = {}; // at: the latest shift date it was spread over (where History lists it)
   db.shifts.filter(isTopup).forEach(t => {
     const [c1, c2] = t.covers || [t.date, t.date];
     const pool = db.shifts.filter(s => !isTopup(s) && (s.app === t.app || (s.split && s.split[t.app]?.pay > 0)) && (([a, b]) => a <= c2 && c1 <= b)(span(s)));
@@ -264,9 +264,10 @@ function allocate() {
     n[t.id] = pool.length;
     if (!(W > 0)) { left[t.id] = t.pay; return; } // nothing logged in that period yet: counts on its own date
     left[t.id] = 0;
+    at[t.id] = pool.map(x => x.date).sort().pop();
     pool.forEach(s => { (extra[s.id] ??= { dd: 0, ue: 0 })[t.app] += t.pay * weight(s) / W; });
   });
-  ALLOC = { extra, left, n };
+  ALLOC = { extra, left, n, at };
 }
 const extraOf = s => { const e = ALLOC.extra[s.id]; return e ? e.dd + e.ue : 0; };
 const payOf = s => isTopup(s) ? (ALLOC.left[s.id] ?? s.pay) : s.pay + extraOf(s); // what a row counts as in stats
@@ -736,7 +737,7 @@ let range = "week";
 document.querySelectorAll("#rangeSeg button").forEach(b => b.onclick = () => { range = b.dataset.r; segPick("rangeSeg", "r", range); renderStats(); });
 function inRange(s) {
   if (range === "all") return true;
-  const d = new Date(s.date + "T12:00"), now = new Date();
+  const d = new Date(statDate(s) + "T12:00"), now = new Date();
   if (range === "year") return d.getFullYear() === now.getFullYear();
   if (range === "month") return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
   const start = new Date(now); start.setHours(0, 0, 0, 0); start.setDate(start.getDate() - ((start.getDay() + 6) % 7)); // week starts Monday
@@ -751,7 +752,7 @@ function renderStats() {
   const list = db.shifts.filter(inRange), t = sum(list);
   $("safeLabel").textContent = `Earnings after gas${db.settings.wear ? " & car wear" : ""}`;
   $("safe").textContent = money(t.net);
-  $("realHourly").textContent = t.hours ? `${money(t.net / t.hours)}/hr after gas vs ${money(t.pay / t.hours)}/hr on the app` : "No shifts in this range yet.";
+  $("realHourly").textContent = t.hours ? `${money(t.net / t.hours)}/hr after gas vs ${money(t.pay / t.hours)}/hr before gas, counting all dash/online time (top-ups included)` : "No shifts in this range yet.";
   $("statGrid").innerHTML = [
     [money(t.pay), "total earnings"], [t.hours.toFixed(1) + " h", `${t.n} shift${t.n === 1 ? "" : "s"}`],
     [t.miles.toFixed(0) + " mi", "miles driven"], [money(t.gas + t.wear), "gas" + (db.settings.wear ? " + wear" : "")],
@@ -771,7 +772,9 @@ function renderStats() {
     });
   });
   const rows = Object.entries(per).filter(([, x]) => x.act > 0);
-  $("appTable").innerHTML = rows.length ? `<table><tr><th>App</th><th>Earned</th><th>Active hrs</th><th>$/active hr</th><th>After gas</th></tr>${rows.map(([a, x]) => `<tr><td><span class="tag ${a}">${APP[a]}</span></td><td>${money(x.pay)}</td><td>${x.act.toFixed(1)}</td><td>${money(x.pay / x.act)}</td><td><b>${money((x.pay - x.cost) / x.act)}</b></td></tr>`).join("")}</table><p class="hint" style="margin:8px 0 0">Uses each app's active time. Gas is split between apps by active time.${db.shifts.some(isTopup) ? " Minimum pay top-ups (like Prop 22) are spread over the shifts they cover." : ""}${list.some(x => isTopup(x) && ALLOC.left[x.id] > 0) ? ` ${money(list.filter(isTopup).reduce((t, x) => t + (ALLOC.left[x.id] || 0), 0))} in top-ups covers days you haven't logged, so it's only in your totals.` : ""}</p>` : `<p class="hint" style="margin:0">Add active minutes from each app (screenshots fill them in) to compare apps.</p>`;
+  const actH = per.dd.act + per.ue.act;
+  if (actH > 0) $("statGrid").insertAdjacentHTML("beforeend", [[actH.toFixed(1) + " h", "active time (from the apps)"], [money((per.dd.pay + per.ue.pay) / actH), "per active hour"]].map(([b, x]) => `<div class="stat"><b>${b}</b><small>${x}</small></div>`).join(""));
+  $("appTable").innerHTML = rows.length ? `<table><tr><th>App</th><th>Earned</th><th>Active hrs</th><th>$/active hr</th><th>After gas</th></tr>${rows.map(([a, x]) => `<tr><td><span class="tag ${a}">${APP[a]}</span></td><td>${money(x.pay)}</td><td>${x.act.toFixed(1)}</td><td>${money(x.pay / x.act)}</td><td><b>${money((x.pay - x.cost) / x.act)}</b></td></tr>`).join("")}</table><p class="hint" style="margin:8px 0 0">Per <b>active</b> hour (time on deliveries), so it's higher than the all-time hourly above. Gas is split between apps by active time.${db.shifts.some(isTopup) ? " Minimum pay top-ups (like Prop 22) are spread over the shifts they cover." : ""}${list.some(x => isTopup(x) && ALLOC.left[x.id] > 0) ? ` ${money(list.filter(isTopup).reduce((t, x) => t + (ALLOC.left[x.id] || 0), 0))} in top-ups covers days you haven't logged, so it's only in your totals.` : ""}</p>` : `<p class="hint" style="margin:0">Add active minutes from each app (screenshots fill them in) to compare apps.</p>`;
   // Week by week (each day's entries add into its week)
   const wks = groupWeeks(list).slice(0, 12);
   $("weekTable").innerHTML = wks.length ? `<table><tr><th>Week</th><th>Earned</th><th>Hrs</th><th>After gas $/hr</th></tr>${wks.map(([mon, items]) => { const x = sum(items); return `<tr><td>${weekLabel(mon)}</td><td>${money(x.pay)}</td><td>${x.hours.toFixed(1)}</td><td><b>${x.hours ? money(x.net / x.hours) : "—"}</b></td></tr>`; }).join("")}</table>${groupWeeks(list).length > 12 ? '<p class="hint" style="margin:8px 0 0">Showing the 12 most recent weeks.</p>' : ""}` : `<p class="hint" style="margin:0">No shifts yet.</p>`;
@@ -785,7 +788,8 @@ function renderStats() {
 // ---------- History ----------
 // Weeks run Monday–Sunday. Each entry belongs to the week of its date (week entries: the week they cover).
 const mondayOf = iso => { const d = new Date(iso + "T12:00"); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return d.toISOString().slice(0, 10); };
-const weekOf = s => mondayOf(s.weekStart || s.date);
+const statDate = s => isTopup(s) ? (ALLOC.at[s.id] || s.covers?.[1] || s.date) : s.date; // a top-up counts in the period it covers, not when it was paid
+const weekOf = s => mondayOf(s.weekStart || statDate(s));
 function weekLabel(mon) {
   const a = shortDate(mon), b = shortDate(addDays(mon, 6));
   return a.split(" ")[0] === b.split(" ")[0] ? `${a}–${b.split(" ")[1]}` : `${a}–${b}`;
@@ -810,7 +814,7 @@ function entryHtml(s) {
   if (isTopup(s)) return `<div class="shift">
     <div><div><span class="tag ${s.app}">${APP[s.app]}</span><span class="tag both">Minimum pay top-up</span></div>
       <div><b>${money(s.pay)}</b> · <span class="meta">covers ${s.covers ? shortDate(s.covers[0]) + " – " + shortDate(s.covers[1]) : shortDate(s.date)}</span></div>
-      <div class="meta">paid ${shortDate(s.date)} · ${ALLOC.n[s.id] ? `spread over ${ALLOC.n[s.id]} shift${ALLOC.n[s.id] === 1 ? "" : "s"}` : "no shifts logged in that period yet"}</div></div>
+      <div class="meta">paid ${shortDate(s.date)} · ${ALLOC.n[s.id] ? `already added into ${ALLOC.n[s.id]} shift${ALLOC.n[s.id] === 1 ? "" : "s"} it covers` : "no shifts logged in that period yet, so it counts here"}</div></div>
     <div style="display:flex;flex-direction:column;gap:6px"><button class="small" data-cover="${s.id}">Dates</button><button class="small danger" data-del="${s.id}">Delete</button></div>
   </div>`;
   return `<div class="shift">
