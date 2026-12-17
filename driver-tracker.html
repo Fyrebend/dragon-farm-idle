@@ -372,7 +372,7 @@ function overlaps(s) {
 }
 
 // Shown at the bottom of Settings so you can tell the newest version loaded. Update with every change.
-const LATEST_UPDATE = "Dec 16: removed the weekday vs weekend card from Stats.";
+const LATEST_UPDATE = "Dec 16: a newer screenshot of an already saved week replaces the old week entry instead of adding a second copy.";
 $("latestUpdate").textContent = LATEST_UPDATE;
 
 // ---------- Tabs ----------
@@ -482,7 +482,12 @@ $("saveBtn").onclick = () => {
   }
   const shift = { id: editingId || Date.now().toString(36), date: $("date").value || today(), app, hours, pay, tips: tips >= 0 ? tips : null, active: app !== "both" && num($("active").value) > 0 ? num($("active").value) / 60 : null, split, miles, odoStart, odoEnd, est, milesTyped: est && estTyped, week: pendingWeek, weekStart: pendingRange?.[0] ?? null, weekEnd: pendingRange?.[1] ?? null };
   const clash = overlaps(shift).filter(o => o.id !== editingId);
-  if (clash.length && !confirm(`This overlaps ${clash.length} entr${clash.length === 1 ? "y" : "ies"} you already logged (${clash.map(o => o.week ? "week " + o.week : o.date).join(", ")}). A week entry and a day entry from the same week count that money twice. Save anyway?`)) return;
+  // A newer screenshot of a week that's already saved as a week entry: replace the old one instead of adding a second copy
+  const sameWeek = shift.weekStart && clash.length && clash.every(o => o.weekStart === shift.weekStart);
+  if (sameWeek) {
+    if (!confirm(`You already saved ${shift.week || "this week"} as a week entry. Replace it with this newer screenshot?`)) return;
+    const gone = new Set(clash.map(o => o.id)); db.shifts = db.shifts.filter(o => !gone.has(o.id));
+  } else if (clash.length && !confirm(`This overlaps ${clash.length} entr${clash.length === 1 ? "y" : "ies"} you already logged (${clash.map(o => o.week ? "week " + o.week : o.date).join(", ")}). A week entry and a day entry from the same week count that money twice. Save anyway?`)) return;
   if (editingId) db.shifts = db.shifts.map(s => s.id === editingId ? shift : s); else db.shifts.push(shift);
   if (db.pendingOdo && mileMode === "odo" && odoEnd != null) delete db.pendingOdo; // the waiting start photo has been used, so it's discarded
   if (pendingTopup) addTopup(makeTopup(pendingTopup.date, pendingTopup.amount, 0, pendingTopup.app, pendingTopup.covers));
@@ -771,7 +776,10 @@ async function batchSave(shots, msg, warn) {
     const hasOdo = x.odoEnd != null, miles = hasOdo ? x.odoEnd - x.odoStart : Math.round(x.hours * estMph() * 10) / 10;
     const s = { id: Date.now().toString(36) + i.toString(36), date: x.date, app: x.app, hours: +x.hours.toFixed(2), pay: x.pay, tips: x.tips, active: x.active, split: null, miles, odoStart: hasOdo ? x.odoStart : null, odoEnd: hasOdo ? x.odoEnd : null, est: !hasOdo, week: x.week, weekStart: x.weekStart, weekEnd: x.weekEnd };
     if (have.has(key(s))) { problems.push(`${label}: already logged`); return; }
-    const clash = overlaps(s); if (clash.length) { problems.push(`${label}: ${x.weekStart ? "days in that week already logged, so the week was skipped" : "a week covering this day is already logged, so it was skipped"}${x.prop22 != null ? " (its minimum pay top-up was still added to those days)" : ""}`); return; }
+    const clash = overlaps(s);
+    if (s.weekStart && clash.length && clash.every(o => o.weekStart === s.weekStart)) { // newer screenshot of a saved week: replace it
+      const gone = new Set(clash.map(o => o.id)); db.shifts = db.shifts.filter(o => !gone.has(o.id)); problems.push(`${label}: replaced the week you saved before with this newer screenshot`);
+    } else if (clash.length) { problems.push(`${label}: ${x.weekStart ? "days in that week already logged, so the week was skipped" : "a week covering this day is already logged, so it was skipped"}${x.prop22 != null ? " (its minimum pay top-up was still added to those days)" : ""}`); return; }
     if (!x.tipWord || x.tips == null) problems.push(`${label}: saved, but no tips found`);
     have.add(key(s)); db.shifts.push(s); saved++;
   });
