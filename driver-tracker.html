@@ -58,6 +58,9 @@ details.wk summary .arrow{color:var(--mut);transition:transform .15s}
 details.wk[open] summary .arrow{transform:rotate(90deg)}
 details.wk .r1,details.wk .r2{display:flex;justify-content:space-between;gap:8px;align-items:center}
 details.wk .r2{margin-top:4px}
+.missing{background:#f0c45a1a;border:1px solid #f0c45a55;border-radius:10px;padding:10px;margin:4px 0 10px;font-size:13.5px;line-height:1.45}
+.missing button{margin:8px 6px 0 0}
+.tag.warnTag{background:#f0c45a33;color:var(--warn);vertical-align:middle}
 details.wk .r2 .tag{margin-right:4px}
 details.wk .inner{padding:0 0 6px 10px;border-left:2px solid var(--line);margin-bottom:10px}
 .shift{display:flex;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}
@@ -680,9 +683,18 @@ function applyOdo(pair, found, warns) {
 }
 // Only odometer photos were picked: fill the readings and date, or save a waiting start
 function fillOdo(odos, msg, warn) {
-  const pair = odoPair(odos), found = [], warns = [];
+  const pair = odoPair(odos), found = [], warns = [], day = isoLocal(pair.start.time);
+  // Shift already saved for that day without odometer readings? Open it so the photos replace its estimated miles
+  const saved = pair.end && !editingId ? db.shifts.filter(s => !isTopup(s) && s.date === day && !s.weekStart && s.odoStart == null).sort((a, b) => b.hours - a.hours)[0] : null;
+  if (saved) {
+    const others = db.shifts.filter(s => !isTopup(s) && s.date === day && !s.weekStart && s.odoStart == null).length - 1;
+    startEdit(saved.id); applyOdo(pair, found, warns);
+    msg(`Found your saved ${APP[saved.app]} shift for ${shortDate(day)}. The odometer readings will replace its estimated miles. Check the numbers and tap Update shift.${others ? " Your other entry that day keeps its estimate, and overlapping time counts once." : ""}`);
+    warn.innerHTML = warns.map(w => `<div>${w}</div>`).join('<div style="height:6px"></div>'); warn.classList.toggle("hide", !warns.length);
+    return;
+  }
   applyOdo(pair, found, warns);
-  $("date").value = isoLocal(pair.start.time);
+  $("date").value = day;
   msg(pair.end ? "Odometer photos added. Check the start and end numbers, add your earnings (or screenshots), and save."
     : "Start photo saved. After your shift, add the end photo and your screenshots.");
   warn.innerHTML = warns.map(w => `<div>${w}</div>`).join('<div style="height:6px"></div>'); warn.classList.toggle("hide", !warns.length);
@@ -1210,8 +1222,8 @@ function openMinPay() {
 }
 // Rough estimate of this week's minimum pay top-up, per app
 // This week's estimate, per app. An app whose real top-up for this week is already logged gets no estimate.
-function estTopups() {
-  const r = db.settings.minRule, mon = mondayOf(today()), sun = addDays(mon, 6);
+function estTopups(mon = mondayOf(today())) {
+  const r = db.settings.minRule, sun = addDays(mon, 6);
   const wk = db.shifts.filter(s => !isTopup(s) && (s.weekStart ? s.weekStart <= sun && s.weekEnd >= mon : s.date >= mon && s.date <= sun));
   const per = { dd: { base: 0, act: 0, miss: 0 }, ue: { base: 0, act: 0, miss: 0 } };
   wk.forEach(s => {
@@ -1338,21 +1350,31 @@ function entryHtml(s) {
     <div style="display:flex;flex-direction:column;gap:6px"><button class="small" data-edit="${s.id}">Edit</button><button class="small danger" data-del="${s.id}">Delete</button></div>
   </div>`;
 }
+// A week where the estimate says a top-up was likely owed, nothing is logged, and the payout should have shown up by now.
+// DoorDash pays the following week; Uber checks 2-week periods, so wait longer. Only with a minimum pay rule picked.
+function missingTopups(mon) {
+  if (!db.settings.minRule) return [];
+  const sun = addDays(mon, 6), wait = { dd: 8, ue: 15 };
+  return estTopups(mon).rows.filter(r => !r.logged && r.est >= 1 && today() >= addDays(sun, wait[r.a]) && !db.topupOk?.[mon + "|" + r.a]).map(r => ({ a: r.a, est: r.est }));
+}
 function renderList() {
   if (!db.shifts.length) { $("list").innerHTML = `<p class="hint" style="margin:0">No shifts logged yet.</p>`; return; }
   $("list").innerHTML = groupWeeks(db.shifts).map(([mon, items]) => {
     const t = sum(items), ap = appSplit(items);
     items.sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
     const apps = [ap.dd > 0.004 ? `<span class="tag dd">DD ${money(ap.dd)}</span>` : "", ap.ue > 0.004 ? `<span class="tag ue">UE ${money(ap.ue)}</span>` : ""].join("");
+    const miss = missingTopups(mon);
+    const missHtml = miss.length ? `<div class="missing">⚠️ ${miss.map(m => `${APP[m.a]} top-up of about ${money(m.est)}`).join(" and ")} may be owed for this week, but none is logged. Check the app's earnings for a minimum pay or "pay adjustment" entry and add that screenshot. Earned enough that week?${miss.map(m => ` <button class="small" data-topok="${mon}|${m.a}">No ${APP[m.a]} top-up came</button>`).join("")}</div>` : "";
     return `<details class="wk" data-wk="${mon}" ${openWeeks.has(mon) ? "open" : ""}>
-      <summary><div style="flex:1"><div class="r1"><b>${weekLabel(mon)}</b><b>${money(t.pay)}</b></div>
+      <summary><div style="flex:1"><div class="r1"><b>${weekLabel(mon)}${miss.length ? ' <span class="tag warnTag">top-up?</span>' : ""}</b><b>${money(t.pay)}</b></div>
         <div class="r2"><span>${apps}</span><span class="meta" style="white-space:nowrap">${t.hours.toFixed(1)} h${t.hours ? ` · ${money(t.net / t.hours)}/hr` : ""}</span></div></div><span class="arrow">›</span></summary>
-      <div class="inner">${items.map(entryHtml).join("")}</div>
+      <div class="inner">${missHtml}${items.map(entryHtml).join("")}</div>
     </details>`;
   }).join("");
   $("list").querySelectorAll("details.wk").forEach(d => d.ontoggle = () => d.open ? openWeeks.add(d.dataset.wk) : openWeeks.delete(d.dataset.wk));
   $("list").querySelectorAll("[data-del]").forEach(b => b.onclick = () => { if (confirm("Delete this shift?")) { db.shifts = db.shifts.filter(s => s.id !== b.dataset.del); save(); renderList(); renderLast(); } });
   $("list").querySelectorAll("[data-edit]").forEach(b => b.onclick = () => startEdit(b.dataset.edit));
+  $("list").querySelectorAll("[data-topok]").forEach(b => b.onclick = () => { (db.topupOk ??= {})[b.dataset.topok] = 1; save(); renderList(); toast("Got it, that week won't be flagged"); });
   $("list").querySelectorAll("[data-cover]").forEach(b => b.onclick = () => { // change which dates a top-up covers
     const t = db.shifts.find(x => x.id === b.dataset.cover); if (!t) return;
     const from = prompt("This top-up covers from (YYYY-MM-DD):", t.covers?.[0] || t.date); if (!from) return;
