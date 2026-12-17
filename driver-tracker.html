@@ -450,6 +450,9 @@ function blueBar({ px, w, h }) {
   return maxX - minX > w * 0.04 && maxX - minX < w * 0.25 ? { x: (minX + maxX) / 2, y: maxY } : null;
 }
 function readShot(text, words, bar) {
+  // OCR mix-ups in dates: "Sepl4-Sep2l" → "Sep14-Sep21", "0ct5" → "Oct5"
+  text = text.replace(/\b0ct/gi, "Oct").replace(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)([a-km-z]*\.?\s*)([\dlIO|]{1,2})(?![a-z\d])/gi,
+    (m, mo, gap, d) => /\d/.test(d) || d.length === 2 ? mo + gap + d.replace(/[lI|]/g, "1").replace(/O/g, "0") : m);
   const lines = text.split(/\n/).map(l => l.trim()).filter(Boolean);
   const out = { app: null, total: null, base: null, tips: null, hours: null, active: null, miles: null, tipWord: false, date: null, dateGuessed: false, week: null, weekStart: null, weekEnd: null, prop22: null };
   if (/dasher|doordash|dash time|dash summary/i.test(text)) out.app = "dd";
@@ -468,6 +471,9 @@ function readShot(text, words, bar) {
     const em = MONTHS.indexOf(range[3].slice(0, 3).toLowerCase()), ey = +out.weekStart.slice(0, 4);
     out.weekEnd = `${ey}-${String(em + 1).padStart(2, "0")}-${String(+range[4]).padStart(2, "0")}`;
     if (out.weekEnd < out.weekStart) out.weekEnd = (ey + 1) + out.weekEnd.slice(4);
+    if (addDays(out.weekStart, 7) === out.weekEnd) out.weekEnd = addDays(out.weekEnd, -1); // Uber labels weeks Mon–next Mon
+    const lab = iso => `${MON[+iso.slice(5, 7) - 1]} ${+iso.slice(8, 10)}`;
+    out.week = `${lab(out.weekStart)} – ${lab(out.weekEnd)}`;
   }
   const dates = [...text.matchAll(new RegExp("(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*,?\\s*" + mon, "gi"))]
     .map(m => recentDate(MONTHS.indexOf(m[1].slice(0, 3).toLowerCase()), +m[2])).sort();
@@ -518,12 +524,16 @@ function readShot(text, words, bar) {
     else if (/added/i.test(l) && amt(l) != null && /prop\s*2\s*2|guarantee/i.test(near)) out.prop22 = amt(l);
     else if (/prop\s*2\s*2/i.test(l) && amt(l) != null) out.prop22 = amt(l);
   });
+  // A week with no single dash date (Uber weeks): date it by the week's last day (or today if the week isn't over)
+  if (!out.date && out.weekStart) out.date = out.weekEnd > today() ? today() : out.weekEnd;
   // Top-of-page Uber screenshot with no breakdown: the big number there may be the week's, so don't trust it
   if (out.headerDay && out.total == null) { out.pay = null; out.tipWord = false; out.tips = null; return out; }
   // Total: the labeled total, else pay + tips, else the biggest dollar amount
   out.pay = out.total ?? (out.base != null && out.tips != null ? +(out.base + out.tips).toFixed(2) : (allAmts(text).length ? Math.max(...allAmts(text)) : null));
   return out;
 }
+// Which dates a top-up covers: DoorDash = that week; Uber = the 2 weeks before it (before the week, for a week screenshot)
+const topupCovers = x => x.app === "dd" && x.weekStart ? [x.weekStart, x.weekEnd] : x.app !== "dd" && x.weekStart ? [addDays(x.weekStart, -14), addDays(x.weekStart, -1)] : null;
 let shotNote = "";
 function combineDashes(g) {
   if (g.length === 1) return { ...g[0], dashes: 1 };
@@ -578,7 +588,7 @@ async function batchSave(shots, msg, warn) {
   shots.forEach((x, i) => {
     const label = `${x.app === "dd" ? "DD" : x.app === "ue" ? "UE" : "?"} ${shortWhen(x)}`;
     if (x.prop22 != null) {
-      if (addTopup(makeTopup(x.date, x.prop22, i, x.app || "ue", x.app === "dd" && x.weekStart ? [x.weekStart, x.weekEnd] : null))) tops++; else problems.push(`${label}: top-up already logged`);
+      if (addTopup(makeTopup(x.date, x.prop22, i, x.app || "ue", topupCovers(x)))) tops++; else problems.push(`${label}: top-up already logged`);
       x.pay = x.pay != null ? +(x.pay - x.prop22).toFixed(2) : 0;
       if (x.pay < 0.01) return; // nothing else on that day
     }
@@ -668,12 +678,12 @@ $("shotFile").onchange = async e => {
       const rest = r.pay != null ? +(r.pay - r.prop22).toFixed(2) : 0;
       if (rest < 0.01) { // the screenshot is only a top-up: confirm and save it, no form needed
         if (confirm(`Minimum pay top-up found: ${money(r.prop22)} from ${APP[r.app] || "Uber Eats"} on ${r.date || today()}.\n\nIt makes up pay for earlier shifts (like California's Prop 22 guarantee). Save it as its own entry? It gets spread over your shifts from the 2 weeks before it (you can change the dates in History).`)) {
-          const ok = addTopup(makeTopup(r.date, r.prop22, 0, r.app || "ue")); save(); renderLast();
+          const ok = addTopup(makeTopup(r.date, r.prop22, 0, r.app || "ue", topupCovers(r))); save(); renderLast();
           msg(ok ? `Saved the ${money(r.prop22)} minimum pay top-up. It's in History.` : "That top-up is already logged.");
         } else msg("Not saved.");
         return;
       }
-      pendingTopup = { date: r.date, amount: r.prop22, app: r.app || "ue", covers: r.app === "dd" && r.weekStart ? [r.weekStart, r.weekEnd] : null };
+      pendingTopup = { date: r.date, amount: r.prop22, app: r.app || "ue", covers: topupCovers(r) };
       // DoorDash week whose days are already logged: just save the adjustment for that week
       if (r.week && overlaps({ app: r.app, date: r.date, weekStart: r.weekStart, weekEnd: r.weekEnd }).length) {
         if (confirm(`You've already logged days in ${r.week}. Save just the ${money(r.prop22)} pay adjustment and spread it over those days?`)) {
@@ -694,7 +704,7 @@ $("shotFile").onchange = async e => {
     if (r.week) { pendingWeek = r.week; pendingRange = [r.weekStart, r.weekEnd]; if (!$("odoEnd").value) setMileMode("est"); }
     if (r.miles != null && !$("odoEnd").value) { setMileMode("est"); $("estMiles").value = r.miles; estTyped = true; found.push("miles"); warns.push("Miles came from the app, which only counts miles while on a delivery. Your odometer is more complete, so switch to Odometer if you have the readings."); }
     if (shotNote) warns.unshift(shotNote);
-    if (pendingTopup) warns.unshift(`Minimum pay top-up of ${money(pendingTopup.amount)} found. It's saved as its own entry when you tap Save and spread over the ${pendingTopup.covers ? "week" : "2 weeks"} it covers, so those shifts' hourly pay includes it.`);
+    if (pendingTopup) warns.unshift(`Minimum pay top-up of ${money(pendingTopup.amount)} found. It's saved as its own entry when you tap Save and spread over the ${pendingTopup.app === "dd" ? "week" : "2 weeks"} it covers, so those shifts' hourly pay includes it.`);
     if (r.week) warns.unshift(`This screenshot covers a whole week (${r.week}). That's fine for past weeks: it's saved as one entry dated ${r.date || "today"}, with miles estimated from hours. For a recent shift, screenshot the single day instead.`);
     if (!r.date) warns.push("Couldn't find the date. Check the date box.");
     else if (r.dateGuessed) warns.push("Date guessed from the weekday, since Uber's day view doesn't show the month. Check it, or screenshot with the week header (like “Dec 7 - Dec 14”) showing.");
