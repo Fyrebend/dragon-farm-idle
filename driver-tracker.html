@@ -76,6 +76,11 @@ nav button.on{color:var(--c);background:none}
 .srow:not(.on){opacity:.45}
 .srow .amt{text-align:right;font-weight:700}
 .srow .sub{color:var(--mut);font-size:12.5px}
+#picView.hide{display:none}
+#odoPics.hide{display:none}
+.odopic{flex:1;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#000;position:relative;cursor:zoom-in}
+.odopic img{width:100%;height:110px;object-fit:cover;object-position:50% 55%;display:block}
+.odopic span{position:absolute;left:6px;bottom:4px;font-size:12px;font-weight:700;background:rgba(0,0,0,.6);padding:1px 6px;border-radius:6px}
 .addbar{display:flex;gap:8px;margin-bottom:12px}
 .addbar.hide{display:none}
 .toast{position:fixed;left:50%;bottom:86px;transform:translateX(-50%);background:var(--c);color:#06261b;font-weight:700;padding:8px 16px;border-radius:999px;opacity:0;transition:opacity .2s;pointer-events:none}
@@ -137,6 +142,7 @@ nav button.on{color:var(--c);background:none}
         <div><label for="odoEnd">End odometer</label><input type="number" id="odoEnd" inputmode="numeric" min="0"></div>
       </div>
       <p class="hint" id="odoHint"></p>
+      <div id="odoPics" class="hide" style="display:flex;gap:8px;margin:-4px 0 10px"></div>
     </div>
     <div id="estBox" class="hide">
       <div class="row one"><div><label for="estMiles">About how many miles?</label><p class="hint" id="estHint" style="margin:4px 0 0"></p><input type="number" id="estMiles" inputmode="decimal" min="0" placeholder="60"></div></div>
@@ -217,6 +223,7 @@ nav button.on{color:var(--c);background:none}
   <button data-tab="settings">Settings</button>
 </nav>
 <div class="toast" id="toast"></div>
+<div id="picView" class="hide" style="position:fixed;inset:0;background:#000;z-index:40;overflow:auto"><img id="picImg" style="width:100%;display:block" alt="Odometer photo"><button id="picClose" class="small" style="position:fixed;top:max(12px,env(safe-area-inset-top));right:12px">✕ Close</button><div class="hint" style="position:fixed;bottom:16px;left:0;right:0;text-align:center">Tap the photo to zoom in</div></div>
 <!-- Minimum pay rule picker (shown when turning on the estimate) -->
 <div id="mpModal" class="sheetwrap hide"><div class="sheetBox">
   <h2 style="margin:0 0 6px">⚠️ Before you turn this on</h2>
@@ -394,8 +401,9 @@ function resetForm() {
   $("formTitle").textContent = "Add a shift"; $("saveBtn").textContent = "Save shift"; $("cancelEdit").classList.add("hide");
   $("date").value = today(); ["hours", "pay", "tips", "active", "odoEnd", "estMiles", ...SPLIT].forEach(id => $(id).value = ""); showSplitTotal();
   const last = lastEndOdo(), p = pendingStart();
-  $("odoStart").value = p ? p.value : last ?? "";
-  $("odoHint").textContent = p ? `Start read from your photo at ${clock(new Date(p.time))}.` : last != null ? "Start filled in from your last shift's end reading. Change it if you drove in between." : "";
+  $("odoStart").value = p ? (p.value ?? "") : last ?? "";
+  showOdoPics(p ? { start: { ...p, time: new Date(p.time) } } : null);
+  $("odoHint").textContent = p ? `Start photo at ${clock(new Date(p.time))}.${p.value == null ? " Tap it to zoom in and type the number." : ""}` : last != null ? "Start filled in from your last shift's end reading. Change it if you drove in between." : "";
   estTyped = false; pendingWeek = null; pendingRange = null; pendingTopup = null; setMileMode("odo"); $("formErr").classList.add("hide");
 }
 $("cancelEdit").onclick = closeAdd;
@@ -428,7 +436,7 @@ $("saveBtn").onclick = () => {
   const clash = overlaps(shift).filter(o => o.id !== editingId);
   if (clash.length && !confirm(`This overlaps ${clash.length} entr${clash.length === 1 ? "y" : "ies"} you already logged (${clash.map(o => o.week ? "week " + o.week : o.date).join(", ")}). A week entry and a day entry from the same week count that money twice. Save anyway?`)) return;
   if (editingId) db.shifts = db.shifts.map(s => s.id === editingId ? shift : s); else db.shifts.push(shift);
-  if (db.pendingOdo && odoStart != null && odoEnd != null && db.pendingOdo.value === odoStart) delete db.pendingOdo; // the waiting start has been used
+  if (db.pendingOdo && mileMode === "odo" && odoEnd != null) delete db.pendingOdo; // the waiting start photo has been used, so it's discarded
   if (pendingTopup) addTopup(makeTopup(pendingTopup.date, pendingTopup.amount, 0, pendingTopup.app, pendingTopup.covers));
   const wasEdit = !!editingId;
   save(); closeAdd(); toast(wasEdit ? "Shift updated" : "Shift saved");
@@ -604,30 +612,40 @@ function readShot(text, words, bar) {
 // Which dates a top-up covers: DoorDash = that week; Uber = the 2 weeks before it (before the week, for a week screenshot)
 const topupCovers = x => x.app === "dd" && x.weekStart ? [x.weekStart, x.weekEnd] : x.app !== "dd" && x.weekStart ? [addDays(x.weekStart, -14), addDays(x.weekStart, -1)] : null;
 // Put odometer readings into the form; a start with no end is kept as a waiting start reading
+function showOdoPics(pair) {
+  const pics = [pair?.start && ["Start", pair.start], pair?.end && ["End", pair.end]].filter(x => x && x[1].thumb);
+  $("odoPics").innerHTML = pics.map(([l, o], i) => `<div class="odopic" data-i="${i}"><img src="${o.thumb}" alt="${l} odometer photo"><span>${l} · ${clock(o.time)}</span></div>`).join("");
+  $("odoPics").classList.toggle("hide", !pics.length);
+  $("odoPics").querySelectorAll(".odopic").forEach((d, i) => d.onclick = () => { $("picImg").src = pics[i][1].thumb; $("picImg").style.width = "100%"; $("picView").classList.remove("hide"); });
+}
+// Typing the number for a waiting start photo keeps it with that photo
+$("odoStart").addEventListener("input", () => { if (db.pendingOdo && !editingId) { const v = num($("odoStart").value); db.pendingOdo.value = v >= 0 ? v : null; save(); } });
+$("picImg").onclick = () => { $("picImg").style.width = $("picImg").style.width === "100%" ? "260%" : "100%"; };
+$("picClose").onclick = () => $("picView").classList.add("hide");
 function applyOdo(pair, found, warns) {
-  setMileMode("odo");
-  $("odoStart").value = pair.start.value; found.push("start odometer");
-  if (!pair.start.sure && pair.start.time) warns.push("Couldn't tell exactly when the odometer photo was taken, so check the date.");
+  setMileMode("odo"); showOdoPics(pair);
+  const unread = [pair.start, pair.end].filter(o => o && o.value == null).length;
+  if (pair.start.value != null) { $("odoStart").value = pair.start.value; found.push("start odometer"); } else $("odoStart").value = "";
+  if (!pair.start.sure || (pair.end && !pair.end.sure)) warns.push("Couldn't tell exactly when a photo was taken, so check the date.");
   if (pair.end) {
-    $("odoEnd").value = pair.end.value; found.push("end odometer");
-    const mi = pair.end.value - pair.start.value;
-    if (mi < 0 || mi > 500) warns.unshift(`⚠️ Odometer readings give ${mi} miles. Check both numbers.`);
-    $("odoHint").textContent = `From your photos: ${clock(pair.start.time)} → ${clock(pair.end.time)} (${mi} mi). Check the numbers.`;
+    if (pair.end.value != null) { $("odoEnd").value = pair.end.value; found.push("end odometer"); } else $("odoEnd").value = "";
+    if (pair.start.value != null && pair.end.value != null) {
+      const mi = pair.end.value - pair.start.value;
+      if (mi < 0 || mi > 500) warns.unshift(`⚠️ Odometer readings give ${mi} miles. Check both numbers against the photos.`);
+    }
+    $("odoHint").textContent = `Photos: start ${clock(pair.start.time)}, end ${clock(pair.end.time)}. ${unread ? "Tap a photo to zoom in and type the number you see." : "Check the numbers against the photos."}`;
   } else {
-    db.pendingOdo = { value: pair.start.value, time: +pair.start.time }; save();
-    $("odoHint").textContent = `Start read from your photo at ${clock(pair.start.time)}. Add the end photo after your shift, or type it.`;
+    db.pendingOdo = { value: pair.start.value, time: +pair.start.time, thumb: pair.start.thumb }; save();
+    $("odoHint").textContent = `Start photo at ${clock(pair.start.time)}. ${pair.start.value == null ? "Tap it to zoom in and type the number, or do it later. " : ""}Add the end photo after your shift.`;
   }
 }
 // Only odometer photos were picked: fill the readings and date, or save a waiting start
 function fillOdo(odos, msg, warn) {
-  const unread = odos.filter(o => o.value == null).length, pair = odoPair(odos), found = [], warns = [];
-  if (unread) warns.push(`⚠️ Couldn't read the number on ${unread === 1 ? "a photo" : unread + " photos"}. Try a closer, straight-on photo, or type it.`);
-  if (pair) {
-    applyOdo(pair, found, warns);
-    $("date").value = isoLocal(pair.start.time); found.push("date");
-    if (!pair.end) { msg(`Start odometer ${pair.start.value.toLocaleString()} saved (${clock(pair.start.time)}). After your shift, add the end photo and your screenshots.`); }
-    else msg(`Filled in: ${found.join(", ")}. Add your earnings (or screenshots) and save.`);
-  } else msg("Couldn't read an odometer number. Type it in instead.");
+  const pair = odoPair(odos), found = [], warns = [];
+  applyOdo(pair, found, warns);
+  $("date").value = isoLocal(pair.start.time);
+  msg(pair.end ? "Odometer photos added. Check the start and end numbers, add your earnings (or screenshots), and save."
+    : "Start photo saved. After your shift, add the end photo and your screenshots.");
   warn.innerHTML = warns.map(w => `<div>${w}</div>`).join('<div style="height:6px"></div>'); warn.classList.toggle("hide", !warns.length);
 }
 let shotNote = "";
@@ -759,13 +777,13 @@ const clock = d => d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit"
 const PENDING_MAX = 18 * 3600e3; // a waiting start reading older than this is dropped
 function pendingStart() { const p = db.pendingOdo; return p && Date.now() - p.time < PENDING_MAX ? p : null; }
 // Turn odometer photos (sorted by time) into start/end readings for one shift
-function odoPair(odos) {
-  const ok = odos.filter(o => o.value != null).sort((a, b) => a.time - b.time);
-  if (!ok.length) return null;
+function odoPair(odos) { // works even when the number couldn't be read: you type it from the photo
+  const all = [...odos].sort((a, b) => a.time - b.time);
+  if (!all.length) return null;
   const p = pendingStart();
-  if (ok.length >= 2) return { start: ok[0], end: ok[ok.length - 1] };
-  if (p && ok[0].time - p.time < PENDING_MAX && ok[0].value > p.value) return { start: { value: p.value, time: new Date(p.time) }, end: ok[0] };
-  return { start: ok[0], end: null };
+  if (all.length >= 2) return { start: all[0], end: all[all.length - 1] };
+  if (p && all[0].time - p.time > 60e3) return { start: { value: p.value, time: new Date(p.time), thumb: p.thumb, sure: true }, end: all[0] };
+  return { start: all[0], end: null };
 }
 $("shotFile").onchange = async e => {
   const files = [...e.target.files]; e.target.value = ""; if (!files.length) return;
@@ -784,7 +802,9 @@ $("shotFile").onchange = async e => {
         let value = readOdo(data.words);
         if (value == null) { const big = prepImage(img, 1200); value = readOdo((await Tesseract.recognize(big.gray, "eng")).data.words); } // small digits: try a sharper pass
         const { time, sure } = await photoTime(files[i]);
-        odos.push({ value, time, sure });
+        const pv = document.createElement("canvas"), sc = Math.min(1, 1000 / img.width);
+        pv.width = Math.round(img.width * sc); pv.height = Math.round(img.height * sc); pv.getContext("2d").drawImage(img, 0, 0, pv.width, pv.height);
+        odos.push({ value, time, sure, thumb: pv.toDataURL("image/jpeg", 0.72) });
       } else shots.push(one);
     }
     const merge = list => { const r = { app: null, pay: null, tips: null, hours: null, active: null, miles: null, tipWord: false, date: null, dateGuessed: false, headerDay: false, week: null, weekStart: null, weekEnd: null, prop22: null };
