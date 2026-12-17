@@ -242,6 +242,7 @@ nav button.on{color:var(--c);background:none}
     <p class="hint" style="margin:0 0 10px">Everything stays in this browser. Nothing is sent anywhere.</p>
     <button class="small danger" id="wipe">Delete all shifts</button>
   </div>
+  <p class="hint" style="margin:4px 4px 16px">Latest update: <span id="latestUpdate" style="color:var(--ink)"></span></p>
 </section>
 </div>
 
@@ -370,6 +371,10 @@ function overlaps(s) {
   if (isTopup(s)) return [];
   return db.shifts.filter(o => !isTopup(o) && (s.weekStart || o.weekStart) && sameApp(s, o) && (([b1, b2]) => a1 <= b2 && b1 <= a2)(span(o)));
 }
+
+// Shown at the bottom of Settings so you can tell the newest version loaded. Update with every change.
+const LATEST_UPDATE = "Dec 16: \"Latest update\" line added at the bottom of Settings.";
+$("latestUpdate").textContent = LATEST_UPDATE;
 
 // ---------- Tabs ----------
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
