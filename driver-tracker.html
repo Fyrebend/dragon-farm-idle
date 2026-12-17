@@ -127,7 +127,7 @@ nav button.on{color:var(--c);background:none}
     <button data-r="all">All</button>
   </div>
   <div class="card">
-    <small style="color:var(--mut)">Safe to spend (after gas, car wear &amp; tax set-aside)</small>
+    <small style="color:var(--mut)" id="safeLabel">After costs</small>
     <div class="big" id="safe">$0.00</div>
     <div style="color:var(--mut);font-size:14px" id="realHourly"></div>
   </div>
@@ -156,7 +156,7 @@ nav button.on{color:var(--c);background:none}
     <p class="hint">Look up your car's combined MPG at fueleconomy.gov.</p>
     <div class="row">
       <div><label for="wear">Car wear ($/mile) <small>optional</small></label><input type="number" id="wear" inputmode="decimal" step="0.01" min="0"></div>
-      <div><label for="tax">Tax set-aside (%)</label><input type="number" id="tax" inputmode="decimal" step="1" min="0" max="100"></div>
+      <div><label for="tax">Tax set-aside (%) <small>optional, 0 = off</small></label><input type="number" id="tax" inputmode="decimal" step="1" min="0" max="100"></div>
     </div>
     <p class="hint">Car wear covers tires, oil and repairs. Leave it at 0 if you'd rather not guess.</p>
     <h2 style="margin-top:6px">Miles</h2>
@@ -183,12 +183,12 @@ nav button.on{color:var(--c);background:none}
 <script>
 // ---------- Storage (saved in this browser only) ----------
 const KEY = "driverTracker.v1";
-const DEFAULTS = { settings: { mpg: 30, gas: 4.75, wear: 0, tax: 20, mph: 17 }, shifts: [] };
+const DEFAULTS = { settings: { mpg: 30, gas: 4.75, wear: 0, tax: 0, mph: 17 }, shifts: [] };
 function load() {
   try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.shifts) return { settings: { ...DEFAULTS.settings, ...d.settings }, shifts: d.shifts }; } catch (e) {}
   return structuredClone(DEFAULTS);
 }
-function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { toast("Couldn't save in this browser"); } }
+function save() { allocate(); try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { toast("Couldn't save in this browser"); } }
 let db = load();
 
 // ---------- Helpers ----------
@@ -203,18 +203,46 @@ function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add
 function calc(s, st = db.settings) {
   const gas = st.mpg > 0 ? (s.miles / st.mpg) * st.gas : 0;
   const wear = s.miles * st.wear;
-  const tax = s.pay * st.tax / 100;
-  const safe = s.pay - gas - wear - tax;
+  const pay = payOf(s), tax = pay * (st.tax || 0) / 100;
+  const safe = pay - gas - wear - tax;
   return { gas, wear, tax, safe };
 }
 
-// Prop 22 top-ups are their own entries: money from Uber with no hours or miles, since they cover earlier weeks
+// Prop 22 top-ups are their own entries (no hours or miles). Each one covers a period:
+// DoorDash checks weekly, Uber every 2 weeks. Its money is spread over the shifts in that period.
 const isTopup = s => s.type === "topup";
-const makeTopup = (date, amount, i = 0) => ({ id: Date.now().toString(36) + "t" + i, type: "topup", date: date || today(), app: "ue", hours: 0, pay: amount, tips: null, active: null, split: null, miles: 0, odoStart: null, odoEnd: null, est: false, week: null, weekStart: null, weekEnd: null });
+const addDays = (iso, n) => { const d = new Date(iso + "T12:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+function makeTopup(date, amount, i = 0, app = "ue", covers = null) {
+  date = date || today();
+  covers = covers || [addDays(date, -14), addDays(date, -1)]; // Uber default: the 2 weeks before it was paid (editable)
+  return { id: Date.now().toString(36) + "t" + i, type: "topup", date, app, hours: 0, pay: amount, tips: null, active: null, split: null, miles: 0, odoStart: null, odoEnd: null, est: false, week: null, weekStart: null, weekEnd: null, covers };
+}
 function addTopup(t) { // skip if the same top-up is already logged
-  if (db.shifts.some(o => isTopup(o) && o.date === t.date && Math.abs(o.pay - t.pay) < 0.005)) return false;
+  if (db.shifts.some(o => isTopup(o) && o.app === t.app && o.date === t.date && Math.abs(o.pay - t.pay) < 0.005)) return false;
   db.shifts.push(t); return true;
 }
+// Spread each top-up over that app's shifts in its period, by active time (or hours if there's none)
+let ALLOC = { extra: {}, left: {}, n: {} };
+function allocate() {
+  const extra = {}, left = {}, n = {};
+  db.shifts.filter(isTopup).forEach(t => {
+    const [c1, c2] = t.covers || [t.date, t.date];
+    const pool = db.shifts.filter(s => !isTopup(s) && (s.app === t.app || (s.split && s.split[t.app]?.pay > 0)) && (([a, b]) => a <= c2 && c1 <= b)(span(s)));
+    const weight = s => {
+      const part = s.split ? s.split[t.app] : s;
+      if (part.active > 0) return part.active;
+      return s.split ? s.hours * (part.pay / (s.pay || 1)) : s.hours;
+    };
+    const W = pool.reduce((a, s) => a + weight(s), 0);
+    n[t.id] = pool.length;
+    if (!(W > 0)) { left[t.id] = t.pay; return; } // nothing logged in that period yet: counts on its own date
+    left[t.id] = 0;
+    pool.forEach(s => { (extra[s.id] ??= { dd: 0, ue: 0 })[t.app] += t.pay * weight(s) / W; });
+  });
+  ALLOC = { extra, left, n };
+}
+const extraOf = s => { const e = ALLOC.extra[s.id]; return e ? e.dd + e.ue : 0; };
+const payOf = s => isTopup(s) ? (ALLOC.left[s.id] ?? s.pay) : s.pay + extraOf(s); // what a row counts as in stats
 let pendingTopup = null;
 
 // Does a week entry cover a day entry (or another week) for the same app? Then the money would count twice.
@@ -317,20 +345,20 @@ $("saveBtn").onclick = () => {
   const clash = overlaps(shift).filter(o => o.id !== editingId);
   if (clash.length && !confirm(`This overlaps ${clash.length} entr${clash.length === 1 ? "y" : "ies"} you already logged (${clash.map(o => o.week ? "week " + o.week : o.date).join(", ")}). A week entry and a day entry from the same week count that money twice. Save anyway?`)) return;
   if (editingId) db.shifts = db.shifts.map(s => s.id === editingId ? shift : s); else db.shifts.push(shift);
-  if (pendingTopup) addTopup(makeTopup(pendingTopup.date, pendingTopup.amount));
+  if (pendingTopup) addTopup(makeTopup(pendingTopup.date, pendingTopup.amount, 0, pendingTopup.app, pendingTopup.covers));
   save(); toast(editingId ? "Shift updated" : "Shift saved"); resetForm(); renderLast(); $("shotWarn").classList.add("hide");
 };
 
 // Card under the form showing the shift you just logged
 function renderLast() {
   const s = db.shifts.filter(x => !isTopup(x)).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))[0];
-  if (!s) { $("lastCard").innerHTML = `<h2>How it works</h2><p class="hint" style="margin:0">Log each shift after you finish: earnings, hours and odometer. The Stats tab shows what you really made per hour after gas and taxes.</p>`; return; }
+  if (!s) { $("lastCard").innerHTML = `<h2>How it works</h2><p class="hint" style="margin:0">Log each shift after you finish: earnings, hours and odometer. The Stats tab shows what you really made per hour after gas.</p>`; return; }
   const c = calc(s);
   $("lastCard").innerHTML = `<h2>Last shift · ${s.date}</h2>
     <div class="stats">
-      <div class="stat"><b>${money(c.safe)}</b><small>safe to spend</small></div>
+      <div class="stat"><b>${money(c.safe)}</b><small>${db.settings.tax > 0 ? "safe to spend" : "kept after costs"}</small></div>
       <div class="stat"><b>${money(c.safe / s.hours)}/hr</b><small>real hourly</small></div>
-      <div class="stat"><b>${money(c.tax)}</b><small>set aside for taxes</small></div>
+      ${db.settings.tax > 0 ? `<div class="stat"><b>${money(c.tax)}</b><small>set aside for taxes</small></div>` : `<div class="stat"><b>${money(payOf(s))}</b><small>earned${extraOf(s) > 0.004 ? " (incl. Prop 22)" : ""}</small></div>`}
       <div class="stat"><b>${money(c.gas + c.wear)}</b><small>gas${db.settings.wear ? " + wear" : ""} (${s.miles.toFixed(0)} mi)</small></div>
     </div>`;
 }
@@ -401,7 +429,7 @@ function readShot(text, words, bar) {
   if (/dasher|doordash|dash time|dash summary/i.test(text)) out.app = "dd";
   else if (/uber|net fare|online/i.test(text)) out.app = "ue";
   const mon = "(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?\\s*(\\d{1,2})";
-  const range = text.match(new RegExp(mon + "\\s*[-–]\\s*" + mon, "i"));
+  const range = text.match(new RegExp(mon + "\\s*[-–]\\s*0?" + mon, "i"));
   if (range) {
     out.week = `${range[1]} ${range[2]} – ${range[3]} ${range[4]}`;
     // The start is in the past; the end can be later this week, so build it from the start's year
@@ -438,7 +466,8 @@ function readShot(text, words, bar) {
   lines.forEach((l, i) => {
     if (out.prop22 != null || /how we/i.test(l)) return;
     const near = lines.slice(i, i + 3).join(" ");
-    if (/added/i.test(l) && amt(l) != null && /prop\s*2\s*2|guarantee/i.test(near)) out.prop22 = amt(l);
+    if (/pay adjustment/i.test(l) && amt(l) != null) out.prop22 = amt(l); // DoorDash's weekly Prop 22 adjustment
+    else if (/added/i.test(l) && amt(l) != null && /prop\s*2\s*2|guarantee/i.test(near)) out.prop22 = amt(l);
     else if (/prop\s*2\s*2/i.test(l) && amt(l) != null) out.prop22 = amt(l);
   });
   // Total: the labeled total, else pay + tips, else the biggest dollar amount
@@ -453,7 +482,7 @@ function batchSave(shots, msg, warn) {
   shots.forEach((x, i) => {
     const label = `${APP[x.app] || "Screenshot"} ${x.week || x.date}`;
     if (x.prop22 != null) {
-      if (addTopup(makeTopup(x.date, x.prop22, i))) saved++; else problems.push(`${label}: Prop 22 top-up already logged, skipped.`);
+      if (addTopup(makeTopup(x.date, x.prop22, i, x.app || "ue", x.app === "dd" && x.weekStart ? [x.weekStart, x.weekEnd] : null))) saved++; else problems.push(`${label}: Prop 22 top-up already logged, skipped.`);
       x.pay = x.pay != null ? +(x.pay - x.prop22).toFixed(2) : 0;
       if (x.pay < 0.01) return; // nothing else on that day
     }
@@ -461,7 +490,7 @@ function batchSave(shots, msg, warn) {
     const miles = Math.round(x.hours * estMph() * 10) / 10;
     const s = { id: Date.now().toString(36) + i.toString(36), date: x.date, app: x.app, hours: +x.hours.toFixed(2), pay: x.pay, tips: x.tips, active: x.active, split: null, miles, odoStart: null, odoEnd: null, est: true, week: x.week, weekStart: x.weekStart, weekEnd: x.weekEnd };
     if (have.has(key(s))) { problems.push(`${label}: already logged, skipped.`); return; }
-    const clash = overlaps(s); if (clash.length) { problems.push(`${label}: overlaps ${clash.map(o => o.week ? "week " + o.week : o.date).join(", ")} already logged, so it was skipped to avoid counting it twice.`); return; }
+    const clash = overlaps(s); if (clash.length) { problems.push(`${label}: overlaps ${clash.map(o => o.week ? "week " + o.week : o.date).join(", ")} already logged, so it was skipped to avoid counting it twice${x.prop22 != null ? ` (its ${money(x.prop22)} pay adjustment was still saved and spread over those days)` : ""}.`); return; }
     if (!x.tipWord || x.tips == null) problems.push(`${label}: saved, but no tips were readable. Edit it in History if it had tips.`);
     have.add(key(s)); db.shifts.push(s); saved++;
   });
@@ -518,13 +547,22 @@ $("shotFile").onchange = async e => {
     if (r.prop22 != null) {
       const rest = r.pay != null ? +(r.pay - r.prop22).toFixed(2) : 0;
       if (rest < 0.01) { // the screenshot is only a top-up: confirm and save it, no form needed
-        if (confirm(`Prop 22 top-up found: ${money(r.prop22)} from Uber on ${r.date || today()}.\n\nSave it as its own entry? It has no hours or miles, since it makes up pay for earlier weeks.`)) {
-          const ok = addTopup(makeTopup(r.date, r.prop22)); save(); renderLast();
+        if (confirm(`Prop 22 top-up found: ${money(r.prop22)} from ${APP[r.app] || "Uber Eats"} on ${r.date || today()}.\n\nSave it as its own entry? It gets spread over your shifts from the 2 weeks before it (you can change the dates in History).`)) {
+          const ok = addTopup(makeTopup(r.date, r.prop22, 0, r.app || "ue")); save(); renderLast();
           msg(ok ? `Saved the ${money(r.prop22)} Prop 22 top-up. It's in History.` : "That Prop 22 top-up is already logged.");
         } else msg("Not saved.");
         return;
       }
-      pendingTopup = { date: r.date, amount: r.prop22 }; r.pay = rest;
+      pendingTopup = { date: r.date, amount: r.prop22, app: r.app || "ue", covers: r.app === "dd" && r.weekStart ? [r.weekStart, r.weekEnd] : null };
+      // DoorDash week whose days are already logged: just save the adjustment for that week
+      if (r.week && overlaps({ app: r.app, date: r.date, weekStart: r.weekStart, weekEnd: r.weekEnd }).length) {
+        if (confirm(`You've already logged days in ${r.week}. Save just the ${money(r.prop22)} pay adjustment and spread it over those days?`)) {
+          const ok = addTopup(makeTopup(r.date, r.prop22, 0, pendingTopup.app, pendingTopup.covers)); save(); renderLast();
+          msg(ok ? `Saved the ${money(r.prop22)} adjustment for ${r.week}.` : "That adjustment is already logged.");
+        } else msg("Not saved.");
+        pendingTopup = null; return;
+      }
+      r.pay = rest;
     }
     const found = [], warns = [];
     if (r.app) { setApp(r.app); found.push(APP[r.app]); }
@@ -535,7 +573,7 @@ $("shotFile").onchange = async e => {
     if (r.active != null) { $("active").value = Math.round(r.active * 60); found.push("active time"); }
     if (r.week) { pendingWeek = r.week; pendingRange = [r.weekStart, r.weekEnd]; if (!$("odoEnd").value) setMileMode("est"); }
     if (r.miles != null && !$("odoEnd").value) { setMileMode("est"); $("estMiles").value = r.miles; estTyped = true; found.push("miles"); warns.push("Miles came from the app, which only counts miles while on a delivery. Your odometer is more complete, so switch to Odometer if you have the readings."); }
-    if (pendingTopup) warns.unshift(`Prop 22 top-up of ${money(pendingTopup.amount)} found. It's taken out of this shift's earnings and saved as its own entry when you tap Save, since it covers earlier weeks.`);
+    if (pendingTopup) warns.unshift(`Prop 22 top-up of ${money(pendingTopup.amount)} found. It's saved as its own entry when you tap Save and spread over the ${pendingTopup.covers ? "week" : "2 weeks"} it covers, so those shifts' hourly pay includes it.`);
     if (r.week) warns.unshift(`This screenshot covers a whole week (${r.week}). That's fine for past weeks: it's saved as one entry dated ${r.date || "today"}, with miles estimated from hours. For a recent shift, screenshot the single day instead.`);
     if (!r.date) warns.push("Couldn't find the date. Check the date box.");
     if (!r.tipWord) warns.unshift("⚠️ No tips found. The earnings breakdown may be collapsed. Open it up so the tips line shows, then take a new screenshot. Or type the tips yourself.");
@@ -562,32 +600,35 @@ function inRange(s) {
 }
 function sum(list) {
   const t = { pay: 0, tips: 0, hours: 0, miles: 0, gas: 0, wear: 0, tax: 0, safe: 0, n: list.filter(s => !isTopup(s)).length };
-  list.forEach(s => { const c = calc(s); t.pay += s.pay; t.tips += s.tips || 0; t.hours += s.hours; t.miles += s.miles; t.gas += c.gas; t.wear += c.wear; t.tax += c.tax; t.safe += c.safe; });
+  list.forEach(s => { const c = calc(s); t.pay += payOf(s); t.tips += s.tips || 0; t.hours += s.hours; t.miles += s.miles; t.gas += c.gas; t.wear += c.wear; t.tax += c.tax; t.safe += c.safe; });
   return t;
 }
 function renderStats() {
   const list = db.shifts.filter(inRange), t = sum(list);
+  const taxOn = db.settings.tax > 0;
+  $("safeLabel").textContent = taxOn ? "Safe to spend (after gas, car wear & tax set-aside)" : `What you kept after gas${db.settings.wear ? " & car wear" : ""}`;
   $("safe").textContent = money(t.safe);
   $("realHourly").textContent = t.hours ? `${money(t.safe / t.hours)}/hr real vs ${money(t.pay / t.hours)}/hr on the app` : "No shifts in this range yet.";
   $("statGrid").innerHTML = [
     [money(t.pay), "total earnings"], [t.hours.toFixed(1) + " h", `${t.n} shift${t.n === 1 ? "" : "s"}`],
     [t.miles.toFixed(0) + " mi", "miles driven"], [money(t.gas + t.wear), "gas" + (db.settings.wear ? " + wear" : "")],
-    [money(t.tax), `tax set-aside (${db.settings.tax}%)`], [t.miles ? money(t.pay / t.miles) + "/mi" : "—", "earnings per mile"],
+    ...(taxOn ? [[money(t.tax), `tax set-aside (${db.settings.tax}%)`]] : [[money(t.tips), "tips"]]), [t.miles ? money(t.pay / t.miles) + "/mi" : "—", "earnings per mile"],
   ].map(([b, s]) => `<div class="stat"><b>${b}</b><small>${s}</small></div>`).join("");
   // Per-app comparison using each app's own active time (works for "Both" shifts too)
   const per = { dd: { pay: 0, act: 0, cost: 0 }, ue: { pay: 0, act: 0, cost: 0 } };
   list.forEach(sh => {
-    if (isTopup(sh)) return; // top-ups cover hours from earlier weeks, so they'd inflate the per-hour numbers
-    const parts = sh.split ? [["dd", sh.split.dd], ["ue", sh.split.ue]].filter(([, p]) => p.pay > 0) : sh.app !== "both" ? [[sh.app, { pay: sh.pay, active: sh.active }]] : [];
+    if (isTopup(sh)) return; // top-ups are added to the shifts they cover (below), not counted here
+    const ex = ALLOC.extra[sh.id] || { dd: 0, ue: 0 }; // this shift's share of Prop 22 top-ups
+    const parts = sh.split ? [["dd", { ...sh.split.dd, pay: sh.split.dd.pay + ex.dd }], ["ue", { ...sh.split.ue, pay: sh.split.ue.pay + ex.ue }]].filter(([, p]) => p.pay > 0) : sh.app !== "both" ? [[sh.app, { pay: sh.pay + ex.dd + ex.ue, active: sh.active }]] : [];
     const c = calc(sh), drive = c.gas + c.wear, actSum = parts.reduce((t, [, p]) => t + (p.active || 0), 0);
     parts.forEach(([a, p]) => {
       if (!(p.active > 0)) return; // without active time this part can't be compared per hour
       const share = actSum > 0 ? p.active / actSum : 1; // split gas between apps by active time
-      per[a].pay += p.pay; per[a].act += p.active; per[a].cost += drive * share + p.pay * db.settings.tax / 100;
+      per[a].pay += p.pay; per[a].act += p.active; per[a].cost += drive * share + p.pay * (db.settings.tax || 0) / 100;
     });
   });
   const rows = Object.entries(per).filter(([, x]) => x.act > 0);
-  $("appTable").innerHTML = rows.length ? `<table><tr><th>App</th><th>Earned</th><th>Active hrs</th><th>$/active hr</th><th>After costs</th></tr>${rows.map(([a, x]) => `<tr><td><span class="tag ${a}">${APP[a]}</span></td><td>${money(x.pay)}</td><td>${x.act.toFixed(1)}</td><td>${money(x.pay / x.act)}</td><td><b>${money((x.pay - x.cost) / x.act)}</b></td></tr>`).join("")}</table><p class="hint" style="margin:8px 0 0">Uses each app's active time. Gas is split between apps by active time.${list.some(isTopup) ? ` Prop 22 top-ups (${money(list.filter(isTopup).reduce((t, x) => t + x.pay, 0))}) aren't in these per-hour numbers, since they cover earlier weeks, but they are in your totals.` : ""}</p>` : `<p class="hint" style="margin:0">Add active minutes from each app (screenshots fill them in) to compare apps.</p>`;
+  $("appTable").innerHTML = rows.length ? `<table><tr><th>App</th><th>Earned</th><th>Active hrs</th><th>$/active hr</th><th>After costs</th></tr>${rows.map(([a, x]) => `<tr><td><span class="tag ${a}">${APP[a]}</span></td><td>${money(x.pay)}</td><td>${x.act.toFixed(1)}</td><td>${money(x.pay / x.act)}</td><td><b>${money((x.pay - x.cost) / x.act)}</b></td></tr>`).join("")}</table><p class="hint" style="margin:8px 0 0">Uses each app's active time. Gas is split between apps by active time.${db.shifts.some(isTopup) ? " Prop 22 top-ups are spread over the shifts they cover." : ""}${list.some(x => isTopup(x) && ALLOC.left[x.id] > 0) ? ` ${money(list.filter(isTopup).reduce((t, x) => t + (ALLOC.left[x.id] || 0), 0))} in top-ups covers days you haven't logged, so it's only in your totals.` : ""}</p>` : `<p class="hint" style="margin:0">Add active minutes from each app (screenshots fill them in) to compare apps.</p>`;
   // Weekday vs weekend
   const isWknd = s => [0, 5, 6].includes(new Date(s.date + "T12:00").getDay());
   const shiftsOnly = list.filter(s => !isTopup(s));
@@ -600,18 +641,25 @@ function renderList() {
   const list = [...db.shifts].sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
   if (!list.length) { $("list").innerHTML = `<p class="hint" style="margin:0">No shifts logged yet.</p>`; return; }
   $("list").innerHTML = list.map(s => { const c = calc(s); if (isTopup(s)) return `<div class="shift">
-    <div><div><span class="tag ue">Uber Eats</span><span class="tag both">Prop 22 top-up</span></div>
-      <div><b>${money(s.pay)}</b> · <span class="meta">makes up pay for earlier weeks</span></div>
-      <div class="meta">${s.date}</div></div>
-    <div style="display:flex;flex-direction:column;gap:6px"><button class="small danger" data-del="${s.id}">Delete</button></div>
+    <div><div><span class="tag ${s.app}">${APP[s.app]}</span><span class="tag both">Prop 22 top-up</span></div>
+      <div><b>${money(s.pay)}</b> · <span class="meta">covers ${s.covers ? s.covers[0] + " to " + s.covers[1] : s.date}</span></div>
+      <div class="meta">paid ${s.date} · ${ALLOC.n[s.id] ? `spread over ${ALLOC.n[s.id]} shift${ALLOC.n[s.id] === 1 ? "" : "s"}` : "no shifts logged in that period yet"}</div></div>
+    <div style="display:flex;flex-direction:column;gap:6px"><button class="small" data-cover="${s.id}">Dates</button><button class="small danger" data-del="${s.id}">Delete</button></div>
   </div>`; return `<div class="shift">
     <div><div><span class="tag ${s.app}">${APP[s.app]}</span>${s.est ? '<span class="tag est">estimated</span>' : ""}${s.week ? `<span class="tag both">week ${s.week}</span>` : ""}</div>
-      <div><b>${money(s.pay)}</b>${s.split ? ` <span class="meta">(DD ${money(s.split.dd.pay)} + UE ${money(s.split.ue.pay)})</span>` : ""} · ${s.hours} h · ${s.miles.toFixed(0)} mi</div>
+      <div><b>${money(s.pay)}</b>${s.split ? ` <span class="meta">(DD ${money(s.split.dd.pay)} + UE ${money(s.split.ue.pay)})</span>` : ""}${extraOf(s) > 0.004 ? ` <span class="meta">+ ${money(extraOf(s))} Prop 22</span>` : ""} · ${s.hours} h · ${s.miles.toFixed(0)} mi</div>
       <div class="meta">${s.date} · ${money(c.safe / s.hours)}/hr real</div></div>
     <div style="display:flex;flex-direction:column;gap:6px"><button class="small" data-edit="${s.id}">Edit</button><button class="small danger" data-del="${s.id}">Delete</button></div>
   </div>`; }).join("");
   $("list").querySelectorAll("[data-del]").forEach(b => b.onclick = () => { if (confirm("Delete this shift?")) { db.shifts = db.shifts.filter(s => s.id !== b.dataset.del); save(); renderList(); renderLast(); } });
   $("list").querySelectorAll("[data-edit]").forEach(b => b.onclick = () => startEdit(b.dataset.edit));
+  $("list").querySelectorAll("[data-cover]").forEach(b => b.onclick = () => { // change which dates a top-up covers
+    const t = db.shifts.find(x => x.id === b.dataset.cover); if (!t) return;
+    const from = prompt("This top-up covers from (YYYY-MM-DD):", t.covers?.[0] || t.date); if (!from) return;
+    const to = prompt("…to (YYYY-MM-DD):", t.covers?.[1] || t.date); if (!to) return;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || to < from) return toast("Use dates like 2026-12-01");
+    t.covers = [from, to]; save(); renderList(); toast("Top-up dates updated");
+  });
 }
 function startEdit(id) {
   const s = db.shifts.find(x => x.id === id); if (!s) return;
@@ -627,8 +675,8 @@ function startEdit(id) {
 
 // CSV export: one row per shift, ready for a tax preparer or spreadsheet
 $("exportBtn").onclick = () => {
-  const head = ["Date", "Type", "App", "Hours", "Earnings", "Tips", "DoorDash earnings", "Uber Eats earnings", "Miles", "Odometer start", "Odometer end", "Estimated miles", "Gas cost", "Car wear", "Tax set-aside", "Safe to spend"];
-  const rows = [...db.shifts].sort((a, b) => a.date.localeCompare(b.date)).map(s => { const c = calc(s); return [s.date, isTopup(s) ? "Prop 22 top-up" : "Shift", APP[s.app], s.hours, s.pay.toFixed(2), s.tips ?? "", s.split ? s.split.dd.pay.toFixed(2) : s.app === "dd" ? s.pay.toFixed(2) : "", s.split ? s.split.ue.pay.toFixed(2) : s.app === "ue" ? s.pay.toFixed(2) : "", s.miles, s.odoStart ?? "", s.odoEnd ?? "", s.est ? "yes" : "no", c.gas.toFixed(2), c.wear.toFixed(2), c.tax.toFixed(2), c.safe.toFixed(2)]; });
+  const head = ["Date", "Type", "App", "Hours", "Earnings", "Tips", "DoorDash earnings", "Uber Eats earnings", "Miles", "Odometer start", "Odometer end", "Estimated miles", "Gas cost", "Car wear", "Tax set-aside", "After costs", "Prop 22 share", "Covers from", "Covers to"];
+  const rows = [...db.shifts].sort((a, b) => a.date.localeCompare(b.date)).map(s => { const c = calc(s); return [s.date, isTopup(s) ? "Prop 22 top-up" : "Shift", APP[s.app], s.hours, s.pay.toFixed(2), s.tips ?? "", s.split ? s.split.dd.pay.toFixed(2) : s.app === "dd" ? s.pay.toFixed(2) : "", s.split ? s.split.ue.pay.toFixed(2) : s.app === "ue" ? s.pay.toFixed(2) : "", s.miles, s.odoStart ?? "", s.odoEnd ?? "", s.est ? "yes" : "no", c.gas.toFixed(2), c.wear.toFixed(2), c.tax.toFixed(2), c.safe.toFixed(2), isTopup(s) ? "" : extraOf(s).toFixed(2), s.covers?.[0] ?? "", s.covers?.[1] ?? ""]; });
   const csv = [head, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
@@ -662,7 +710,7 @@ $("importFile").onchange = async e => {
   if (rows.length < 2) return toast("That file has no shifts");
   const head = rows[0].map(h => h.trim().toLowerCase());
   const col = (...names) => head.findIndex(h => names.includes(h));
-  const c = { date: col("date"), app: col("app", "platform"), hours: col("hours", "hours worked"), pay: col("earnings", "pay", "total"), tips: col("tips"), miles: col("miles"), os: col("odometer start"), oe: col("odometer end"), est: col("estimated miles"), dd: col("doordash earnings"), ue: col("uber eats earnings"), type: col("type") };
+  const c = { date: col("date"), app: col("app", "platform"), hours: col("hours", "hours worked"), pay: col("earnings", "pay", "total"), tips: col("tips"), miles: col("miles"), os: col("odometer start"), oe: col("odometer end"), est: col("estimated miles"), dd: col("doordash earnings"), ue: col("uber eats earnings"), type: col("type"), c1: col("covers from"), c2: col("covers to") };
   if (c.date < 0 || c.hours < 0 || c.pay < 0) return toast("Need Date, Hours and Earnings columns");
   const money2 = v => num(String(v ?? "").replace(/[$,]/g, ""));
   const key = s => [s.date, s.app, s.pay.toFixed(2), s.hours].join("|");
@@ -670,7 +718,7 @@ $("importFile").onchange = async e => {
   let added = 0, skipped = 0, bad = 0;
   rows.slice(1).forEach((r, i) => {
     const date = toISODate(r[c.date] || ""), pay = money2(r[c.pay]), hours = num(r[c.hours]);
-    if (c.type >= 0 && /prop|top/i.test(r[c.type] || "") && date && pay > 0) { const t = makeTopup(date, pay, i); if (addTopup(t)) { have.add(key(t)); added++; } else skipped++; return; }
+    if (c.type >= 0 && /prop|top/i.test(r[c.type] || "") && date && pay > 0) { const t = makeTopup(date, pay, i, app, c.c1 >= 0 && r[c.c1] ? [r[c.c1].trim(), (r[c.c2] || r[c.c1]).trim()] : null); if (addTopup(t)) { have.add(key(t)); added++; } else skipped++; return; }
     if (!date || !(pay >= 0) || !(hours > 0)) { bad++; return; }
     const a = (r[c.app] || "").toLowerCase(), app = a.includes("door") ? "dd" : a.includes("uber") ? "ue" : "both";
     const os = c.os >= 0 ? num(r[c.os]) : NaN, oe = c.oe >= 0 ? num(r[c.oe]) : NaN;
@@ -699,7 +747,7 @@ $("saveSettings").onclick = () => {
 $("wipe").onclick = () => { if (confirm("Delete ALL shifts? This can't be undone.")) { db.shifts = []; save(); renderLast(); renderList(); toast("All shifts deleted"); } };
 
 // ---------- Start ----------
-resetForm(); renderLast();
+allocate(); resetForm(); renderLast();
 if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 </script>
 </body>
