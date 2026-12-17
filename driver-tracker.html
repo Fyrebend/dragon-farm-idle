@@ -126,10 +126,6 @@ nav button.on{color:var(--c);background:none}
 <section id="tab-settings" class="hide">
   <div class="card">
     <h2>Your car &amp; costs</h2>
-    <label for="carQ">Find your car's MPG</label>
-    <div style="display:flex;gap:8px;margin-bottom:8px"><input id="carQ" placeholder="2016 Honda Accord Sport" autocomplete="off"><button id="carGo" style="flex:none">Search</button></div>
-    <p class="hint" id="carMsg">Type the year, make and model. MPG comes from the EPA's official numbers at fueleconomy.gov.</p>
-    <div id="carPick" class="hide" style="margin-bottom:10px"><label for="carOpt">Pick your version</label><select id="carOpt"></select><button class="small" id="carUse" style="margin-top:8px;width:100%">Use this MPG</button></div>
     <div class="row">
       <div><label for="mpg">Car MPG</label><input type="number" id="mpg" inputmode="decimal" step="0.1" min="1"></div>
       <div><label for="gas">Gas price ($/gal)</label><input type="number" id="gas" inputmode="decimal" step="0.01" min="0"></div>
@@ -321,50 +317,8 @@ $("exportBtn").onclick = () => {
   a.download = `driver-shifts-${today()}.csv`; a.click(); URL.revokeObjectURL(a.href);
 };
 
-// ---------- Car lookup (EPA fueleconomy.gov data, copied into this repo monthly) ----------
-const yearCache = {};
-async function loadYear(year) {
-  if (!yearCache[year]) { const r = await fetch(`mpg/${year}.json`); if (!r.ok) throw new Error(r.status); yearCache[year] = await r.json(); }
-  return yearCache[year];
-}
-const words = s => s.toLowerCase().replace(/[^a-z0-9.]+/g, " ").trim().split(" ").filter(Boolean);
-// Score how well a name's words match what the user typed; extra words cost a little, so "Accord" beats "Accord Hybrid" for "accord"
-const score = (text, typed) => { const w = words(text); return w.filter(x => typed.includes(x)).length - 0.01 * w.length; };
-
-$("carGo").onclick = carSearch;
-$("carQ").onkeydown = e => { if (e.key === "Enter") carSearch(); };
-async function carSearch() {
-  const msg = t => $("carMsg").textContent = t;
-  $("carPick").classList.add("hide");
-  const q = $("carQ").value, typed = words(q);
-  const year = (q.match(/\b(19[89]\d|20[0-4]\d)\b/) || [])[1];
-  if (!year) return msg("Include the year, like “2016 Honda Accord”.");
-  msg("Searching…");
-  let data;
-  try { data = await loadYear(year); } catch (e) { return msg(`No MPG data for ${year} yet. You can still type your MPG below.`); }
-  const make = Object.keys(data).map(m => [score(m, typed), m]).filter(([s]) => s >= 0.5).sort((a, b) => b[0] - a[0])[0]?.[1];
-  if (!make) return msg(`Couldn't find that make for ${year}. Check the spelling.`);
-  // Keep every model that matches about as well as the best one (e.g. "Accord" and "Accord Hybrid")
-  const models = [...new Set(data[make].map(r => r[0]))].map(m => [score(m, typed), m]).filter(([s]) => s >= 0.5).sort((a, b) => b[0] - a[0]);
-  if (!models.length) return msg(`Found ${make}, but not that model for ${year}.`);
-  const top = models.filter(([s]) => s >= models[0][0] - 0.5).slice(0, 4).map(([, m]) => m);
-  const opts = data[make].filter(r => top.includes(r[0]))
-    .map(([model, ver, mpg, city, hwy]) => ({ label: `${model} · ${ver}`, mpg, city, hwy, s: score(model, typed) }))
-    .sort((a, b) => b.s - a.s);
-  $("carOpt").innerHTML = (opts.length > 1 ? `<option value="" disabled selected>Choose your engine / version…</option>` : "") + opts.map((o, i) => `<option value="${i}">${o.label} — ${o.mpg} MPG combined (${o.city} city / ${o.hwy} hwy)</option>`).join("");
-  $("carOpt")._opts = opts;
-  $("carPick").classList.remove("hide");
-  msg(`${year} ${make}: ${opts.length} version${opts.length > 1 ? "s" : ""} found. Pick the one that matches your engine (check your registration or the sticker in the door if unsure).`);
-}
-$("carUse").onclick = () => {
-  const o = $("carOpt")._opts?.[$("carOpt").value];
-  if (!o) return toast("Pick your version first");
-  $("mpg").value = o.mpg; db.settings.car = o.label; db.settings.mpg = o.mpg; save();
-  toast(`MPG set to ${o.mpg}`); renderLast();
-};
-
 // ---------- Settings ----------
-function fillSettings() { const s = db.settings; if (s.car) $("carMsg").textContent = "Current car: " + s.car; $("mpg").value = s.mpg; $("gas").value = s.gas; $("wear").value = s.wear; $("tax").value = s.tax; }
+function fillSettings() { const s = db.settings; $("mpg").value = s.mpg; $("gas").value = s.gas; $("wear").value = s.wear; $("tax").value = s.tax; }
 $("saveSettings").onclick = () => {
   const mpg = num($("mpg").value), gas = num($("gas").value), wear = num($("wear").value), tax = num($("tax").value);
   if (!(mpg > 0) || !(gas >= 0) || !(wear >= 0) || !(tax >= 0 && tax <= 100)) return toast("Check the numbers");
