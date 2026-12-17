@@ -257,7 +257,7 @@ nav button.on{color:var(--c);background:none}
   <div class="hint" id="oaTime" style="margin:2px 0 8px"></div>
   <canvas id="oaCrop" style="width:100%;border-radius:10px;background:#000;display:block"></canvas>
   <button class="small" id="oaMove" style="margin:8px 0;width:100%">Wrong spot? Tap the odometer on the full photo</button>
-  <div id="oaFullWrap" class="hide"><p class="hint" style="margin:0 0 6px">Tap the odometer number. This spot is remembered for your next photos.</p><canvas id="oaFull" style="width:100%;border-radius:10px;display:block;cursor:crosshair"></canvas></div>
+  <div id="oaFullWrap" class="hide"><p class="hint" style="margin:0 0 6px" id="oaFullHint">Tap the odometer number.</p><canvas id="oaFull" style="width:100%;border-radius:10px;display:block;cursor:crosshair"></canvas></div>
   <p class="hint" id="oaGuess" style="margin:0 0 4px"></p>
   <label for="oaNum" style="margin-top:6px">Odometer reading (miles)</label>
   <input id="oaNum" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="Type the number" autocomplete="off" style="font-size:24px;letter-spacing:2px;text-align:center">
@@ -825,7 +825,7 @@ async function photoTime(file) {
 // The odometer number: the tallest 4–7 digit whole number in the photo (trip meters like "123.4" are skipped)
 function readOdo(words) {
   const c = (words || []).map(w => ({ w, t: w.text.replace(/[,.](?=\d{3}\b)/g, "") }))
-    .filter(x => /^\d{4,7}$/.test(x.t) && !/\d[.,]\d$/.test(x.w.text))
+    .filter(x => /^\d{4,7}$/.test(x.t) && !/\d[.,]\d$/.test(x.w.text) && !(db.odoLearn?.len && x.t.length < db.odoLearn.len)) // a partial read ("0892" of 089270) is worse than a blank box
     .sort((a, b) => (b.w.bbox.y1 - b.w.bbox.y0) - (a.w.bbox.y1 - a.w.bbox.y0) || +b.t - +a.t);
   return c.length ? +c[0].t : null;
 }
@@ -834,13 +834,17 @@ const clock = d => d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit"
 const PENDING_MAX = 18 * 3600e3; // a waiting start reading older than this is dropped
 function pendingStart() { const p = db.pendingOdo; return p && Date.now() - p.time < PENDING_MAX ? p : null; }
 // Where the digits probably are (center of the tallest number), as fractions of the photo
-function digitSpot(words, w, h) { // 4+ digits, so speedometer numbers like 120 don't count
-  const c = (words || []).filter(x => /\d{4,}/.test(x.text)).sort((a, b) => (b.bbox.y1 - b.bbox.y0) - (a.bbox.y1 - a.bbox.y0))[0];
+// A word that's just a 4–7 digit number (maybe "089270miles", or a 0 read as D/O). Labels like "x1000r/min" and trip
+// meters like "1365.9" don't count, and neither do speedometer numbers like 120.
+const odoWord = t => /^[DOo]?\d{3,6}(?:mi|miles)?$/i.test(t) && /\d{4,7}|^[DOo]\d{3}/.test(t) && !/[.,]\d$/.test(t);
+function digitSpot(words, w, h) {
+  const c = (words || []).filter(x => odoWord(x.text)).sort((a, b) => (b.bbox.y1 - b.bbox.y0) - (a.bbox.y1 - a.bbox.y0))[0];
   return c ? { cx: (c.bbox.x0 + c.bbox.x1) / 2 / w, cy: (c.bbox.y0 + c.bbox.y1) / 2 / h, w: 0.26 } : null;
 }
-// The zoomed-in area: the spot you tapped before, else where digits were seen, else the middle of the photo
+// The zoomed-in area: where you tapped on this photo, else where digits were seen in it, else the spot that worked before
+// (photos are framed differently each time, so this photo's own clues come first), else the middle
 function cropRect(o) {
-  const c = db.settings.odoCrop || o.hint || { cx: 0.5, cy: 0.54, w: 0.32 }, W = o.img.width, H = o.img.height;
+  const c = o.tap || o.hint || db.settings.odoCrop || { cx: 0.5, cy: 0.54, w: 0.32 }, W = o.img.width, H = o.img.height;
   const w = Math.min(W, c.w * W), h = w / 2.2;
   return [Math.max(0, Math.min(W - w, c.cx * W - w / 2)), Math.max(0, Math.min(H - h, c.cy * H - h / 2)), w, h];
 }
@@ -915,10 +919,11 @@ function* windows(o) {
 function learnOdo(o, typed) {
   try {
     const digits = String(typed).replace(/\D/g, "");
+    if (digits && db.odoLearn) db.odoLearn.last = Math.max(db.odoLearn.last || 0, +digits); // highest reading typed, a fallback check for guesses
     for (const rect of windows(o)) {
       const row = digitRows(cropGray(o, rect)).find(r => r.length === digits.length);
       if (!row) continue; // couldn't split this window cleanly into that many digits
-      const L = db.odoLearn ||= { len: digits.length, t: {} }; L.len = digits.length;
+      const L = db.odoLearn ||= { len: digits.length, t: {} }; L.len = digits.length; L.last = Math.max(L.last || 0, +digits);
       row.forEach((g, i) => { const d = digits[i], list = (L.t[d] ||= []); list.push(toBits(g)); if (list.length > 6) list.shift(); });
       if (!db.settings.odoTapped) { const [x, y, w] = rect; db.settings.odoCrop = { cx: (x + w / 2) / o.img.width, cy: (y + w / 4.4) / o.img.height, w: w / o.img.width }; } // remember the window that worked
       save(); return true;
@@ -927,21 +932,22 @@ function learnOdo(o, typed) {
   return false;
 }
 // Read with the learned shapes. Only answers when every digit matches well; otherwise leaves it blank.
-function readLearned(o) {
+function readLearned(o, rects) {
   const L = db.odoLearn; if (!L || !Object.keys(L.t).length) return null;
   const known = Object.entries(L.t).flatMap(([d, list]) => list.map(b => [d, fromBits(b)]));
   const match = g => { let bd = null, bs = 1; for (const [d, t] of known) { let diff = 0; for (let i = 0; i < g.length; i++) diff += g[i] !== t[i]; if (diff / g.length < bs) { bs = diff / g.length; bd = d; } } return [bd, bs]; };
   let best = null;
-  for (const rect of windows(o)) {
+  for (const rect of rects || windows(o)) {
     for (const row of digitRows(cropGray(o, rect))) {
       for (let st = 0; st + L.len <= row.length; st++) { // a longer row may include a stray mark; try each stretch of the right length
         let out = "", worst = 0;
         for (const g of row.slice(st, st + L.len)) { const [d, sc] = match(g); out += d; worst = Math.max(worst, sc); if (worst >= MATCH_OK) break; }
-        if (worst < MATCH_OK && (!best || worst < best.worst)) best = { out, worst };
+        if (worst < MATCH_OK && (!best || worst < best.worst)) best = { out, worst, rect };
       }
     }
     if (best && best.worst < 0.08) break; // clear match, stop looking
   }
+  if (best) o.found = best.rect;
   return best ? +best.out : null;
 }
 // Ask for each photo's number, one by one (prefilled if the reader got it)
@@ -949,6 +955,14 @@ function askOdoNumbers(odos) {
   const list = [...odos].sort((a, b) => a.time - b.time);
   return new Promise(done => {
     let i = 0;
+    // Odometers only go up: a reading below the last known one (or thousands of miles past it) is a misread
+    const plausible = (v, k) => {
+      if (v == null) return false;
+      const o = list[k], day = isoLocal(o.time), p = pendingStart();
+      const prevs = [list[k - 1]?.value, p && p.time < +o.time ? p.value : null, ...db.shifts.filter(s => s.odoEnd != null && s.date <= day).map(s => s.odoEnd)].filter(x => x != null);
+      const ref = prevs.length ? Math.max(...prevs) : db.odoLearn?.last ?? null;
+      return ref == null || (v >= ref && v - ref < 3000);
+    };
     const show = () => {
       if (i >= list.length) { $("odoAsk").classList.add("hide"); list.forEach(o => delete o.img); return done(); } // photos discarded
       const o = list[i], n = list.length;
@@ -958,10 +972,22 @@ function askOdoNumbers(odos) {
       $("oaErr").classList.add("hide"); $("oaFullWrap").classList.add("hide");
       $("oaNext").textContent = i === n - 1 ? "Done" : "Next";
       drawCrop(o);
-      { const g = readLearned(o); if (g != null) { o.value = g; o.guessed = true; } } // learned shapes beat the general reader for your dash
+      { // learned shapes beat the general reader for your dash; if this photo's clue spot reads nothing, try the spot that worked before
+        let g = readLearned(o);
+        if (g == null && o.hint && db.settings.odoCrop && !o.tap) { const h = o.hint; o.hint = null; g = readLearned(o); if (g == null) o.hint = h; }
+        const ok = v => plausible(v, i);
+        if (!ok(g)) g = null;
+        if (!o.guessed && o.value != null && !ok(o.value)) o.value = null; // same check for the general reader
+        o.unsure = g == null && !o.hint && !o.tap; // no clue where the odometer is in this photo
+        if (g != null) { o.value = g; o.guessed = true; }
+        drawCrop(o);
+      }
       $("oaNum").value = o.value ?? "";
       $("oaGuess").textContent = o.guessed ? "Check this number against the photo." : "";
-      $("odoAsk").classList.remove("hide"); setTimeout(() => $("oaNum").focus(), 50);
+      $("odoAsk").classList.remove("hide");
+      // Not sure where the odometer is in this photo: show the whole photo to tap, instead of zooming in on a guess
+      if (o.unsure) { $("oaMove").click(); $("oaFullHint").textContent = "Tap the odometer number on the photo."; }
+      else { $("oaFullHint").textContent = "Tap the odometer number."; setTimeout(() => $("oaNum").focus(), 50); }
     };
     $("oaMove").onclick = () => {
       const o = list[i], cv = $("oaFull"), sc = Math.min(1, 900 / o.img.width);
@@ -969,8 +995,9 @@ function askOdoNumbers(odos) {
       cv.getContext("2d").drawImage(o.img, 0, 0, cv.width, cv.height);
       $("oaFullWrap").classList.remove("hide");
       cv.onclick = e => {
-        const r = cv.getBoundingClientRect(); db.settings.odoCrop = { cx: (e.clientX - r.left) / r.width, cy: (e.clientY - r.top) / r.height, w: 0.24 }; db.settings.odoTapped = true; save(); drawCrop(o); $("oaFullWrap").classList.add("hide");
-        if (o.guessed || o.value == null) { o.guessed = false; o.value = readLearned(o); if (o.value != null) o.guessed = true; $("oaNum").value = o.value ?? ""; }
+        const r = cv.getBoundingClientRect(); o.tap = db.settings.odoCrop = { cx: (e.clientX - r.left) / r.width, cy: (e.clientY - r.top) / r.height, w: 0.24 }; db.settings.odoTapped = true; save(); drawCrop(o); $("oaFullWrap").classList.add("hide"); setTimeout(() => $("oaNum").focus(), 50);
+        /* not typed over yet: read again at the new spot */
+        if (o.guessed || o.value == null || $("oaNum").value === String(o.value)) { o.guessed = false; o.value = readLearned(o); if (!plausible(o.value, i)) o.value = null; if (o.value != null) o.guessed = true; $("oaNum").value = o.value ?? ""; $("oaGuess").textContent = o.guessed ? "Check this number against the photo." : ""; }
       };
     };
     $("oaSkip").onclick = () => { list[i].value = null; i++; show(); };
