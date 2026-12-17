@@ -59,8 +59,14 @@ nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:#101418;borde
 nav button{flex:1;background:none;border:0;color:var(--mut);padding:10px 4px}
 nav button.on{color:var(--c);background:none}
 .hide{display:none}
-#sheet{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;z-index:20}
-#sheet.hide{display:none}
+#sheet,.sheetwrap{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;z-index:20}
+#sheet.hide,.sheetwrap.hide{display:none}
+.sheetBox{overflow-y:auto}
+.mpopt{display:flex;gap:10px;align-items:flex-start;color:var(--ink);font-size:15px;padding:8px 0;border-top:1px solid var(--line)}
+.mpopt input{width:20px;height:20px;flex:none;margin-top:2px}
+.tog{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);color:var(--ink);font-size:15px}
+.tog:last-child{border-bottom:0}
+.tog input{width:22px;height:22px;flex:none}
 .sheetBox{background:var(--card);width:100%;max-width:640px;max-height:85vh;display:flex;flex-direction:column;border-radius:18px 18px 0 0;padding:16px 16px max(16px,env(safe-area-inset-bottom))}
 #sheetRows{overflow-y:auto;margin:6px 0 10px;border-top:1px solid var(--line)}
 .srow{display:grid;grid-template-columns:26px 34px 1fr auto;align-items:center;gap:8px;padding:9px 2px;border-bottom:1px solid var(--line);cursor:pointer;font-size:15px}
@@ -146,15 +152,17 @@ nav button.on{color:var(--c);background:none}
     <button data-r="year">This year</button>
     <button data-r="all">All</button>
   </div>
-  <div class="card">
+  <div class="card" id="cardHead">
     <small style="color:var(--mut)" id="safeLabel">After costs</small>
     <div class="big" id="safe">$0.00</div>
     <div style="color:var(--mut);font-size:14px" id="realHourly"></div>
   </div>
-  <div class="card"><div class="stats" id="statGrid"></div></div>
-  <div class="card"><h2>Which app pays you better?</h2><div id="appTable"></div></div>
-  <div class="card"><h2>By week</h2><div id="weekTable"></div></div>
-  <div class="card"><h2>By time of week</h2><div id="dayTable"></div></div>
+  <div class="card" id="cardGrid"><div class="stats" id="statGrid"></div></div>
+  <div class="card" id="cardMinPay"><h2>Minimum pay top-up · this week <span class="tag est" style="vertical-align:middle">estimated</span></h2><div id="minPay"></div></div>
+  <div class="card" id="cardApps"><h2>Which app pays you better?</h2><div id="appTable"></div></div>
+  <div class="card" id="cardWeeks"><h2>By week</h2><div id="weekTable"></div></div>
+  <div class="card" id="cardDays"><h2>By time of week</h2><div id="dayTable"></div></div>
+  <p class="hint" style="text-align:center">Choose which stats show in Settings → Stats to show.</p>
 </section>
 
 <!-- HISTORY TAB: past shifts -->
@@ -186,6 +194,11 @@ nav button.on{color:var(--c);background:none}
     <button class="primary" id="saveSettings">Save settings</button>
   </div>
   <div class="card">
+    <h2>Stats to show</h2>
+    <p class="hint" style="margin:-4px 0 8px">Changes apply right away.</p>
+    <div id="statToggles"></div>
+  </div>
+  <div class="card">
     <h2>Data</h2>
     <p class="hint" style="margin:0 0 10px">Everything stays in this browser. Nothing is sent anywhere.</p>
     <button class="small danger" id="wipe">Delete all shifts</button>
@@ -200,6 +213,23 @@ nav button.on{color:var(--c);background:none}
   <button data-tab="settings">Settings</button>
 </nav>
 <div class="toast" id="toast"></div>
+<!-- Minimum pay rule picker (shown when turning on the estimate) -->
+<div id="mpModal" class="sheetwrap hide"><div class="sheetBox">
+  <h2 style="margin:0 0 6px">⚠️ Before you turn this on</h2>
+  <div class="hint" style="margin:0 0 10px;color:var(--ink)">A minimum pay guarantee only exists in some places, like California (Prop 22) and New York City, and the rules differ. This is a <b>rough estimate</b>, not what the apps will pay. Pick the rule that applies to you:</div>
+  <label class="mpopt"><input type="radio" name="mprule" value="ca"> <span><b>California Prop 22</b><br><small>DoorDash checks each week, Uber every 2 weeks. Uses 120% of your local minimum wage per active hour plus a per-mile amount.</small></span></label>
+  <div id="mpCa" class="hide" style="padding-left:30px">
+    <div class="row"><div><label for="mpWage">Local minimum wage ($/hr)</label><input type="number" id="mpWage" inputmode="decimal" step="0.01" min="0"></div><div><label for="mpMile">Per engaged mile ($)</label><input type="number" id="mpMile" inputmode="decimal" step="0.01" min="0"></div></div>
+    <p class="hint">2026 defaults: $16.90 state minimum wage and $0.37 per mile. Many cities have a higher minimum wage, so check yours. The guarantee uses the pickup city's.</p>
+  </div>
+  <label class="mpopt"><input type="radio" name="mprule" value="custom"> <span><b>Another place (enter its rule)</b><br><small>For example New York City's minimum pay rate. Enter the amount per active hour, and per mile if there is one.</small></span></label>
+  <div id="mpCustom" class="hide" style="padding-left:30px">
+    <div class="row"><div><label for="mpRate">$ per active hour</label><input type="number" id="mpRate" inputmode="decimal" step="0.01" min="0"></div><div><label for="mpRateMile">$ per mile</label><input type="number" id="mpRateMile" inputmode="decimal" step="0.01" min="0" placeholder="0"></div></div>
+    <p class="hint">Check your city's or state's official site for the current rate.</p>
+  </div>
+  <label class="mpopt"><input type="radio" name="mprule" value="none"> <span><b>None of these apply to me</b><br><small>Keeps this stat off.</small></span></label>
+  <div class="seg" style="margin:10px 0 0"><button id="mpCancel">Cancel</button><button id="mpOk" class="on">Turn on</button></div>
+</div></div>
 <!-- Review sheet for saving several screenshots at once -->
 <div id="sheet" class="hide"><div class="sheetBox">
   <h2 id="sheetTitle" style="margin:0"></h2>
@@ -291,7 +321,7 @@ function showTab(name) {
   ["log", "stats", "history", "settings"].forEach(t => $("tab-" + t).classList.toggle("hide", t !== name));
   if (name === "stats") renderStats();
   if (name === "history") renderList();
-  if (name === "settings") fillSettings();
+  if (name === "settings") { fillSettings(); renderToggles(); }
   window.scrollTo(0, 0);
 }
 
@@ -770,16 +800,77 @@ function sum(list) {
   t.gas = st.mpg > 0 ? t.miles / st.mpg * st.gas : 0; t.wear = t.miles * st.wear; t.net = t.pay - t.gas - t.wear;
   return t;
 }
+// Which stats show (Settings → Stats to show). Everything is on except the minimum pay estimate.
+const STATS = [
+  ["head", "Earnings after gas & hourly (top card)"], ["total", "Total earnings"], ["hours", "Hours & shifts"], ["miles", "Miles driven"],
+  ["gas", "Gas cost"], ["tips", "Tips"], ["perMile", "Earnings per mile"], ["active", "Active time"], ["perActive", "Per active hour"],
+  ["downtime", "Downtime"], ["onDelivery", "% of time on a delivery"], ["minPay", "Estimated minimum pay top-up (this week)"],
+  ["apps", "Which app pays you better?"], ["weeks", "By week"], ["days", "By time of week"],
+];
+const shown = k => (db.settings.show || {})[k] ?? (k !== "minPay");
+function setShown(k, v) { db.settings.show = { ...(db.settings.show || {}), [k]: v }; save(); }
+function renderToggles() {
+  $("statToggles").innerHTML = STATS.map(([k, label]) => `<label class="tog"><span>${label}${k === "minPay" && shown(k) && db.settings.minRule ? `<br><small style="color:var(--mut)">${db.settings.minRule.type === "ca" ? "California Prop 22" : "Custom rule"} · <a href="#" data-mpedit style="color:var(--c)">change</a></small>` : ""}</span><input type="checkbox" data-k="${k}" ${shown(k) ? "checked" : ""}></label>`).join("");
+  $("statToggles").querySelectorAll("input").forEach(c => c.onchange = () => {
+    if (c.dataset.k === "minPay" && c.checked) { c.checked = false; return openMinPay(); } // must pick a rule first
+    setShown(c.dataset.k, c.checked); renderToggles();
+  });
+  $("statToggles").querySelector("[data-mpedit]")?.addEventListener("click", e => { e.preventDefault(); openMinPay(); });
+}
+// The warning + rule picker for the minimum pay estimate
+function openMinPay() {
+  const r = db.settings.minRule || {};
+  document.querySelectorAll('input[name="mprule"]').forEach(x => x.checked = x.value === r.type);
+  $("mpWage").value = r.wage ?? 16.90; $("mpMile").value = r.mile ?? 0.37; $("mpRate").value = r.rate ?? ""; $("mpRateMile").value = r.rateMile ?? "";
+  const sync = () => { const v = document.querySelector('input[name="mprule"]:checked')?.value; $("mpCa").classList.toggle("hide", v !== "ca"); $("mpCustom").classList.toggle("hide", v !== "custom"); $("mpOk").textContent = v === "none" ? "Keep it off" : "Turn on"; };
+  document.querySelectorAll('input[name="mprule"]').forEach(x => x.onchange = sync); sync();
+  $("mpCancel").onclick = () => $("mpModal").classList.add("hide");
+  $("mpOk").onclick = () => {
+    const v = document.querySelector('input[name="mprule"]:checked')?.value;
+    if (!v) return toast("Pick one option");
+    if (v === "none") { setShown("minPay", false); }
+    else if (v === "ca") {
+      const wage = num($("mpWage").value), mile = num($("mpMile").value);
+      if (!(wage > 0) || !(mile >= 0)) return toast("Check the numbers");
+      db.settings.minRule = { type: "ca", wage, mile }; setShown("minPay", true);
+    } else {
+      const rate = num($("mpRate").value), rateMile = num($("mpRateMile").value) || 0;
+      if (!(rate > 0)) return toast("Enter the $ per active hour");
+      db.settings.minRule = { type: "custom", rate, rateMile }; setShown("minPay", true);
+    }
+    $("mpModal").classList.add("hide"); renderToggles();
+  };
+  $("mpModal").classList.remove("hide");
+}
+// Rough estimate of this week's minimum pay top-up, per app
+function renderMinPay() {
+  const r = db.settings.minRule; if (!r) { $("minPay").innerHTML = ""; return; }
+  const mon = mondayOf(today()), sun = addDays(mon, 6);
+  const wk = db.shifts.filter(s => !isTopup(s) && (s.weekStart ? s.weekStart <= sun && s.weekEnd >= mon : s.date >= mon && s.date <= sun));
+  const per = { dd: { base: 0, act: 0, miss: 0 }, ue: { base: 0, act: 0, miss: 0 } };
+  wk.forEach(s => {
+    const parts = s.split ? [["dd", s.split.dd], ["ue", s.split.ue]] : s.app !== "both" ? [[s.app, s]] : [];
+    parts.forEach(([a, p]) => { if (!(p.pay > 0)) return; per[a].base += p.pay - (p.tips || 0); if (p.active > 0) per[a].act += p.active; else per[a].miss++; }); // tips don't count toward the guarantee
+  });
+  const mph = estMph(), hourRate = r.type === "ca" ? 1.2 * r.wage : r.rate, mileRate = r.type === "ca" ? r.mile : r.rateMile;
+  const rows = Object.entries(per).filter(([, x]) => x.act > 0).map(([a, x]) => {
+    const miles = x.act * mph, floor = x.act * hourRate + miles * mileRate, est = Math.max(0, floor - x.base);
+    return `<tr><td><span class="tag ${a}">${APP[a]}</span></td><td>${money(x.base)}</td><td>${money(floor)}</td><td><b>${est > 0.004 ? money(est) : "none"}</b></td></tr>`;
+  });
+  $("minPay").innerHTML = rows.length ? `<table><tr><th>App</th><th>Pay (no tips)</th><th>Minimum</th><th>Est. top-up</th></tr>${rows.join("")}</table>
+    <p class="hint" style="margin:8px 0 0">Rough estimate for ${weekLabel(mon)}: ${money(hourRate)} per active hour + ${money(mileRate)} per mile, with engaged miles guessed as active time × ${mph} mi/hr. ${r.type === "ca" ? "Uber checks over 2 weeks, so its real top-up also depends on the other week. " : ""}The apps calculate the real amount, and it can differ.${per.dd.miss + per.ue.miss ? " Some entries this week have no active time, so they're left out." : ""}</p>`
+    : `<p class="hint" style="margin:0">No shifts with active time logged this week yet.</p>`;
+}
 function renderStats() {
   const list = db.shifts.filter(inRange), t = sum(list);
   $("safeLabel").textContent = `Earnings after gas${db.settings.wear ? " & car wear" : ""}`;
   $("safe").textContent = money(t.net);
   $("realHourly").textContent = t.hours ? `${money(t.net / t.hours)}/hr after gas vs ${money(t.pay / t.hours)}/hr before gas, counting all dash/online time (top-ups included)` : "No shifts in this range yet.";
-  $("statGrid").innerHTML = [
-    [money(t.pay), "total earnings"], [t.hours.toFixed(1) + " h", `${t.n} shift${t.n === 1 ? "" : "s"}`],
-    [t.miles.toFixed(0) + " mi", "miles driven"], [money(t.gas + t.wear), "gas" + (db.settings.wear ? " + wear" : "")],
-    [money(t.tips), "tips"], [t.miles ? money(t.pay / t.miles) + "/mi" : "—", "earnings per mile"],
-  ].map(([b, s]) => `<div class="stat"><b>${b}</b><small>${s}</small></div>`).join("");
+  const grid = [
+    ["total", money(t.pay), "total earnings"], ["hours", t.hours.toFixed(1) + " h", `${t.n} shift${t.n === 1 ? "" : "s"}`],
+    ["miles", t.miles.toFixed(0) + " mi", "miles driven"], ["gas", money(t.gas + t.wear), "gas" + (db.settings.wear ? " + wear" : "")],
+    ["tips", money(t.tips), "tips"], ["perMile", t.miles ? money(t.pay / t.miles) + "/mi" : "—", "earnings per mile"],
+  ];
   // Per-app comparison using each app's own active time (works for "Both" shifts too).
   // Gas for each day (or week) is split between the apps by their active time.
   const per = { dd: { pay: 0, act: 0, cost: 0 }, ue: { pay: 0, act: 0, cost: 0 } }, st = db.settings;
@@ -802,7 +893,18 @@ function renderStats() {
   // Downtime: only from days/weeks where every entry has active time, so missing data doesn't show up as waiting
   const full = groupsOf(list).filter(g => g.allAct && g.hours > 0);
   const fH = full.reduce((a, g) => a + g.hours, 0), fA = full.reduce((a, g) => a + Math.min(g.act, g.hours), 0);
-  if (actH > 0) $("statGrid").insertAdjacentHTML("beforeend", [[actH.toFixed(1) + " h", "active time (on deliveries)"], [money((per.dd.pay + per.ue.pay) / actH), "per active hour"], ...(fH > fA ? [[fH - fA < 1 ? Math.round((fH - fA) * 60) + " min" : (fH - fA).toFixed(1) + " h", "downtime (waiting between orders)"], [Math.round(fA / fH * 100) + "%", "of your time on a delivery"]] : [])].map(([b, x]) => `<div class="stat"><b>${b}</b><small>${x}</small></div>`).join(""));
+  if (actH > 0) grid.push(["active", actH.toFixed(1) + " h", "active time (on deliveries)"], ["perActive", money((per.dd.pay + per.ue.pay) / actH), "per active hour"]);
+  if (fH > fA) grid.push(["downtime", fH - fA < 1 ? Math.round((fH - fA) * 60) + " min" : (fH - fA).toFixed(1) + " h", "downtime (waiting between orders)"], ["onDelivery", Math.round(fA / fH * 100) + "%", "of your time on a delivery"]);
+  const g = grid.filter(([k]) => shown(k));
+  // Stats built on estimated miles get a small "estimated" chip
+  const estMiles = list.some(x => !isTopup(x) && x.est), chip = '<span class="tag est" style="font-size:10.5px;margin-left:4px">estimated</span>';
+  const estKeys = estMiles ? ["miles", "gas", "perMile"] : [];
+  $("statGrid").innerHTML = g.map(([k, b, x]) => `<div class="stat"><b>${b}</b><small>${x}${estKeys.includes(k) ? chip : ""}</small></div>`).join("");
+  $("safeLabel").innerHTML = `Earnings after gas${db.settings.wear ? " &amp; car wear" : ""}${estMiles ? chip : ""}`;
+  // Show or hide whole cards
+  [["cardHead", "head"], ["cardApps", "apps"], ["cardWeeks", "weeks"], ["cardDays", "days"], ["cardMinPay", "minPay"]].forEach(([id, k]) => $(id).classList.toggle("hide", !shown(k) || (k === "minPay" && !db.settings.minRule)));
+  $("cardGrid").classList.toggle("hide", !g.length);
+  if (shown("minPay") && db.settings.minRule) renderMinPay();
   $("appTable").innerHTML = rows.length ? `<table><tr><th>App</th><th>Earned</th><th>Active hrs</th><th>$/active hr</th><th>After gas</th></tr>${rows.map(([a, x]) => `<tr><td><span class="tag ${a}">${APP[a]}</span></td><td>${money(x.pay)}</td><td>${x.act.toFixed(1)}</td><td>${money(x.pay / x.act)}</td><td><b>${money((x.pay - x.cost) / x.act)}</b></td></tr>`).join("")}</table><p class="hint" style="margin:8px 0 0">Per <b>active</b> hour (time on deliveries), so it's higher than the all-time hourly above. Gas is split between apps by active time.${db.shifts.some(isTopup) ? " Minimum pay top-ups (like Prop 22) are spread over the shifts they cover." : ""}${list.some(x => isTopup(x) && ALLOC.left[x.id] > 0) ? ` ${money(list.filter(isTopup).reduce((t, x) => t + (ALLOC.left[x.id] || 0), 0))} in top-ups covers days you haven't logged, so it's only in your totals.` : ""}</p>` : `<p class="hint" style="margin:0">Add active minutes from each app (screenshots fill them in) to compare apps.</p>`;
   // Week by week (each day's entries add into its week)
   const wks = groupWeeks(list).slice(0, 12);
