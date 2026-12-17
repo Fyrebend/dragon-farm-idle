@@ -49,6 +49,16 @@ nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:#101418;borde
 nav button{flex:1;background:none;border:0;color:var(--mut);padding:10px 4px}
 nav button.on{color:var(--c);background:none}
 .hide{display:none}
+#sheet{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;z-index:20}
+#sheet.hide{display:none}
+.sheetBox{background:var(--card);width:100%;max-width:640px;max-height:85vh;display:flex;flex-direction:column;border-radius:18px 18px 0 0;padding:16px 16px max(16px,env(safe-area-inset-bottom))}
+#sheetRows{overflow-y:auto;margin:6px 0 10px;border-top:1px solid var(--line)}
+.srow{display:grid;grid-template-columns:26px 34px 1fr auto;align-items:center;gap:8px;padding:9px 2px;border-bottom:1px solid var(--line);cursor:pointer;font-size:15px}
+.srow .chk{width:20px;height:20px;border-radius:6px;border:2px solid var(--c);display:grid;place-items:center;font-size:13px;color:#06261b}
+.srow.on .chk{background:var(--c)}
+.srow:not(.on){opacity:.45}
+.srow .amt{text-align:right;font-weight:700}
+.srow .sub{color:var(--mut);font-size:12.5px}
 .toast{position:fixed;left:50%;bottom:86px;transform:translateX(-50%);background:var(--c);color:#06261b;font-weight:700;padding:8px 16px;border-radius:999px;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.show{opacity:1}
 </style>
@@ -178,6 +188,14 @@ nav button.on{color:var(--c);background:none}
   <button data-tab="settings">Settings</button>
 </nav>
 <div class="toast" id="toast"></div>
+<!-- Review sheet for saving several screenshots at once -->
+<div id="sheet" class="hide"><div class="sheetBox">
+  <h2 id="sheetTitle" style="margin:0"></h2>
+  <div class="hint" id="sheetSub" style="margin:4px 0 0"></div>
+  <div id="sheetRows"></div>
+  <div class="hint" id="sheetNote" style="margin:0 0 10px">Tap a row to leave it out. Miles are estimated from hours.</div>
+  <div class="seg" style="margin:0"><button id="sheetCancel">Cancel</button><button id="sheetOk" class="on">Save</button></div>
+</div></div>
 
 <script>
 // ---------- Storage (saved in this browser only) ----------
@@ -478,29 +496,62 @@ function combineDashes(g) {
   const add = (k, d) => g.some(x => x[k] != null) ? +g.reduce((a, x) => a + (x[k] || 0), 0).toFixed(d) : null;
   return { ...g[0], pay: add("pay", 2), tips: add("tips", 2), hours: add("hours", 4), active: add("active", 4), miles: add("miles", 1), prop22: add("prop22", 2), tipWord: g.every(x => x.tipWord), dashes: g.length };
 }
-function batchSave(shots, msg, warn) {
-  const list = shots.map(x => `• ${APP[x.app] || "?"} ${x.week ? "week " + x.week : x.date}: ${x.pay != null ? money(x.pay) : "no total"}${x.hours ? ", " + (+x.hours.toFixed(2)) + " h" : ""}${x.dashes > 1 ? ` (${x.dashes} dashes added together)` : ""}${x.prop22 != null ? ` (incl. ${money(x.prop22)} Prop 22 top-up, saved separately)` : ""}`).join("\n");
-  if (!confirm(`These screenshots are from ${shots.length} different days/weeks. Save each as its own entry?\n\n${list}\n\nMiles will be estimated from hours.`)) { msg("Not saved. Pick screenshots from one shift to fill in the form instead."); return; }
+// Short labels for the review sheet: "Dec 15", "Dec 7–13", "Nov 30–Dec 6"
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const shortDate = iso => iso ? `${MON[+iso.slice(5, 7) - 1]} ${+iso.slice(8, 10)}` : "?";
+function shortWhen(x) {
+  if (!x.weekStart) return shortDate(x.date);
+  const a = shortDate(x.weekStart), b = shortDate(x.weekEnd);
+  return a.split(" ")[0] === b.split(" ")[0] ? `${a}–${b.split(" ")[1]}` : `${a}–${b}`;
+}
+// Show the entries as a compact checklist; resolves to the ones kept, or null if cancelled
+function reviewSheet(shots) {
+  return new Promise(done => {
+    const keep = shots.map(() => true), ok = x => x.pay != null && x.app && (x.hours > 0 || x.prop22 != null);
+    const draw = () => {
+      const kept = shots.filter((x, i) => keep[i] && ok(x));
+      const total = kept.reduce((a, x) => a + (x.pay || 0), 0), hrs = kept.reduce((a, x) => a + (x.hours || 0), 0);
+      $("sheetTitle").textContent = `Save ${kept.length} entr${kept.length === 1 ? "y" : "ies"}?`;
+      $("sheetSub").textContent = `${money(total)} · ${hrs.toFixed(1)} h total`;
+      $("sheetOk").disabled = !kept.length;
+      $("sheetRows").innerHTML = shots.map((x, i) => {
+        const extras = [x.weekStart ? "week" : "", x.dashes > 1 ? `${x.dashes} dashes` : "", x.prop22 != null ? `Prop 22 ${money(x.prop22)}` : "", !ok(x) ? "can't read, skipped" : ""].filter(Boolean).join(" · ");
+        return `<div class="srow ${keep[i] && ok(x) ? "on" : ""}" data-i="${i}"><span class="chk">${keep[i] && ok(x) ? "✓" : ""}</span><span class="tag ${x.app || "both"}" style="margin:0">${x.app === "dd" ? "DD" : x.app === "ue" ? "UE" : "?"}</span>
+          <span>${shortWhen(x)}${extras ? `<div class="sub">${extras}</div>` : ""}</span><span class="amt">${x.pay != null ? money(x.pay) : "—"}<div class="sub" style="font-weight:400">${x.hours > 0 ? (+x.hours.toFixed(1)) + " h" : ""}</div></span></div>`;
+      }).join("");
+      $("sheetRows").querySelectorAll(".srow").forEach(r => r.onclick = () => { const i = +r.dataset.i; if (ok(shots[i])) { keep[i] = !keep[i]; draw(); } });
+    };
+    const close = v => { $("sheet").classList.add("hide"); done(v); };
+    $("sheetCancel").onclick = () => close(null);
+    $("sheetOk").onclick = () => close(shots.filter((x, i) => keep[i] && ok(x)));
+    draw(); $("sheet").classList.remove("hide");
+  });
+}
+async function batchSave(shots, msg, warn) {
+  msg("Check the list, then tap Save.");
+  shots = await reviewSheet(shots);
+  if (!shots) { msg("Not saved."); return; }
   const key = s => [s.date, s.app, s.pay.toFixed(2), s.hours].join("|"), have = new Set(db.shifts.map(key));
-  let saved = 0; const problems = [];
+  let saved = 0, tops = 0; const problems = [];
   shots.forEach((x, i) => {
-    const label = `${APP[x.app] || "Screenshot"} ${x.week || x.date}`;
+    const label = `${x.app === "dd" ? "DD" : x.app === "ue" ? "UE" : "?"} ${shortWhen(x)}`;
     if (x.prop22 != null) {
-      if (addTopup(makeTopup(x.date, x.prop22, i, x.app || "ue", x.app === "dd" && x.weekStart ? [x.weekStart, x.weekEnd] : null))) saved++; else problems.push(`${label}: Prop 22 top-up already logged, skipped.`);
+      if (addTopup(makeTopup(x.date, x.prop22, i, x.app || "ue", x.app === "dd" && x.weekStart ? [x.weekStart, x.weekEnd] : null))) tops++; else problems.push(`${label}: top-up already logged`);
       x.pay = x.pay != null ? +(x.pay - x.prop22).toFixed(2) : 0;
       if (x.pay < 0.01) return; // nothing else on that day
     }
-    if (x.pay == null || !(x.hours > 0) || !x.app) { problems.push(`${label}: couldn't read the ${x.pay == null ? "total" : !x.app ? "app" : "time"}, so it was skipped. Add it by hand.`); return; }
+    if (x.pay == null || !(x.hours > 0) || !x.app) { problems.push(`${label}: couldn't read it, add by hand`); return; }
     const miles = Math.round(x.hours * estMph() * 10) / 10;
     const s = { id: Date.now().toString(36) + i.toString(36), date: x.date, app: x.app, hours: +x.hours.toFixed(2), pay: x.pay, tips: x.tips, active: x.active, split: null, miles, odoStart: null, odoEnd: null, est: true, week: x.week, weekStart: x.weekStart, weekEnd: x.weekEnd };
-    if (have.has(key(s))) { problems.push(`${label}: already logged, skipped.`); return; }
-    const clash = overlaps(s); if (clash.length) { problems.push(`${label}: overlaps ${clash.map(o => o.week ? "week " + o.week : o.date).join(", ")} already logged, so it was skipped to avoid counting it twice${x.prop22 != null ? ` (its ${money(x.prop22)} pay adjustment was still saved and spread over those days)` : ""}.`); return; }
-    if (!x.tipWord || x.tips == null) problems.push(`${label}: saved, but no tips were readable. Edit it in History if it had tips.`);
+    if (have.has(key(s))) { problems.push(`${label}: already logged`); return; }
+    const clash = overlaps(s); if (clash.length) { problems.push(`${label}: days in that week already logged, so the week was skipped${x.prop22 != null ? " (its Prop 22 adjustment was still added to those days)" : ""}`); return; }
+    if (!x.tipWord || x.tips == null) problems.push(`${label}: saved, but no tips found`);
     have.add(key(s)); db.shifts.push(s); saved++;
   });
   save(); renderLast();
-  msg(`Saved ${saved} entr${saved === 1 ? "y" : "ies"}. Check them in History.`);
-  warn.innerHTML = problems.map(w => `<div>⚠️ ${w}</div>`).join('<div style="height:6px"></div>'); warn.classList.toggle("hide", !problems.length);
+  msg(`Saved ${saved} shift${saved === 1 ? "" : "s"}${tops ? ` and ${tops} Prop 22 top-up${tops === 1 ? "" : "s"}` : ""}. They're in History.`);
+  warn.innerHTML = problems.length ? `<div style="margin-bottom:4px"><b>Notes</b></div>` + problems.map(w => `<div>• ${w}</div>`).join("") : "";
+  warn.classList.toggle("hide", !problems.length);
 }
 // Screenshots from both apps (or one app while "Both" is picked): fill each app's own boxes
 function fillSplit(d, u, hasD, hasU, msg, warn) {
