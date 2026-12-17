@@ -373,7 +373,7 @@ function overlaps(s) {
 }
 
 // Shown at the bottom of Settings so you can tell the newest version loaded. Update with every change.
-const LATEST_UPDATE = "Dec 16: the full odometer photo only opens by itself on your first odometer photo; after that it shows your remembered spot.";
+const LATEST_UPDATE = "Dec 16: odometer photos always start zoomed in on a best guess; tap Wrong spot to pick it on the full photo.";
 $("latestUpdate").textContent = LATEST_UPDATE;
 
 // ---------- Tabs ----------
@@ -1000,18 +1000,13 @@ function askOdoNumbers(odos) {
           }
         }
         if (!o.guessed && o.value != null && !ok(o.value)) o.value = null; // same check for the general reader
-        // Only open the full photo on its own when there's nothing to go on yet (first odometer photo). Otherwise show the
-        // remembered spot: a blank number there usually just means some digits aren't learned yet, and "Wrong spot?" is right there.
-        o.unsure = g == null && !o.hint && !o.tap && !(db.odoSpots?.length || db.settings.odoCrop);
         if (g != null) { o.value = g; o.guessed = true; }
         drawCrop(o);
       }
       $("oaNum").value = o.value ?? "";
       $("oaGuess").textContent = o.guessed ? "Check this number against the photo." : "";
       $("odoAsk").classList.remove("hide");
-      // Not sure where the odometer is in this photo: show the whole photo to tap, instead of zooming in on a guess
-      if (o.unsure) { $("oaMove").click(); $("oaFullHint").textContent = "Tap the odometer number on the photo."; }
-      else { $("oaFullHint").textContent = "Tap the odometer number."; setTimeout(() => $("oaNum").focus(), 50); }
+      setTimeout(() => $("oaNum").focus(), 50); // always the zoomed-in guess; "Wrong spot?" opens the full photo if needed
     };
     $("oaMove").onclick = () => {
       const o = list[i], cv = $("oaFull"), sc = Math.min(1, 900 / o.img.width);
