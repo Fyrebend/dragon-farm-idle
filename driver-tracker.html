@@ -153,13 +153,13 @@ nav button.on{color:var(--c);background:none}
     <button data-r="year">This year</button>
     <button data-r="all">All</button>
   </div>
-  <label class="card tog hide" id="incEstWrap" style="padding:14px;border:1px solid var(--line)"><span>Include this week's estimated minimum pay top-up<br><small style="color:var(--mut)">Adds the estimate to this week's numbers until the real one is logged.</small></span><input type="checkbox" id="incEst"></label>
+  <label class="card tog hide" id="incEstWrap" style="padding:14px;border:1px solid var(--line)"><span>Add estimated top-up<br><small style="color:var(--mut)">Until the real one is logged</small></span><input type="checkbox" id="incEst"></label>
   <div class="card" id="cardHead">
     <small style="color:var(--mut)" id="safeLabel">After costs</small>
     <div class="big" id="safe">$0.00</div>
     <div style="color:var(--mut);font-size:14px" id="realHourly"></div>
   </div>
-  <div class="card" id="cardGrid"><div class="stats" id="statGrid"></div></div>
+  <div class="card" id="cardGrid"><div class="stats" id="statGrid"></div><p class="hint" style="margin:10px 0 0">Per hour = all dash/online time. Active = time on deliveries. Downtime = waiting between orders.</p></div>
   <div class="card" id="cardMinPay"><h2>Minimum pay top-up · this week <span class="tag est" style="vertical-align:middle">estimated</span></h2><div id="minPay"></div></div>
   <div class="card" id="cardApps"><h2>Which app pays you better? <span class="tag est hide" id="appsEst" style="vertical-align:middle">estimated</span></h2><div id="appTable"></div></div>
   <div class="card" id="cardWeeks"><h2>By week</h2><div id="weekTable"></div></div>
@@ -890,12 +890,12 @@ function renderStats() {
   if (estOn) { t.pay += est.total; t.net += est.total; }
   $("safeLabel").textContent = `Earnings after gas${db.settings.wear ? " & car wear" : ""}`;
   $("safe").textContent = money(t.net);
-  $("realHourly").textContent = t.hours ? `${money(t.net / t.hours)}/hr after gas vs ${money(t.pay / t.hours)}/hr before gas, counting all dash/online time (top-ups included)` : "No shifts in this range yet.";
+  $("realHourly").textContent = t.hours ? `${money(t.net / t.hours)}/hr after gas · ${money(t.pay / t.hours)}/hr before` : "No shifts in this range yet.";
   const grid = [
-    ["total", money(t.pay), "total earnings"], ["hours", t.hours.toFixed(1) + " h", `${t.n} shift${t.n === 1 ? "" : "s"}`],
-    ["miles", t.miles.toFixed(0) + " mi", "miles driven"], ["gas", money(t.gas + t.wear), "gas" + (db.settings.wear ? " + wear" : "")],
-    ["tips", money(t.tips), "tips"], ["perMile", t.miles ? money(t.pay / t.miles) + "/mi" : "—", "earnings per mile"],
-    ["perTotal", t.hours ? money(t.pay / t.hours) : "—", "per total hour (all dash/online time)"],
+    ["total", money(t.pay), "earned"], ["hours", t.hours.toFixed(1) + " h", `${t.n} shift${t.n === 1 ? "" : "s"}`],
+    ["miles", t.miles.toFixed(0) + " mi", "miles"], ["gas", money(t.gas + t.wear), "gas" + (db.settings.wear ? " + wear" : "")],
+    ["tips", money(t.tips), "tips"], ["perMile", t.miles ? money(t.pay / t.miles) + "/mi" : "—", "per mile"],
+    ["perTotal", t.hours ? money(t.pay / t.hours) : "—", "per hour"],
   ];
   // Per-app comparison using each app's own active time (works for "Both" shifts too).
   // Gas for each day (or week) is split between the apps by their active time.
@@ -920,21 +920,21 @@ function renderStats() {
   // Downtime: only from days/weeks where every entry has active time, so missing data doesn't show up as waiting
   const full = groupsOf(list).filter(g => g.allAct && g.hours > 0);
   const fH = full.reduce((a, g) => a + g.hours, 0), fA = full.reduce((a, g) => a + Math.min(g.act, g.hours), 0);
-  if (actH > 0) grid.push(["active", actH.toFixed(1) + " h", "active time (on deliveries)"], ["perActive", money((per.dd.pay + per.ue.pay) / actH), "per active hour"]);
-  if (fH > fA) grid.push(["downtime", fH - fA < 1 ? Math.round((fH - fA) * 60) + " min" : (fH - fA).toFixed(1) + " h", "downtime (waiting between orders)"], ["onDelivery", Math.round(fA / fH * 100) + "%", "of your time on a delivery"]);
+  if (actH > 0) grid.push(["active", actH.toFixed(1) + " h", "active"], ["perActive", money((per.dd.pay + per.ue.pay) / actH), "per active hr"]);
+  if (fH > fA) grid.push(["downtime", fH - fA < 1 ? Math.round((fH - fA) * 60) + " min" : (fH - fA).toFixed(1) + " h", "downtime"], ["onDelivery", Math.round(fA / fH * 100) + "%", "on deliveries"]);
   const g = grid.filter(([k]) => shown(k));
   // Stats built on estimated miles get a small "estimated" chip
   const estMiles = list.some(x => !isTopup(x) && x.est), chip = '<span class="tag est" style="font-size:10.5px;margin-left:4px">estimated</span>';
   const estKeys = [...(estMiles ? ["miles", "gas", "perMile"] : []), ...(estOn ? ["total", "perTotal", "perActive", "perMile"] : [])];
   $("statGrid").innerHTML = g.map(([k, b, x]) => `<div class="stat"><b>${b}</b><small>${x}${estKeys.includes(k) ? chip : ""}</small></div>`).join("");
   $("safeLabel").innerHTML = `Earnings after gas${db.settings.wear ? " &amp; car wear" : ""}${estMiles || estOn ? chip : ""}`;
-  if (estOn) $("realHourly").textContent += ` · includes ${money(est.total)} estimated top-up`;
+  if (estOn) $("realHourly").textContent += ` · incl. ${money(est.total)} est. top-up`;
   // Show or hide whole cards
   [["cardHead", "head"], ["cardApps", "apps"], ["cardWeeks", "weeks"], ["cardDays", "days"], ["cardMinPay", "minPay"]].forEach(([id, k]) => $(id).classList.toggle("hide", !shown(k) || (k === "minPay" && !db.settings.minRule)));
   $("cardGrid").classList.toggle("hide", !g.length);
   if (shown("minPay") && db.settings.minRule) renderMinPay();
   $("appsEst").classList.toggle("hide", !estOn);
-  $("appTable").innerHTML = rows.length ? `<table><tr><th>App</th><th>Earned</th><th>Active hrs</th><th>$/active hr</th><th>After gas</th></tr>${rows.map(([a, x]) => `<tr><td><span class="tag ${a}">${APP[a]}</span></td><td>${money(x.pay)}</td><td>${x.act.toFixed(1)}</td><td>${money(x.pay / x.act)}</td><td><b>${money((x.pay - x.cost) / x.act)}</b></td></tr>`).join("")}</table><p class="hint" style="margin:8px 0 0">Per <b>active</b> hour (time on deliveries), so it's higher than the all-time hourly above. Gas is split between apps by active time.${db.shifts.some(isTopup) ? " Minimum pay top-ups (like Prop 22) are spread over the shifts they cover." : ""}${list.some(x => isTopup(x) && ALLOC.left[x.id] > 0) ? ` ${money(list.filter(isTopup).reduce((t, x) => t + (ALLOC.left[x.id] || 0), 0))} in top-ups covers days you haven't logged, so it's only in your totals.` : ""}</p>` : `<p class="hint" style="margin:0">Add active minutes from each app (screenshots fill them in) to compare apps.</p>`;
+  $("appTable").innerHTML = rows.length ? `<table><tr><th>App</th><th>Earned</th><th>Active hrs</th><th>$/active hr</th><th>After gas</th></tr>${rows.map(([a, x]) => `<tr><td><span class="tag ${a}">${APP[a]}</span></td><td>${money(x.pay)}</td><td>${x.act.toFixed(1)}</td><td>${money(x.pay / x.act)}</td><td><b>${money((x.pay - x.cost) / x.act)}</b></td></tr>`).join("")}</table><p class="hint" style="margin:8px 0 0">Per active hour, so it's higher than per hour. Gas is split by active time.${db.shifts.some(isTopup) ? " Top-ups are spread over the shifts they cover." : ""}${list.some(x => isTopup(x) && ALLOC.left[x.id] > 0) ? ` ${money(list.filter(isTopup).reduce((t, x) => t + (ALLOC.left[x.id] || 0), 0))} in top-ups is for days not logged yet.` : ""}</p>` : `<p class="hint" style="margin:0">Add active minutes from each app (screenshots fill them in) to compare apps.</p>`;
   // Week by week (each day's entries add into its week)
   const wks = groupWeeks(list).slice(0, 12);
   $("weekTable").innerHTML = wks.length ? `<table><tr><th>Week</th><th>Earned</th><th>Hrs</th><th>After gas $/hr</th></tr>${wks.map(([mon, items]) => { const x = sum(items); return `<tr><td>${weekLabel(mon)}</td><td>${money(x.pay)}</td><td>${x.hours.toFixed(1)}</td><td><b>${x.hours ? money(x.net / x.hours) : "—"}</b></td></tr>`; }).join("")}</table>${groupWeeks(list).length > 12 ? '<p class="hint" style="margin:8px 0 0">Showing the 12 most recent weeks.</p>' : ""}` : `<p class="hint" style="margin:0">No shifts yet.</p>`;
