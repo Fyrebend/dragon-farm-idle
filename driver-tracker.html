@@ -191,7 +191,6 @@ nav button.on{color:var(--c);background:none}
     <label class="tog hide" id="incEstWrap" style="border-top:1px solid var(--line);margin-top:10px;padding-top:12px;border-bottom:0"><span>Add it to my stats<br><small style="color:var(--mut)">Counts in any view that includes this week, until the real top-up is logged</small></span><input type="checkbox" id="incEst"></label></div>
   <div class="card" id="cardApps"><h2>Which app pays you better? <span class="tag est hide" id="appsEst" style="vertical-align:middle">estimated</span></h2><div id="appTable"></div></div>
   <div class="card" id="cardWeeks"><h2>By week</h2><div id="weekTable"></div></div>
-  <div class="card" id="cardDays"><h2>By time of week</h2><div id="dayTable"></div></div>
   <p class="hint" style="text-align:center">Choose which stats show, and what each means, in Settings.</p>
 </section>
 
@@ -373,7 +372,7 @@ function overlaps(s) {
 }
 
 // Shown at the bottom of Settings so you can tell the newest version loaded. Update with every change.
-const LATEST_UPDATE = "Dec 16: odometer photos always start zoomed in on a best guess; tap Wrong spot to pick it on the full photo.";
+const LATEST_UPDATE = "Dec 16: removed the weekday vs weekend card from Stats.";
 $("latestUpdate").textContent = LATEST_UPDATE;
 
 // ---------- Tabs ----------
@@ -1223,7 +1222,6 @@ const STATS = [ // [key, name, what it means]
   ["minPay", "Est. minimum pay top-up", "A rough guess at this week's guarantee top-up"],
   ["apps", "Which app pays better", "Each app's pay per active hour, before and after gas"],
   ["weeks", "By week", "Earnings and hourly for each week"],
-  ["days", "By time of week", "Weekdays vs. weekends"],
 ];
 const shown = k => (db.settings.show || {})[k] ?? (k !== "minPay");
 function setShown(k, v) { db.settings.show = { ...(db.settings.show || {}), [k]: v }; save(); }
@@ -1348,7 +1346,7 @@ function renderStats() {
   $("safeLabel").innerHTML = `Earnings after gas${db.settings.wear ? " &amp; car wear" : ""}${estMiles || estOn ? chip : ""}`;
   if (estOn) $("realHourly").textContent += ` · incl. ${money(est.total)} est. top-up`;
   // Show or hide whole cards
-  [["cardHead", "head"], ["cardApps", "apps"], ["cardWeeks", "weeks"], ["cardDays", "days"], ["cardMinPay", "minPay"]].forEach(([id, k]) => $(id).classList.toggle("hide", !shown(k) || (k === "minPay" && !db.settings.minRule)));
+  [["cardHead", "head"], ["cardApps", "apps"], ["cardWeeks", "weeks"], ["cardMinPay", "minPay"]].forEach(([id, k]) => $(id).classList.toggle("hide", !shown(k) || (k === "minPay" && !db.settings.minRule)));
   $("cardGrid").classList.toggle("hide", !g.length);
   if (shown("minPay") && db.settings.minRule) renderMinPay();
   $("appsEst").classList.toggle("hide", !estOn);
@@ -1356,11 +1354,6 @@ function renderStats() {
   // Week by week (each day's entries add into its week)
   const wks = groupWeeks(list).slice(0, 12);
   $("weekTable").innerHTML = wks.length ? `<table><tr><th>Week</th><th>Earned</th><th>Hrs</th><th>After gas $/hr</th></tr>${wks.map(([mon, items]) => { const x = sum(items); return `<tr><td>${weekLabel(mon)}</td><td>${money(x.pay)}</td><td>${x.hours.toFixed(1)}</td><td><b>${x.hours ? money(x.net / x.hours) : "—"}</b></td></tr>`; }).join("")}</table>${groupWeeks(list).length > 12 ? '<p class="hint" style="margin:8px 0 0">Showing the 12 most recent weeks.</p>' : ""}` : `<p class="hint" style="margin:0">No shifts yet.</p>`;
-  // Weekday vs weekend
-  const isWknd = s => [0, 5, 6].includes(new Date(s.date + "T12:00").getDay());
-  const shiftsOnly = list.filter(s => !isTopup(s));
-  const groups = [["Mon–Thu", shiftsOnly.filter(s => !isWknd(s))], ["Fri–Sun", shiftsOnly.filter(isWknd)]].map(([n, l]) => [n, sum(l)]).filter(([, x]) => x.n);
-  $("dayTable").innerHTML = groups.length ? `<table><tr><th>Days</th><th>Shifts</th><th>After gas $/hr</th></tr>${groups.map(([n, x]) => `<tr><td>${n}</td><td>${x.n}</td><td><b>${money(x.net / x.hours)}</b></td></tr>`).join("")}</table>` : `<p class="hint" style="margin:0">No shifts yet.</p>`;
 }
 
 // ---------- History ----------
