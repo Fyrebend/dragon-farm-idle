@@ -451,11 +451,15 @@ function blueBar({ px, w, h }) {
 }
 function readShot(text, words, bar) {
   const lines = text.split(/\n/).map(l => l.trim()).filter(Boolean);
-  const out = { app: null, total: null, base: null, tips: null, hours: null, active: null, miles: null, tipWord: false, date: null, week: null, weekStart: null, weekEnd: null, prop22: null };
+  const out = { app: null, total: null, base: null, tips: null, hours: null, active: null, miles: null, tipWord: false, date: null, dateGuessed: false, week: null, weekStart: null, weekEnd: null, prop22: null };
   if (/dasher|doordash|dash time|dash summary/i.test(text)) out.app = "dd";
   else if (/uber|net fare|online/i.test(text)) out.app = "ue";
   const mon = "(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?\\s*(\\d{1,2})";
-  const range = text.match(new RegExp(mon + "\\s*[-–]\\s*0?" + mon, "i"));
+  let range = text.match(new RegExp(mon + "\\s*[-–]\\s*0?" + mon, "i"));
+  if (!range) { // end of the range misread (e.g. "Dec7-Decld"): keep the start, assume a 7-day week
+    const st = text.match(new RegExp(mon + "\\s*[-–]\\s*0?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)", "i"));
+    if (st) { const e = addDays(recentDate(MONTHS.indexOf(st[1].slice(0, 3).toLowerCase()), +st[2]), 6); range = [st[0], st[1], st[2], MONTHS[+e.slice(5, 7) - 1], +e.slice(8, 10)]; }
+  }
   if (range) {
     out.week = `${range[1]} ${range[2]} – ${range[3]} ${range[4]}`;
     // The start is in the past; the end can be later this week, so build it from the start's year
@@ -467,15 +471,26 @@ function readShot(text, words, bar) {
   const dates = [...text.matchAll(new RegExp("(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*,?\\s*" + mon, "gi"))]
     .map(m => recentDate(MONTHS.indexOf(m[1].slice(0, 3).toLowerCase()), +m[2])).sort();
   if (dates.length) out.date = dates[dates.length - 1];
-  else if (!range) { const one = text.match(new RegExp("\\b" + mon + "\\b", "i")); if (one) out.date = recentDate(MONTHS.indexOf(one[1].slice(0, 3).toLowerCase()), +one[2]); }
-  if (!out.date && bar && words) { // Uber: day number just under the blue bar
+  let oneRef = null; // a lone "Dec 7" near the top, used as a month reference for Uber's week strip
+  if (!dates.length && !range) { const one = text.match(new RegExp("\\b" + mon + "\\b", "i")) || text.match(new RegExp(mon, "i")); if (one) out.date = oneRef = recentDate(MONTHS.indexOf(one[1].slice(0, 3).toLowerCase()), +one[2]); }
+  if (bar && words && out.app !== "dd") { // Uber: the selected day is the number under the blue bar
     const nums = words.filter(wd => /^\d{1,2}$/.test(wd.text) && wd.bbox.y0 >= bar.y - 5 && wd.bbox.y0 < bar.y + 60);
     const near = nums.sort((a, b) => Math.abs((a.bbox.x0 + a.bbox.x1) / 2 - bar.x) - Math.abs((b.bbox.x0 + b.bbox.x1) / 2 - bar.x))[0];
     if (near && +near.text >= 1 && +near.text <= 31) {
-      const cx = (near.bbox.x0 + near.bbox.x1) / 2;
-      const wd = words.filter(w => /^(mon|tue|wed|thu|fri|sat|sun)/i.test(w.text) && w.bbox.y0 >= near.bbox.y1 - 2 && w.bbox.y0 < near.bbox.y1 + 40)
-        .sort((a, b) => Math.abs((a.bbox.x0 + a.bbox.x1) / 2 - cx) - Math.abs((b.bbox.x0 + b.bbox.x1) / 2 - cx))[0];
-      out.date = wd ? dayWithWeekday(+near.text, ["sun", "mon", "tue", "wed", "thu", "fri", "sat"].indexOf(wd.text.slice(0, 3).toLowerCase())) : dayOnly(+near.text);
+      const day = +near.text, cx = (near.bbox.x0 + near.bbox.x1) / 2;
+      const ref = out.weekStart || oneRef;
+      if (ref) { // the "Dec 7 - Dec 14" header is showing: it gives the month, and this is one day, not the week
+        const sm = +ref.slice(5, 7) - 1, sd = +ref.slice(8, 10);
+        let y = +ref.slice(0, 4), m = day >= sd ? sm : sm + 1; // a week can cross into the next month
+        if (m > 11) { m = 0; y++; }
+        out.date = `${y}-${String(m + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+        out.week = out.weekStart = out.weekEnd = null;
+      } else if (!out.date) { // no month on screen: use the weekday under the number ("21 Wed" → the latest Wednesday the 21st)
+        const wd = words.filter(w => /^(mon|tue|wed|thu|fri|sat|sun)/i.test(w.text) && w.bbox.y0 >= near.bbox.y1 - 2 && w.bbox.y0 < near.bbox.y1 + 40)
+          .sort((a, b) => Math.abs((a.bbox.x0 + a.bbox.x1) / 2 - cx) - Math.abs((b.bbox.x0 + b.bbox.x1) / 2 - cx))[0];
+        out.date = wd ? dayWithWeekday(day, ["sun", "mon", "tue", "wed", "thu", "fri", "sat"].indexOf(wd.text.slice(0, 3).toLowerCase())) : dayOnly(day);
+        out.dateGuessed = true;
+      }
     }
   }
   const valueNear = (i, f) => f(lines[i]) ?? (lines[i + 1] ? f(lines[i + 1]) : null);
@@ -530,11 +545,17 @@ function reviewSheet(shots) {
       $("sheetSub").textContent = `${money(total)} · ${hrs.toFixed(1)} h total`;
       $("sheetOk").disabled = !kept.length;
       $("sheetRows").innerHTML = shots.map((x, i) => {
-        const extras = [x.weekStart ? "week" : "", x.dashes > 1 ? `${x.dashes} dashes` : "", x.prop22 != null ? `min. pay top-up ${money(x.prop22)}` : "", !ok(x) ? `couldn't read the ${x.pay == null ? "total" : !x.app ? "app" : "time"}, skipped` : ""].filter(Boolean).join(" · ");
+        const extras = [x.weekStart ? "week" : "", x.dashes > 1 ? `${x.dashes} dashes` : "", x.dateGuessed ? "date guessed, tap date to change" : "", x.prop22 != null ? `min. pay top-up ${money(x.prop22)}` : "", !ok(x) ? `couldn't read the ${x.pay == null ? "total" : !x.app ? "app" : "time"}, skipped` : ""].filter(Boolean).join(" · ");
         return `<div class="srow ${keep[i] && ok(x) ? "on" : ""}" data-i="${i}"><span class="chk">${keep[i] && ok(x) ? "✓" : ""}</span><span class="tag ${x.app || "both"}" style="margin:0">${x.app === "dd" ? "DD" : x.app === "ue" ? "UE" : "?"}</span>
-          <span>${shortWhen(x)}${extras ? `<div class="sub">${extras}</div>` : ""}</span><span class="amt">${x.pay != null ? money(x.pay) : "—"}<div class="sub" style="font-weight:400">${x.hours > 0 ? (+x.hours.toFixed(1)) + " h" : ""}</div></span></div>`;
+          <span><span class="when" data-w="${i}" style="${x.dateGuessed ? "text-decoration:underline dotted;color:var(--warn)" : ""}">${shortWhen(x)}</span>${extras ? `<div class="sub">${extras}</div>` : ""}</span><span class="amt">${x.pay != null ? money(x.pay) : "—"}<div class="sub" style="font-weight:400">${x.hours > 0 ? (+x.hours.toFixed(1)) + " h" : ""}</div></span></div>`;
       }).join("");
       $("sheetRows").querySelectorAll(".srow").forEach(r => r.onclick = () => { const i = +r.dataset.i; if (ok(shots[i])) { keep[i] = !keep[i]; draw(); } });
+      $("sheetRows").querySelectorAll(".when").forEach(w => w.onclick = e => { // fix a date (single days only)
+        const x = shots[+w.dataset.w]; if (x.weekStart) return;
+        e.stopPropagation();
+        const v = prompt("Date for this entry (YYYY-MM-DD):", x.date || today());
+        if (v && /^\d{4}-\d{2}-\d{2}$/.test(v.trim())) { x.date = v.trim(); x.dateGuessed = false; draw(); }
+      });
     };
     const close = v => { $("sheet").classList.add("hide"); done(v); };
     $("sheetCancel").onclick = () => close(null);
@@ -608,7 +629,7 @@ $("shotFile").onchange = async e => {
       const { data } = await Tesseract.recognize(prep.gray, "eng");
       shots.push(readShot(data.text, data.words, blueBar(prep)));
     }
-    const merge = list => { const r = { app: null, pay: null, tips: null, hours: null, active: null, miles: null, tipWord: false, date: null, week: null, weekStart: null, weekEnd: null, prop22: null };
+    const merge = list => { const r = { app: null, pay: null, tips: null, hours: null, active: null, miles: null, tipWord: false, date: null, dateGuessed: false, week: null, weekStart: null, weekEnd: null, prop22: null };
       for (const one of list) for (const k of Object.keys(r)) if (r[k] == null || r[k] === false) r[k] = one[k] ?? r[k]; // first screenshot with a value wins
       return r; };
     // Same screenshot picked twice: keep one
@@ -658,6 +679,7 @@ $("shotFile").onchange = async e => {
     if (pendingTopup) warns.unshift(`Minimum pay top-up of ${money(pendingTopup.amount)} found. It's saved as its own entry when you tap Save and spread over the ${pendingTopup.covers ? "week" : "2 weeks"} it covers, so those shifts' hourly pay includes it.`);
     if (r.week) warns.unshift(`This screenshot covers a whole week (${r.week}). That's fine for past weeks: it's saved as one entry dated ${r.date || "today"}, with miles estimated from hours. For a recent shift, screenshot the single day instead.`);
     if (!r.date) warns.push("Couldn't find the date. Check the date box.");
+    else if (r.dateGuessed) warns.push("Date guessed from the weekday, since Uber's day view doesn't show the month. Check it, or screenshot with the week header (like “Dec 7 - Dec 14”) showing.");
     if (!r.tipWord) warns.unshift("⚠️ No tips found. The earnings breakdown may be collapsed. Open it up so the tips line shows, then take a new screenshot. Or type the tips yourself.");
     else if (r.tips == null) warns.unshift("⚠️ I saw a tips line but couldn't read the amount. Check the tips box.");
     if (r.pay == null) warns.unshift("⚠️ Couldn't find the total earnings. Type it in.");
