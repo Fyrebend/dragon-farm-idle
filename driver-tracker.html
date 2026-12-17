@@ -285,6 +285,9 @@ function addTopup(t) { // skip if the same top-up is already logged
 // Spread each top-up over that app's shifts in its period, by active time (or hours if there's none)
 let ALLOC = { extra: {}, left: {}, n: {}, at: {} };
 function allocate() {
+  // Estimated miles that weren't typed in follow the current miles-per-hour (setting or your real average)
+  const mph = estMph();
+  db.shifts.forEach(s => { if (!isTopup(s) && s.est && !s.milesTyped && s.hours > 0) s.miles = Math.round(s.hours * mph * 10) / 10; });
   const extra = {}, left = {}, n = {}, at = {}; // at: the latest shift date it was spread over (where History lists it)
   db.shifts.filter(isTopup).forEach(t => {
     const [c1, c2] = t.covers || [t.date, t.date];
@@ -421,7 +424,7 @@ $("saveBtn").onclick = () => {
     miles = num($("estMiles").value); est = true;
     if (!(miles >= 0)) return err("Enter a rough mileage.");
   }
-  const shift = { id: editingId || Date.now().toString(36), date: $("date").value || today(), app, hours, pay, tips: tips >= 0 ? tips : null, active: app !== "both" && num($("active").value) > 0 ? num($("active").value) / 60 : null, split, miles, odoStart, odoEnd, est, week: pendingWeek, weekStart: pendingRange?.[0] ?? null, weekEnd: pendingRange?.[1] ?? null };
+  const shift = { id: editingId || Date.now().toString(36), date: $("date").value || today(), app, hours, pay, tips: tips >= 0 ? tips : null, active: app !== "both" && num($("active").value) > 0 ? num($("active").value) / 60 : null, split, miles, odoStart, odoEnd, est, milesTyped: est && estTyped, week: pendingWeek, weekStart: pendingRange?.[0] ?? null, weekEnd: pendingRange?.[1] ?? null };
   const clash = overlaps(shift).filter(o => o.id !== editingId);
   if (clash.length && !confirm(`This overlaps ${clash.length} entr${clash.length === 1 ? "y" : "ies"} you already logged (${clash.map(o => o.week ? "week " + o.week : o.date).join(", ")}). A week entry and a day entry from the same week count that money twice. Save anyway?`)) return;
   if (editingId) db.shifts = db.shifts.map(s => s.id === editingId ? shift : s); else db.shifts.push(shift);
@@ -1189,7 +1192,7 @@ $("importFile").onchange = async e => {
     const os = c.os >= 0 ? num(r[c.os]) : NaN, oe = c.oe >= 0 ? num(r[c.oe]) : NaN;
     let miles = c.miles >= 0 ? num(r[c.miles]) : NaN;
     const hasOdo = os >= 0 && oe >= os, milesGiven = miles >= 0; if (!milesGiven) miles = hasOdo ? oe - os : 0;
-    const s = { id: Date.now().toString(36) + i.toString(36), date, app, hours, pay, tips: c.tips >= 0 && money2(r[c.tips]) >= 0 ? money2(r[c.tips]) : null, miles, odoStart: hasOdo ? os : null, odoEnd: hasOdo ? oe : null, est: c.est >= 0 ? /^y/i.test(r[c.est] || "") : !(hasOdo || milesGiven) };
+    const s = { id: Date.now().toString(36) + i.toString(36), date, app, hours, pay, tips: c.tips >= 0 && money2(r[c.tips]) >= 0 ? money2(r[c.tips]) : null, miles, odoStart: hasOdo ? os : null, odoEnd: hasOdo ? oe : null, est: c.est >= 0 ? /^y/i.test(r[c.est] || "") : !(hasOdo || milesGiven), milesTyped: milesGiven };
     if (app === "both" && c.dd >= 0 && c.ue >= 0) s.split = { dd: { pay: money2(r[c.dd]) || 0, tips: null }, ue: { pay: money2(r[c.ue]) || 0, tips: null } };
     if (have.has(key(s))) { skipped++; return; }
     have.add(key(s)); db.shifts.push(s); added++;
