@@ -101,7 +101,7 @@ nav button.on{color:var(--c);background:none}
 <body>
 <div class="wrap">
 <header><h1>Driver Tracker</h1><a href="index.html">← Prototypes</a></header>
-<div id="addBar" class="addbar"><button class="primary" id="addPhotos" style="flex:1;padding:12px">📷 Add photos</button><button id="addManual" style="flex:1">✏️ Add manually</button></div>
+<div id="addBar" class="addbar hide"><button class="primary" id="addPhotos" style="flex:1;padding:12px">📷 Add photos</button><button id="addManual" style="flex:1">✏️ Add manually</button></div>
 <div id="notice" class="hide" style="background:#f0c45a22;border:1px solid #f0c45a66;border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:14px"></div>
 
 <!-- LOG TAB: enter a shift -->
@@ -195,8 +195,17 @@ nav button.on{color:var(--c);background:none}
 <!-- HISTORY TAB: past shifts -->
 <section id="tab-history" class="hide">
   <div class="card"><h2>Weeks</h2><p class="hint" style="margin:-4px 0 6px">Tap a week to see its days and entries. $/hr is after gas.</p><div id="list"></div></div>
-  <button class="primary" id="exportBtn">Export CSV (for records or backup)</button>
-  <button class="primary" id="importBtn" style="margin-top:10px;background:#262d37;color:var(--ink)">Import CSV</button>
+  <div class="card"><h2>Export a spreadsheet</h2>
+    <p class="hint" style="margin:-4px 0 10px">One row per shift with hours, pay, tips, top-ups and miles, plus totals. Opens in Google Sheets or Excel. Also works as a backup you can import later.</p>
+    <select id="expRange" style="margin-bottom:10px">
+      <option value="week:0">This week</option><option value="week:-1">Last week</option>
+      <option value="month:0">This month</option><option value="month:-1">Last month</option>
+      <option value="year:0" selected>This year</option><option value="year:-1">Last year</option>
+      <option value="all:0">Everything</option>
+    </select>
+    <button class="primary" id="exportBtn">Export</button>
+  </div>
+  <button class="primary" id="importBtn" style="background:#262d37;color:var(--ink)">Import CSV</button>
   <input type="file" id="importFile" accept=".csv,text/csv" class="hide">
   <p class="hint" style="margin-top:8px">Import a file exported from this app, or your own spreadsheet saved as CSV with columns named Date, App, Hours, Earnings and Miles (Tips is optional). Shifts already in the app are skipped.</p>
 </section>
@@ -365,7 +374,7 @@ function showTab(name) {
   if (name === "stats") renderStats();
   if (name === "history") renderList();
   if (name === "settings") { fillSettings(); renderToggles(); }
-  $("addBar").classList.toggle("hide", name === "settings");
+  $("addBar").classList.toggle("hide", name !== "history"); // adding and fixing shifts lives in History; Stats is just for looking
   window.scrollTo(0, 0);
 }
 
@@ -1077,11 +1086,12 @@ $("shotFile").onchange = async e => {
 // ---------- Stats ----------
 // Time period: Week / Month / Year / All, with ‹ › to step back and forward. off = 0 is the current one, -1 the one before, etc.
 let range = "week", off = 0;
+window.statRange = () => range; window.statOff = () => off;
 document.querySelectorAll("#rangeSeg button").forEach(b => b.onclick = () => { range = b.dataset.r; off = 0; segPick("rangeSeg", "r", range); renderStats(); });
 $("perPrev").onclick = () => { off--; renderStats(); };
 $("perNext").onclick = () => { if (off < 0) { off++; renderStats(); } };
 const pad2 = n => String(n).padStart(2, "0");
-function period() { // { from, to, label, sub } as ISO dates; null for All
+function period(range = window.statRange(), off = window.statOff()) { // { from, to, label, sub } as ISO dates; null for All
   if (range === "all") return null;
   const now = new Date();
   if (range === "week") {
@@ -1234,7 +1244,7 @@ function renderStats() {
   if (estOn) { t.pay += est.total; t.net += est.total; }
   $("safeLabel").textContent = `Earnings after gas${db.settings.wear ? " & car wear" : ""}`;
   $("safe").textContent = money(t.net);
-  $("realHourly").textContent = t.hours ? `${money(t.net / t.hours)}/hr after gas · ${money(t.pay / t.hours)}/hr before` : "No shifts in this period.";
+  $("realHourly").textContent = t.hours ? `${money(t.net / t.hours)}/hr after gas · ${money(t.pay / t.hours)}/hr before` : (db.shifts.length ? "No shifts in this period." : "No shifts yet. Add your first one in History.");
   const grid = [
     ["total", money(t.pay), "earned"], ["hours", t.hours.toFixed(1) + " h", `${t.n} shift${t.n === 1 ? "" : "s"}`],
     ["miles", t.miles.toFixed(0) + " mi", "miles"], ["gas", money(t.gas + t.wear), "gas" + (db.settings.wear ? " + wear" : "")],
@@ -1363,14 +1373,33 @@ function startEdit(id) {
   $("odoHint").textContent = "";
 }
 
-// CSV export: one row per shift, for your records or a spreadsheet
+// CSV export: one row per shift for the chosen period, then a totals row. Also readable by Import.
 $("exportBtn").onclick = () => {
-  const head = ["Date", "Type", "App", "Hours", "Earnings", "Tips", "DoorDash earnings", "Uber Eats earnings", "Miles", "Odometer start", "Odometer end", "Estimated miles", "Gas cost", "Car wear", "After gas & wear", "Top-up share", "Covers from", "Covers to"];
-  const rows = [...db.shifts].sort((a, b) => a.date.localeCompare(b.date)).map(s => { const c = calc(s); return [s.date, isTopup(s) ? "Minimum pay top-up" : "Shift", APP[s.app], s.hours, s.pay.toFixed(2), s.tips ?? "", s.split ? s.split.dd.pay.toFixed(2) : s.app === "dd" ? s.pay.toFixed(2) : "", s.split ? s.split.ue.pay.toFixed(2) : s.app === "ue" ? s.pay.toFixed(2) : "", s.miles, s.odoStart ?? "", s.odoEnd ?? "", s.est ? "yes" : "no", c.gas.toFixed(2), c.wear.toFixed(2), c.net.toFixed(2), isTopup(s) ? "" : extraOf(s).toFixed(2), s.covers?.[0] ?? "", s.covers?.[1] ?? ""]; });
-  const csv = [head, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+  const [r, o] = $("expRange").value.split(":"), p = period(r, +o);
+  const list = db.shifts.filter(x => { const d = statDate(x); return !p || (!!d && d >= p.from && d <= p.to); })
+    .sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+  if (!list.length) return toast("No shifts in that period");
+  const anySplit = list.some(x => x.split), anyOdo = list.some(x => x.odoStart != null), anyTop = list.some(isTopup), anyWeek = list.some(x => x.weekStart);
+  const src = x => isTopup(x) ? "" : x.odoStart != null ? "Odometer" : x.est && !x.milesTyped ? "Estimate" : "Typed in";
+  const act = x => x.split ? (x.split.dd.active || 0) + (x.split.ue.active || 0) : x.active || 0;
+  const cols = [ // [header, value for a row]
+    ["Date", x => x.date], ["Type", x => isTopup(x) ? "Minimum pay top-up" : "Shift"], ["App", x => APP[x.app]],
+    ...(anyWeek ? [["Week from", x => x.weekStart || ""], ["Week to", x => x.weekEnd || ""]] : []),
+    ["Hours", x => isTopup(x) ? "" : x.hours], ["Active hours", x => act(x) ? +act(x).toFixed(2) : ""],
+    ["Earnings", x => x.pay.toFixed(2)], ["Tips", x => x.tips ?? ""],
+    ...(anySplit ? [["DoorDash earnings", x => x.split ? x.split.dd.pay.toFixed(2) : ""], ["Uber Eats earnings", x => x.split ? x.split.ue.pay.toFixed(2) : ""]] : []),
+    ["Miles", x => isTopup(x) ? "" : x.miles], ["Miles from", src],
+    ...(anyOdo ? [["Odometer start", x => x.odoStart ?? ""], ["Odometer end", x => x.odoEnd ?? ""]] : []),
+    ...(anyTop ? [["Covers from", x => x.covers?.[0] ?? ""], ["Covers to", x => x.covers?.[1] ?? ""]] : []),
+  ];
+  const t = sum(list), totals = { "Date": "Total", "Hours": t.hours.toFixed(2), "Earnings": t.pay.toFixed(2), "Tips": t.tips.toFixed(2), "Miles": t.miles.toFixed(1) };
+  const rows = [cols.map(c => c[0]), ...list.map(x => cols.map(c => c[1](x))), cols.map(c => totals[c[0]] ?? "")];
+  if (overlapOn()) rows.push(["Note: totals count time and estimated miles once when DoorDash and Uber Eats overlap, the same as the Stats page."]);
+  const csv = rows.map(row => row.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-  a.download = `driver-shifts-${today()}.csv`; a.click(); URL.revokeObjectURL(a.href);
+  a.download = `driver-shifts-${(p ? p.label : "all").replace(/[^A-Za-z0-9]+/g, "-")}.csv`; a.click(); URL.revokeObjectURL(a.href);
+  toast(`Exported ${list.length} entr${list.length === 1 ? "y" : "ies"}`);
 };
 
 // CSV import: reads this app's export, or any CSV with Date / App / Hours / Earnings / Miles columns
@@ -1400,21 +1429,24 @@ $("importFile").onchange = async e => {
   if (rows.length < 2) return toast("That file has no shifts");
   const head = rows[0].map(h => h.trim().toLowerCase());
   const col = (...names) => head.findIndex(h => names.includes(h));
-  const c = { date: col("date"), app: col("app", "platform"), hours: col("hours", "hours worked"), pay: col("earnings", "pay", "total"), tips: col("tips"), miles: col("miles"), os: col("odometer start"), oe: col("odometer end"), est: col("estimated miles"), dd: col("doordash earnings"), ue: col("uber eats earnings"), type: col("type"), c1: col("covers from"), c2: col("covers to") };
+  const c = { date: col("date"), app: col("app", "platform"), hours: col("hours", "hours worked"), pay: col("earnings", "pay", "total"), tips: col("tips"), miles: col("miles"), os: col("odometer start"), oe: col("odometer end"), est: col("estimated miles"), dd: col("doordash earnings"), ue: col("uber eats earnings"), type: col("type"), c1: col("covers from"), c2: col("covers to"), src: col("miles from"), act: col("active hours"), w1: col("week from"), w2: col("week to") };
   if (c.date < 0 || c.hours < 0 || c.pay < 0) return toast("Need Date, Hours and Earnings columns");
   const money2 = v => num(String(v ?? "").replace(/[$,]/g, ""));
   const key = s => [s.date, s.app, s.pay.toFixed(2), s.hours].join("|");
   const have = new Set(db.shifts.map(key));
   let added = 0, skipped = 0, bad = 0;
   rows.slice(1).forEach((r, i) => {
+    if (/^(total|note)/i.test((r[0] || "").trim())) return; // totals and note rows from our own export
     const date = toISODate(r[c.date] || ""), pay = money2(r[c.pay]), hours = num(r[c.hours]);
+    const a = (r[c.app] || "").toLowerCase(), app = a.includes("door") ? "dd" : a.includes("uber") ? "ue" : "both";
     if (c.type >= 0 && /prop|top/i.test(r[c.type] || "") && date && pay > 0) { const t = makeTopup(date, pay, i, app, c.c1 >= 0 && r[c.c1] ? [r[c.c1].trim(), (r[c.c2] || r[c.c1]).trim()] : null); if (addTopup(t)) { have.add(key(t)); added++; } else skipped++; return; }
     if (!date || !(pay >= 0) || !(hours > 0)) { bad++; return; }
-    const a = (r[c.app] || "").toLowerCase(), app = a.includes("door") ? "dd" : a.includes("uber") ? "ue" : "both";
     const os = c.os >= 0 ? num(r[c.os]) : NaN, oe = c.oe >= 0 ? num(r[c.oe]) : NaN;
     let miles = c.miles >= 0 ? num(r[c.miles]) : NaN;
     const hasOdo = os >= 0 && oe >= os, milesGiven = miles >= 0; if (!milesGiven) miles = hasOdo ? oe - os : 0;
-    const s = { id: Date.now().toString(36) + i.toString(36), date, app, hours, pay, tips: c.tips >= 0 && money2(r[c.tips]) >= 0 ? money2(r[c.tips]) : null, miles, odoStart: hasOdo ? os : null, odoEnd: hasOdo ? oe : null, est: c.est >= 0 ? /^y/i.test(r[c.est] || "") : !(hasOdo || milesGiven), milesTyped: milesGiven };
+    const s = { id: Date.now().toString(36) + i.toString(36), date, app, hours, pay, tips: c.tips >= 0 && money2(r[c.tips]) >= 0 ? money2(r[c.tips]) : null, miles, odoStart: hasOdo ? os : null, odoEnd: hasOdo ? oe : null, est: c.src >= 0 ? /estimate/i.test(r[c.src] || "") : c.est >= 0 ? /^y/i.test(r[c.est] || "") : !(hasOdo || milesGiven), milesTyped: c.src >= 0 ? !/estimate/i.test(r[c.src] || "") : milesGiven };
+    if (c.act >= 0 && num(r[c.act]) > 0 && app !== "both") s.active = num(r[c.act]);
+    if (c.w1 >= 0 && toISODate(r[c.w1] || "")) { s.weekStart = toISODate(r[c.w1]); s.weekEnd = toISODate(r[c.w2] || "") || addDays(s.weekStart, 6); }
     if (app === "both" && c.dd >= 0 && c.ue >= 0) s.split = { dd: { pay: money2(r[c.dd]) || 0, tips: null }, ue: { pay: money2(r[c.ue]) || 0, tips: null } };
     if (have.has(key(s))) { skipped++; return; }
     have.add(key(s)); db.shifts.push(s); added++;
