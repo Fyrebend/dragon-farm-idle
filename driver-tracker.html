@@ -144,8 +144,8 @@ nav button.on{color:var(--c);background:none}
     </div>
     <p class="hint">Car wear covers tires, oil and repairs. Leave it at 0 if you'd rather not guess.</p>
     <h2 style="margin-top:6px">Miles</h2>
-    <div class="row one"><div><label for="mph">Miles per hour driven</label><input type="number" id="mph" inputmode="decimal" step="0.5" min="0"></div></div>
-    <p class="hint">Used when you tap Estimate on a shift: miles = hours × this number.</p><p class="hint" id="mphHint"></p>
+    <div class="row one"><div><label for="mph">Starting guess: miles per hour driven</label><input type="number" id="mph" inputmode="decimal" step="0.5" min="0"></div></div>
+    <p class="hint">Used when you tap Estimate on a shift (miles = hours × this) until your own numbers take over.</p><p class="hint" id="mphHint"></p>
     <button class="primary" id="saveSettings">Save settings</button>
   </div>
   <div class="card">
@@ -213,10 +213,17 @@ function setMileMode(m) { mileMode = m; segPick("mileSeg", "m", m); $("odoBox").
 let estTyped = false;
 $("estMiles").oninput = () => { estTyped = $("estMiles").value !== ""; autoEstimate(); };
 $("hours").addEventListener("input", () => autoEstimate());
+// Miles per hour for estimates: your real average from your last 20 odometer shifts once you have 3+, otherwise your setting
+function realMph() {
+  const real = db.shifts.filter(x => !x.est && x.hours > 0 && x.odoEnd != null).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 20);
+  const h = real.reduce((a, x) => a + x.hours, 0), mi = real.reduce((a, x) => a + x.miles, 0);
+  return real.length >= 3 && h > 0 ? { mph: Math.round(mi / h * 10) / 10, n: real.length } : null;
+}
+const estMph = () => realMph()?.mph ?? db.settings.mph;
 function autoEstimate() {
-  const h = num($("hours").value), mph = db.settings.mph;
+  const h = num($("hours").value), mph = estMph();
   if (mileMode === "est" && !estTyped && h > 0 && mph > 0) $("estMiles").value = Math.round(h * mph * 10) / 10;
-  $("estHint").textContent = mileMode === "est" && !estTyped && mph > 0 ? `Filled in as hours × ${mph} mi/hr. Type over it if you know better.` : "";
+  $("estHint").textContent = mileMode === "est" && !estTyped && mph > 0 ? `Filled in as hours × ${mph} mi/hr (${realMph() ? "your real average" : "your setting"}). Type over it if you know better.` : "";
 }
 
 // Pre-fill the start odometer from the last shift's end reading
@@ -503,8 +510,8 @@ $("importFile").onchange = async e => {
 // ---------- Settings ----------
 function fillSettings() { const s = db.settings; $("mph").value = s.mph;
   // Your real average from shifts with odometer readings, to check the estimate against
-  const real = db.shifts.filter(x => !x.est && x.hours > 0), h = real.reduce((a, x) => a + x.hours, 0), mi = real.reduce((a, x) => a + x.miles, 0);
-  $("mphHint").textContent = real.length >= 3 ? `Your odometer shifts average ${(mi / h).toFixed(1)} mi/hr over ${real.length} shifts.` : "Log a few shifts with the odometer and this will show your real average to check against.";
+  const r = realMph();
+  $("mphHint").textContent = r ? `Estimates now use your real average: ${r.mph} mi/hr from your last ${r.n} odometer shifts. It keeps updating as you log more.` : "After 3 shifts with odometer readings, estimates switch to your real average automatically.";
   $("mpg").value = s.mpg; $("gas").value = s.gas; $("wear").value = s.wear; $("tax").value = s.tax; }
 $("saveSettings").onclick = () => {
   const mpg = num($("mpg").value), gas = num($("gas").value), wear = num($("wear").value), tax = num($("tax").value), mph = num($("mph").value);
