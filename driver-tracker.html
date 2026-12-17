@@ -957,7 +957,7 @@ function askOdoNumbers(odos) {
       drawCrop(o);
       { const g = readLearned(o); if (g != null) { o.value = g; o.guessed = true; } } // learned shapes beat the general reader for your dash
       $("oaNum").value = o.value ?? "";
-      $("oaGuess").textContent = o.guessed ? "Filled in from what it learned from your past photos. Check it against the photo." : db.odoLearn ? "" : "Type the number once and the app starts learning your odometer's digits.";
+      $("oaGuess").textContent = o.guessed ? "Check this number against the photo." : "";
       $("odoAsk").classList.remove("hide"); setTimeout(() => $("oaNum").focus(), 50);
     };
     $("oaMove").onclick = () => {
