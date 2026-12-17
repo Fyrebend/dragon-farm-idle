@@ -512,7 +512,7 @@ const allAmts = t => [...t.matchAll(/\$\s?(\d{1,4}(?:,\d{3})*\.\d{2})/g)].map(m 
 // Find durations like "3 hr 25 min", "2h 32m", "15 m 36 s" in a line and return each one in hours.
 // OCR often reads 1 as l, I or |, so fix those first. "1h1m 15m 36s" gives two durations.
 function timeTokens(line) {
-  line = line.replace(/(?<=\d)[lI|](?=\d)/g, "").replace(/[lI|](?=\s*[hm\d])|(?<=[\dh]\s*)[lI|]/g, "1").replace(/[Oo](?=\d)|(?<=\d)[Oo](?![a-z])/g, "0"); // OCR reads 1 as l and 0 as O
+  line = line.replace(/(?<=\d)[lI|](?=\d)/g, "").replace(/[lI|](?=\s*[hm\d])|(?<=[\dh]\s*)[lI|]/g, "1").replace(/[Oo](?=\d)|(?<=\d)[Oo](?![a-z])/g, "0").replace(/(?<=(?:^|[\shm]))[Oo](?=\s*[hms](?![a-z]))/g, "0"); // OCR reads 1 as l and 0 as O ("9mOs" → "9m0s")
   const RANK = { h: 0, m: 1, s: 2 }, out = []; let cur = null, prev = 9;
   for (const t of line.matchAll(/(\d+)\s*(hours|hour|hrs|hr|h|minutes|mins|min|m|s)(?![a-z])/gi)) {
     const u = t[2][0].toLowerCase(), r = RANK[u];
@@ -623,12 +623,14 @@ function readShot(text, words, bar) {
     }
   }
   const valueNear = (i, f) => f(lines[i]) ?? (lines[i + 1] ? f(lines[i + 1]) : null);
+  // OCR sometimes drops the decimal point on a line that's only an amount ("$5.00" → "$500"): read the last 2 digits as cents
+  const amtLoose = l => amt(l) ?? ((m => m ? +m[1] / 100 : null)(l.match(/^\$\s?(\d{3,6})$/)));
   const isDayRow = l => /^(mon|tue|wed|thu|fri|sat|sun)[a-z]*,/i.test(l);
   lines.forEach((l, i) => {
     if (isDayRow(l)) return;
-    if (/\btips?\b/i.test(l)) { out.tipWord = true; const v = valueNear(i, amt); if (v != null) out.tips = (out.tips ?? 0) + v; return; }
+    if (/\btips?\b/i.test(l)) { out.tipWord = true; const v = valueNear(i, amtLoose); if (v != null) out.tips = (out.tips ?? 0) + v; return; }
     if (out.total == null && /\btotal\b|you earned/i.test(l)) { out.total = valueNear(i, amt); return; }
-    if (/\b(pay|fare)\b/i.test(l) && !/how we|guarantee/i.test(l)) { const v = valueNear(i, amt); if (v != null) out.base = (out.base ?? 0) + v; }
+    if (/\b(pay|fare)\b/i.test(l) && !/how we|guarantee/i.test(l)) { const v = valueNear(i, amtLoose); if (v != null) out.base = (out.base ?? 0) + v; }
     if (/dash time|online|active time|time on/i.test(l)) { const v = valueNear(i, parseHours); if (v != null && (out.hours == null || /dash time|online/i.test(l))) out.hours = v; }
     if (/\bactive\b/i.test(l)) { // each app's own active time, for comparing apps
       const same = timeTokens(l), next = lines[i + 1] ? timeTokens(lines[i + 1]) : [];
@@ -649,6 +651,7 @@ function readShot(text, words, bar) {
   if (!out.date && out.weekStart) out.date = out.weekEnd > today() ? today() : out.weekEnd;
   // Top-of-page Uber screenshot with no breakdown: the big number there may be the week's, so don't trust it
   if (out.headerDay && out.total == null) { out.pay = null; out.tipWord = false; out.tips = null; return out; }
+  if (out.total != null && out.tips != null && out.tips > out.total + 0.005) out.tips = null; // a misread tip can't be more than the total
   // Total: the labeled total, else pay + tips, else the biggest dollar amount
   out.pay = out.total ?? (out.base != null && out.tips != null ? +(out.base + out.tips).toFixed(2) : (allAmts(text).length ? Math.max(...allAmts(text)) : null));
   return out;
