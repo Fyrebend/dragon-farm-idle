@@ -77,6 +77,7 @@ nav button.on{color:var(--c);background:none}
 .srow .amt{text-align:right;font-weight:700}
 .srow .sub{color:var(--mut);font-size:12.5px}
 #picView.hide{display:none}
+#oaFullWrap.hide{display:none}
 #odoPics.hide{display:none}
 .odopic{flex:1;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#000;position:relative;cursor:zoom-in}
 .odopic img{width:100%;height:110px;object-fit:cover;object-position:50% 55%;display:block}
@@ -223,6 +224,18 @@ nav button.on{color:var(--c);background:none}
   <button data-tab="settings">Settings</button>
 </nav>
 <div class="toast" id="toast"></div>
+<!-- One odometer photo at a time: zoomed-in crop + a box to type the number -->
+<div id="odoAsk" class="sheetwrap hide"><div class="sheetBox">
+  <div style="display:flex;justify-content:space-between;align-items:center"><h2 id="oaTitle" style="margin:0">Odometer</h2><span class="hint" id="oaStep" style="margin:0"></span></div>
+  <div class="hint" id="oaTime" style="margin:2px 0 8px"></div>
+  <canvas id="oaCrop" style="width:100%;border-radius:10px;background:#000;display:block"></canvas>
+  <button class="small" id="oaMove" style="margin:8px 0;width:100%">Wrong spot? Tap the odometer on the full photo</button>
+  <div id="oaFullWrap" class="hide"><p class="hint" style="margin:0 0 6px">Tap the odometer number. This spot is remembered for your next photos.</p><canvas id="oaFull" style="width:100%;border-radius:10px;display:block;cursor:crosshair"></canvas></div>
+  <label for="oaNum" style="margin-top:6px">Odometer reading (miles)</label>
+  <input id="oaNum" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="Type the number" autocomplete="off" style="font-size:24px;letter-spacing:2px;text-align:center">
+  <p class="hint warn hide" id="oaErr" style="margin:6px 0 0"></p>
+  <div class="seg" style="margin:10px 0 0"><button id="oaSkip">Skip</button><button id="oaNext" class="on">Next</button></div>
+</div></div>
 <div id="picView" class="hide" style="position:fixed;inset:0;background:#000;z-index:40;overflow:auto"><img id="picImg" style="width:100%;display:block" alt="Odometer photo"><button id="picClose" class="small" style="position:fixed;top:max(12px,env(safe-area-inset-top));right:12px">✕ Close</button><div class="hint" style="position:fixed;bottom:16px;left:0;right:0;text-align:center">Tap the photo to zoom in</div></div>
 <!-- Minimum pay rule picker (shown when turning on the estimate) -->
 <div id="mpModal" class="sheetwrap hide"><div class="sheetBox">
@@ -633,10 +646,10 @@ function applyOdo(pair, found, warns) {
       const mi = pair.end.value - pair.start.value;
       if (mi < 0 || mi > 500) warns.unshift(`⚠️ Odometer readings give ${mi} miles. Check both numbers against the photos.`);
     }
-    $("odoHint").textContent = `Photos: start ${clock(pair.start.time)}, end ${clock(pair.end.time)}. ${unread ? "Tap a photo to zoom in and type the number you see." : "Check the numbers against the photos."}`;
+    $("odoHint").textContent = `Photos: start ${clock(pair.start.time)}, end ${clock(pair.end.time)}.${unread ? " Type any missing number from the photo." : ""}`;
   } else {
     db.pendingOdo = { value: pair.start.value, time: +pair.start.time, thumb: pair.start.thumb }; save();
-    $("odoHint").textContent = `Start photo at ${clock(pair.start.time)}. ${pair.start.value == null ? "Tap it to zoom in and type the number, or do it later. " : ""}Add the end photo after your shift.`;
+    $("odoHint").textContent = `Start photo at ${clock(pair.start.time)}. Add the end photo after your shift.`;
   }
 }
 // Only odometer photos were picked: fill the readings and date, or save a waiting start
@@ -776,6 +789,55 @@ const isoLocal = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2,
 const clock = d => d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 const PENDING_MAX = 18 * 3600e3; // a waiting start reading older than this is dropped
 function pendingStart() { const p = db.pendingOdo; return p && Date.now() - p.time < PENDING_MAX ? p : null; }
+// Where the digits probably are (center of the tallest number), as fractions of the photo
+function digitSpot(words, w, h) { // 4+ digits, so speedometer numbers like 120 don't count
+  const c = (words || []).filter(x => /\d{4,}/.test(x.text)).sort((a, b) => (b.bbox.y1 - b.bbox.y0) - (a.bbox.y1 - a.bbox.y0))[0];
+  return c ? { cx: (c.bbox.x0 + c.bbox.x1) / 2 / w, cy: (c.bbox.y0 + c.bbox.y1) / 2 / h, w: 0.26 } : null;
+}
+// The zoomed-in area: the spot you tapped before, else where digits were seen, else the middle of the photo
+function cropRect(o) {
+  const c = db.settings.odoCrop || o.hint || { cx: 0.5, cy: 0.54, w: 0.32 }, W = o.img.width, H = o.img.height;
+  const w = Math.min(W, c.w * W), h = w / 2.2;
+  return [Math.max(0, Math.min(W - w, c.cx * W - w / 2)), Math.max(0, Math.min(H - h, c.cy * H - h / 2)), w, h];
+}
+function drawCrop(o) {
+  const [x, y, w, h] = cropRect(o), cv = $("oaCrop");
+  cv.width = Math.round(Math.min(1000, w * 3)); cv.height = Math.round(cv.width / 2.2);
+  cv.getContext("2d").drawImage(o.img, x, y, w, h, 0, 0, cv.width, cv.height);
+  o.thumb = cv.toDataURL("image/jpeg", 0.8); // small zoomed copy, used for the form preview
+}
+// Ask for each photo's number, one by one (prefilled if the reader got it)
+function askOdoNumbers(odos) {
+  const list = [...odos].sort((a, b) => a.time - b.time);
+  return new Promise(done => {
+    let i = 0;
+    const show = () => {
+      if (i >= list.length) { $("odoAsk").classList.add("hide"); list.forEach(o => delete o.img); return done(); } // photos discarded
+      const o = list[i], n = list.length;
+      $("oaTitle").textContent = n === 1 ? "Odometer" : i === 0 ? "Start odometer" : i === n - 1 ? "End odometer" : `Odometer ${i + 1}`;
+      $("oaStep").textContent = n > 1 ? `${i + 1} of ${n}` : "";
+      $("oaTime").textContent = `Photo taken ${o.time.toLocaleDateString([], { month: "short", day: "numeric" })}, ${clock(o.time)}${o.sure ? "" : " (time not certain)"}`;
+      $("oaNum").value = o.value ?? ""; $("oaErr").classList.add("hide"); $("oaFullWrap").classList.add("hide");
+      $("oaNext").textContent = i === n - 1 ? "Done" : "Next";
+      drawCrop(o); $("odoAsk").classList.remove("hide"); setTimeout(() => $("oaNum").focus(), 50);
+    };
+    $("oaMove").onclick = () => {
+      const o = list[i], cv = $("oaFull"), sc = Math.min(1, 900 / o.img.width);
+      cv.width = Math.round(o.img.width * sc); cv.height = Math.round(o.img.height * sc);
+      cv.getContext("2d").drawImage(o.img, 0, 0, cv.width, cv.height);
+      $("oaFullWrap").classList.remove("hide");
+      cv.onclick = e => { const r = cv.getBoundingClientRect(); db.settings.odoCrop = { cx: (e.clientX - r.left) / r.width, cy: (e.clientY - r.top) / r.height, w: 0.24 }; save(); drawCrop(o); $("oaFullWrap").classList.add("hide"); };
+    };
+    $("oaSkip").onclick = () => { list[i].value = null; i++; show(); };
+    $("oaNext").onclick = () => {
+      const t = $("oaNum").value.replace(/[^\d]/g, "");
+      if (!t) { $("oaErr").textContent = "Type the number, or tap Skip."; $("oaErr").classList.remove("hide"); return; }
+      list[i].value = +t; i++; show();
+    };
+    $("oaNum").onkeydown = e => { if (e.key === "Enter") $("oaNext").click(); };
+    show();
+  });
+}
 // Turn odometer photos (sorted by time) into start/end readings for one shift
 function odoPair(odos) { // works even when the number couldn't be read: you type it from the photo
   const all = [...odos].sort((a, b) => a.time - b.time);
@@ -799,17 +861,16 @@ $("shotFile").onchange = async e => {
       const { data } = await Tesseract.recognize(prep.gray, "eng");
       const one = readShot(data.text, data.words, blueBar(prep));
       if (!one.app && one.pay == null) { // not an app screenshot: treat it as an odometer photo
-        let value = readOdo(data.words);
-        if (value == null) { const big = prepImage(img, 1200); value = readOdo((await Tesseract.recognize(big.gray, "eng")).data.words); } // small digits: try a sharper pass
+        let value = readOdo(data.words), hint = digitSpot(data.words, prep.w, prep.h);
+        if (value == null) { const big = prepImage(img, 1200), w2 = (await Tesseract.recognize(big.gray, "eng")).data.words; value = readOdo(w2); hint = hint || digitSpot(w2, big.w, big.h); } // small digits: try a sharper pass
         const { time, sure } = await photoTime(files[i]);
-        const pv = document.createElement("canvas"), sc = Math.min(1, 1000 / img.width);
-        pv.width = Math.round(img.width * sc); pv.height = Math.round(img.height * sc); pv.getContext("2d").drawImage(img, 0, 0, pv.width, pv.height);
-        odos.push({ value, time, sure, thumb: pv.toDataURL("image/jpeg", 0.72) });
+        odos.push({ value, time, sure, img, hint }); // the photo stays in memory only while you confirm the number
       } else shots.push(one);
     }
     const merge = list => { const r = { app: null, pay: null, tips: null, hours: null, active: null, miles: null, tipWord: false, date: null, dateGuessed: false, headerDay: false, week: null, weekStart: null, weekEnd: null, prop22: null };
       for (const one of list) for (const k of Object.keys(r)) if (r[k] == null || r[k] === false) r[k] = one[k] ?? r[k]; // first screenshot with a value wins
       return r; };
+    if (odos.length) { msg("Check the odometer number on each photo…"); await askOdoNumbers(odos); }
     if (odos.length && !shots.length) return fillOdo(odos, msg, warn);
     // Uber in two screenshots: the top one has the date or week header, the lower one has the breakdown.
     // Pair each lower one with the top one taken right before (or after) it; for days, the day number must match.
