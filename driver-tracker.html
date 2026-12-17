@@ -373,7 +373,7 @@ function overlaps(s) {
 }
 
 // Shown at the bottom of Settings so you can tell the newest version loaded. Update with every change.
-const LATEST_UPDATE = "Dec 16: \"Latest update\" line added at the bottom of Settings.";
+const LATEST_UPDATE = "Dec 16: odometer photos remember up to 5 spots where your odometer was found or tapped, so differently framed photos need fewer taps.";
 $("latestUpdate").textContent = LATEST_UPDATE;
 
 // ---------- Tabs ----------
@@ -921,6 +921,13 @@ function* windows(o) {
     yield [Math.max(0, Math.min(W - ww, cx - ww / 2)), Math.max(0, Math.min(H - hh, cy - hh / 2)), ww, hh];
   }
 }
+// Spots where the odometer was found or tapped, newest first (up to 5), so differently framed photos can be matched
+function addSpot(sp) {
+  if (!sp) return;
+  const list = (db.odoSpots ||= []).filter(x => Math.abs(x.cx - sp.cx) > 0.015 || Math.abs(x.cy - sp.cy) > 0.015);
+  db.odoSpots = [{ cx: sp.cx, cy: sp.cy, w: sp.w }, ...list].slice(0, 5);
+}
+const rectSpot = (o, [x, y, w]) => ({ cx: (x + w / 2) / o.img.width, cy: (y + w / 4.4) / o.img.height, w: w / o.img.width });
 function learnOdo(o, typed) {
   try {
     const digits = String(typed).replace(/\D/g, "");
@@ -930,7 +937,8 @@ function learnOdo(o, typed) {
       if (!row) continue; // couldn't split this window cleanly into that many digits
       const L = db.odoLearn ||= { len: digits.length, t: {} }; L.len = digits.length; L.last = Math.max(L.last || 0, +digits);
       row.forEach((g, i) => { const d = digits[i], list = (L.t[d] ||= []); list.push(toBits(g)); if (list.length > 6) list.shift(); });
-      if (!db.settings.odoTapped) { const [x, y, w] = rect; db.settings.odoCrop = { cx: (x + w / 2) / o.img.width, cy: (y + w / 4.4) / o.img.height, w: w / o.img.width }; } // remember the window that worked
+      addSpot(rectSpot(o, rect)); // remember where the digits were in this photo
+      if (!db.settings.odoTapped) db.settings.odoCrop = rectSpot(o, rect); // remember the window that worked
       save(); return true;
     }
   } catch (e) {}
@@ -982,6 +990,14 @@ function askOdoNumbers(odos) {
         if (g == null && o.hint && db.settings.odoCrop && !o.tap) { const h = o.hint; o.hint = null; g = readLearned(o); if (g == null) o.hint = h; }
         const ok = v => plausible(v, i);
         if (!ok(g)) g = null;
+        if (g == null && !o.tap && db.odoLearn) { // try the other spots where your odometer turned up before (quick check around each)
+          const h = o.hint;
+          for (const sp of db.odoSpots || []) {
+            o.hint = sp; const v = readLearned(o, [...windows(o)].slice(0, 9));
+            if (ok(v)) { g = v; break; }
+            o.hint = h;
+          }
+        }
         if (!o.guessed && o.value != null && !ok(o.value)) o.value = null; // same check for the general reader
         o.unsure = g == null && !o.hint && !o.tap; // no clue where the odometer is in this photo
         if (g != null) { o.value = g; o.guessed = true; }
@@ -1000,7 +1016,7 @@ function askOdoNumbers(odos) {
       cv.getContext("2d").drawImage(o.img, 0, 0, cv.width, cv.height);
       $("oaFullWrap").classList.remove("hide");
       cv.onclick = e => {
-        const r = cv.getBoundingClientRect(); o.tap = db.settings.odoCrop = { cx: (e.clientX - r.left) / r.width, cy: (e.clientY - r.top) / r.height, w: 0.24 }; db.settings.odoTapped = true; save(); drawCrop(o); $("oaFullWrap").classList.add("hide"); setTimeout(() => $("oaNum").focus(), 50);
+        const r = cv.getBoundingClientRect(); o.tap = db.settings.odoCrop = { cx: (e.clientX - r.left) / r.width, cy: (e.clientY - r.top) / r.height, w: 0.24 }; db.settings.odoTapped = true; addSpot(o.tap); save(); drawCrop(o); $("oaFullWrap").classList.add("hide"); setTimeout(() => $("oaNum").focus(), 50);
         /* not typed over yet: read again at the new spot */
         if (o.guessed || o.value == null || $("oaNum").value === String(o.value)) { o.guessed = false; o.value = readLearned(o); if (!plausible(o.value, i)) o.value = null; if (o.value != null) o.guessed = true; $("oaNum").value = o.value ?? ""; $("oaGuess").textContent = o.guessed ? "Check this number against the photo." : ""; }
       };
