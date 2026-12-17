@@ -119,7 +119,10 @@ nav button.on{color:var(--c);background:none}
 <!-- HISTORY TAB: past shifts -->
 <section id="tab-history" class="hide">
   <div class="card"><h2>Shifts</h2><div id="list"></div></div>
-  <button class="primary" id="exportBtn">Export CSV (for taxes)</button>
+  <button class="primary" id="exportBtn">Export CSV (for taxes or backup)</button>
+  <button class="primary" id="importBtn" style="margin-top:10px;background:#262d37;color:var(--ink)">Import CSV</button>
+  <input type="file" id="importFile" accept=".csv,text/csv" class="hide">
+  <p class="hint" style="margin-top:8px">Import a file exported from this app, or your own spreadsheet saved as CSV with columns named Date, App, Hours, Earnings and Miles (Tips is optional). Shifts already in the app are skipped.</p>
 </section>
 
 <!-- SETTINGS TAB -->
@@ -315,6 +318,54 @@ $("exportBtn").onclick = () => {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
   a.download = `driver-shifts-${today()}.csv`; a.click(); URL.revokeObjectURL(a.href);
+};
+
+// CSV import: reads this app's export, or any CSV with Date / App / Hours / Earnings / Miles columns
+function parseCSV(text) {
+  const rows = []; let row = [], cell = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; } else if (ch === '"') q = false; else cell += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === ",") { row.push(cell); cell = ""; }
+    else if (ch === "\n" || ch === "\r") { if (ch === "\r" && text[i + 1] === "\n") i++; row.push(cell); rows.push(row); row = []; cell = ""; }
+    else cell += ch;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter(r => r.some(c => c.trim()));
+}
+function toISODate(v) {
+  v = v.trim(); if (/^\d{4}-\d{2}-\d{2}/.test(v)) return v.slice(0, 10);
+  const m = v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/); // 12/16/2026 style
+  if (m) { const y = m[3].length === 2 ? "20" + m[3] : m[3]; return `${y}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}`; }
+  return null;
+}
+$("importBtn").onclick = () => $("importFile").click();
+$("importFile").onchange = async e => {
+  const file = e.target.files[0]; e.target.value = ""; if (!file) return;
+  const rows = parseCSV(await file.text());
+  if (rows.length < 2) return toast("That file has no shifts");
+  const head = rows[0].map(h => h.trim().toLowerCase());
+  const col = (...names) => head.findIndex(h => names.includes(h));
+  const c = { date: col("date"), app: col("app", "platform"), hours: col("hours", "hours worked"), pay: col("earnings", "pay", "total"), tips: col("tips"), miles: col("miles"), os: col("odometer start"), oe: col("odometer end"), est: col("estimated miles") };
+  if (c.date < 0 || c.hours < 0 || c.pay < 0) return toast("Need Date, Hours and Earnings columns");
+  const money2 = v => num(String(v ?? "").replace(/[$,]/g, ""));
+  const key = s => [s.date, s.app, s.pay.toFixed(2), s.hours].join("|");
+  const have = new Set(db.shifts.map(key));
+  let added = 0, skipped = 0, bad = 0;
+  rows.slice(1).forEach((r, i) => {
+    const date = toISODate(r[c.date] || ""), pay = money2(r[c.pay]), hours = num(r[c.hours]);
+    if (!date || !(pay >= 0) || !(hours > 0)) { bad++; return; }
+    const a = (r[c.app] || "").toLowerCase(), app = a.includes("door") ? "dd" : a.includes("uber") ? "ue" : "both";
+    const os = c.os >= 0 ? num(r[c.os]) : NaN, oe = c.oe >= 0 ? num(r[c.oe]) : NaN;
+    let miles = c.miles >= 0 ? num(r[c.miles]) : NaN;
+    const hasOdo = os >= 0 && oe >= os, milesGiven = miles >= 0; if (!milesGiven) miles = hasOdo ? oe - os : 0;
+    const s = { id: Date.now().toString(36) + i.toString(36), date, app, hours, pay, tips: c.tips >= 0 && money2(r[c.tips]) >= 0 ? money2(r[c.tips]) : null, miles, odoStart: hasOdo ? os : null, odoEnd: hasOdo ? oe : null, est: c.est >= 0 ? /^y/i.test(r[c.est] || "") : !(hasOdo || milesGiven) };
+    if (have.has(key(s))) { skipped++; return; }
+    have.add(key(s)); db.shifts.push(s); added++;
+  });
+  save(); renderList(); renderLast();
+  toast(`Imported ${added}` + (skipped ? `, ${skipped} already here` : "") + (bad ? `, ${bad} unreadable` : ""));
 };
 
 // ---------- Settings ----------
