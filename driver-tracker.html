@@ -182,7 +182,7 @@ nav button.on{color:var(--c);background:none}
     <h2 style="margin-top:6px">Miles</h2>
     <div class="row one"><div><label for="mph">Starting guess: miles per hour driven</label><input type="number" id="mph" inputmode="decimal" step="0.5" min="0"></div></div>
     <p class="hint">Used when you tap Estimate on a shift (miles = hours × this) until your own numbers take over.</p><p class="hint" id="mphHint"></p>
-    <label style="display:flex;gap:10px;align-items:flex-start;color:var(--ink);font-size:15px;margin:6px 0 12px"><input type="checkbox" id="overlap" style="width:22px;height:22px;flex:none;margin-top:2px"><span>I run DoorDash and Uber at the same time<br><small style="color:var(--mut)">When both apps are logged for the same day or week, count that time and estimated miles once (the longer app) instead of adding them.</small></span></label>
+    <label style="display:flex;gap:10px;align-items:flex-start;color:var(--ink);font-size:15px;margin:6px 0 12px"><input type="checkbox" id="overlap" style="width:22px;height:22px;flex:none;margin-top:2px"><span>I run DoorDash and Uber at the same time<br><small style="color:var(--mut)">When both apps are logged for the same day or week, count that time and estimated miles once, using whichever app's clock ran longer (usually DoorDash, since its dash time keeps running while paused for an Uber order). Turn this off if you work one app and then the other.</small></span></label>
     <button class="primary" id="saveSettings">Save settings</button>
   </div>
   <div class="card">
