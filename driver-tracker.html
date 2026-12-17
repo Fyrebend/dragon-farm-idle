@@ -485,6 +485,7 @@ function readShot(text, words, bar) {
         if (m > 11) { m = 0; y++; }
         out.date = `${y}-${String(m + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
         out.week = out.weekStart = out.weekEnd = null;
+        out.headerDay = true; // top of Uber's day view: the date is exact; the breakdown may be further down
       } else if (!out.date) { // no month on screen: use the weekday under the number ("21 Wed" → the latest Wednesday the 21st)
         const wd = words.filter(w => /^(mon|tue|wed|thu|fri|sat|sun)/i.test(w.text) && w.bbox.y0 >= near.bbox.y1 - 2 && w.bbox.y0 < near.bbox.y1 + 40)
           .sort((a, b) => Math.abs((a.bbox.x0 + a.bbox.x1) / 2 - cx) - Math.abs((b.bbox.x0 + b.bbox.x1) / 2 - cx))[0];
@@ -516,6 +517,8 @@ function readShot(text, words, bar) {
     else if (/added/i.test(l) && amt(l) != null && /prop\s*2\s*2|guarantee/i.test(near)) out.prop22 = amt(l);
     else if (/prop\s*2\s*2/i.test(l) && amt(l) != null) out.prop22 = amt(l);
   });
+  // Top-of-page Uber screenshot with no breakdown: the big number there may be the week's, so don't trust it
+  if (out.headerDay && out.total == null) { out.pay = null; out.tipWord = false; out.tips = null; return out; }
   // Total: the labeled total, else pay + tips, else the biggest dollar amount
   out.pay = out.total ?? (out.base != null && out.tips != null ? +(out.base + out.tips).toFixed(2) : (allAmts(text).length ? Math.max(...allAmts(text)) : null));
   return out;
@@ -622,16 +625,24 @@ $("shotFile").onchange = async e => {
   try {
     msg("Loading the screenshot reader (first time takes a few seconds)…");
     await loadOCR();
-    const shots = [];
+    let shots = [];
     for (let i = 0; i < files.length; i++) {
       msg(`Reading screenshot ${i + 1} of ${files.length}…`);
       const img = await createImageBitmap(files[i]), prep = prepImage(img);
       const { data } = await Tesseract.recognize(prep.gray, "eng");
       shots.push(readShot(data.text, data.words, blueBar(prep)));
     }
-    const merge = list => { const r = { app: null, pay: null, tips: null, hours: null, active: null, miles: null, tipWord: false, date: null, dateGuessed: false, week: null, weekStart: null, weekEnd: null, prop22: null };
+    const merge = list => { const r = { app: null, pay: null, tips: null, hours: null, active: null, miles: null, tipWord: false, date: null, dateGuessed: false, headerDay: false, week: null, weekStart: null, weekEnd: null, prop22: null };
       for (const one of list) for (const k of Object.keys(r)) if (r[k] == null || r[k] === false) r[k] = one[k] ?? r[k]; // first screenshot with a value wins
       return r; };
+    // Uber day in two screenshots: the top one has the exact date, the lower one has the breakdown. Pair them by day number.
+    shots.filter(t => t.app === "ue" && t.headerDay && t.pay == null).forEach(top => {
+      const low = shots.find(y => y !== top && y.app === "ue" && y.dateGuessed && y.date && +y.date.slice(8) === +top.date.slice(8) && !y.paired);
+      if (!low) return;
+      low.date = top.date; low.dateGuessed = false; low.paired = true; top.drop = true;
+      if (low.hours == null) low.hours = top.hours; if (low.active == null) low.active = top.active;
+    });
+    shots = shots.filter(x => !x.drop);
     // Same screenshot picked twice: keep one
     const same = (x, y) => x.app === y.app && (x.week || x.date) === (y.week || y.date) && x.pay === y.pay && x.hours === y.hours && x.tips === y.tips;
     const uniq = shots.filter((x, i) => shots.findIndex(y => same(x, y)) === i);
@@ -680,9 +691,10 @@ $("shotFile").onchange = async e => {
     if (r.week) warns.unshift(`This screenshot covers a whole week (${r.week}). That's fine for past weeks: it's saved as one entry dated ${r.date || "today"}, with miles estimated from hours. For a recent shift, screenshot the single day instead.`);
     if (!r.date) warns.push("Couldn't find the date. Check the date box.");
     else if (r.dateGuessed) warns.push("Date guessed from the weekday, since Uber's day view doesn't show the month. Check it, or screenshot with the week header (like “Dec 7 - Dec 14”) showing.");
-    if (!r.tipWord) warns.unshift("⚠️ No tips found. The earnings breakdown may be collapsed. Open it up so the tips line shows, then take a new screenshot. Or type the tips yourself.");
+    if (r.headerDay && r.pay == null) { /* the second screenshot will have the tips */ }
+    else if (!r.tipWord) warns.unshift("⚠️ No tips found. The earnings breakdown may be collapsed. Open it up so the tips line shows, then take a new screenshot. Or type the tips yourself.");
     else if (r.tips == null) warns.unshift("⚠️ I saw a tips line but couldn't read the amount. Check the tips box.");
-    if (r.pay == null) warns.unshift("⚠️ Couldn't find the total earnings. Type it in.");
+    if (r.pay == null) warns.unshift(r.headerDay ? "⚠️ Got the date, but the earnings are further down. Scroll down, take a second screenshot of the breakdown, and pick both screenshots together." : "⚠️ Couldn't find the total earnings. Type it in.");
     msg(found.length ? `Filled in: ${found.join(", ")}. Check every number before saving.` : "Couldn't read any numbers from that. Try a clearer screenshot or type it in.");
     if (warns.length) { warn.innerHTML = warns.map(w => `<div>${w}</div>`).join('<div style="height:6px"></div>'); warn.classList.remove("hide"); }
   } catch (err) {
