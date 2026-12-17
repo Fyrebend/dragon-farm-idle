@@ -182,6 +182,7 @@ nav button.on{color:var(--c);background:none}
     <h2 style="margin-top:6px">Miles</h2>
     <div class="row one"><div><label for="mph">Starting guess: miles per hour driven</label><input type="number" id="mph" inputmode="decimal" step="0.5" min="0"></div></div>
     <p class="hint">Used when you tap Estimate on a shift (miles = hours × this) until your own numbers take over.</p><p class="hint" id="mphHint"></p>
+    <label style="display:flex;gap:10px;align-items:flex-start;color:var(--ink);font-size:15px;margin:6px 0 12px"><input type="checkbox" id="overlap" style="width:22px;height:22px;flex:none;margin-top:2px"><span>I run DoorDash and Uber at the same time<br><small style="color:var(--mut)">When both apps are logged for the same day or week, count that time and estimated miles once (the longer app) instead of adding them.</small></span></label>
     <button class="primary" id="saveSettings">Save settings</button>
   </div>
   <div class="card">
@@ -743,9 +744,24 @@ function inRange(s) {
   const start = new Date(now); start.setHours(0, 0, 0, 0); start.setDate(start.getDate() - ((start.getDay() + 6) % 7)); // week starts Monday
   return d >= start;
 }
+// Multi-apping: DoorDash and Uber entries for the same day (or week) usually cover the same time on the road.
+// With the setting on, that time and estimated mileage count once (the longer app), not twice.
+const overlapOn = () => db.settings.overlap !== false;
+function groupsOf(list) { // shift entries grouped by day, or by week for whole-week entries
+  const g = {};
+  list.filter(s => !isTopup(s)).forEach(s => (g[s.weekStart ? "w" + s.weekStart : "d" + s.date] ??= []).push(s));
+  return Object.values(g).map(items => {
+    const b = { dd: { h: 0, est: 0 }, ue: { h: 0, est: 0 }, both: { h: 0, est: 0 } }; let odo = 0;
+    items.forEach(s => { b[s.app].h += s.hours; if (s.est) b[s.app].est += s.miles; else odo += s.miles; });
+    const comb = k => overlapOn() ? Math.max(b.dd[k], b.ue[k]) + b.both[k] : b.dd[k] + b.ue[k] + b.both[k];
+    return { items, hours: comb("h"), miles: odo + comb("est") };
+  });
+}
 function sum(list) {
-  const t = { pay: 0, tips: 0, hours: 0, miles: 0, gas: 0, wear: 0, net: 0, n: list.filter(s => !isTopup(s)).length };
-  list.forEach(s => { const c = calc(s); t.pay += payOf(s); t.tips += s.tips || 0; t.hours += s.hours; t.miles += s.miles; t.gas += c.gas; t.wear += c.wear; t.net += c.net; });
+  const st = db.settings, t = { pay: 0, tips: 0, hours: 0, miles: 0, gas: 0, wear: 0, net: 0, n: list.filter(s => !isTopup(s)).length };
+  list.forEach(s => { t.pay += payOf(s); t.tips += s.tips || 0; });
+  groupsOf(list).forEach(g => { t.hours += g.hours; t.miles += g.miles; });
+  t.gas = st.mpg > 0 ? t.miles / st.mpg * st.gas : 0; t.wear = t.miles * st.wear; t.net = t.pay - t.gas - t.wear;
   return t;
 }
 function renderStats() {
@@ -758,22 +774,26 @@ function renderStats() {
     [t.miles.toFixed(0) + " mi", "miles driven"], [money(t.gas + t.wear), "gas" + (db.settings.wear ? " + wear" : "")],
     [money(t.tips), "tips"], [t.miles ? money(t.pay / t.miles) + "/mi" : "—", "earnings per mile"],
   ].map(([b, s]) => `<div class="stat"><b>${b}</b><small>${s}</small></div>`).join("");
-  // Per-app comparison using each app's own active time (works for "Both" shifts too)
-  const per = { dd: { pay: 0, act: 0, cost: 0 }, ue: { pay: 0, act: 0, cost: 0 } };
-  list.forEach(sh => {
-    if (isTopup(sh)) return; // top-ups are added to the shifts they cover (below), not counted here
-    const ex = ALLOC.extra[sh.id] || { dd: 0, ue: 0 }; // this shift's share of Prop 22 top-ups
-    const parts = sh.split ? [["dd", { ...sh.split.dd, pay: sh.split.dd.pay + ex.dd }], ["ue", { ...sh.split.ue, pay: sh.split.ue.pay + ex.ue }]].filter(([, p]) => p.pay > 0) : sh.app !== "both" ? [[sh.app, { pay: sh.pay + ex.dd + ex.ue, active: sh.active }]] : [];
-    const c = calc(sh), drive = c.gas + c.wear, actSum = parts.reduce((t, [, p]) => t + (p.active || 0), 0);
+  // Per-app comparison using each app's own active time (works for "Both" shifts too).
+  // Gas for each day (or week) is split between the apps by their active time.
+  const per = { dd: { pay: 0, act: 0, cost: 0 }, ue: { pay: 0, act: 0, cost: 0 } }, st = db.settings;
+  groupsOf(list).forEach(g => {
+    const drive = (st.mpg > 0 ? g.miles / st.mpg * st.gas : 0) + g.miles * st.wear;
+    const parts = [];
+    g.items.forEach(sh => {
+      const ex = ALLOC.extra[sh.id] || { dd: 0, ue: 0 }; // this shift's share of top-ups
+      if (sh.split) parts.push(["dd", { ...sh.split.dd, pay: sh.split.dd.pay + ex.dd }], ["ue", { ...sh.split.ue, pay: sh.split.ue.pay + ex.ue }]);
+      else if (sh.app !== "both") parts.push([sh.app, { pay: sh.pay + ex.dd + ex.ue, active: sh.active }]);
+    });
+    const actSum = parts.reduce((t, [, p]) => t + (p.active || 0), 0);
     parts.forEach(([a, p]) => {
-      if (!(p.active > 0)) return; // without active time this part can't be compared per hour
-      const share = actSum > 0 ? p.active / actSum : 1; // split gas between apps by active time
-      per[a].pay += p.pay; per[a].act += p.active; per[a].cost += drive * share;
+      if (!(p.active > 0) || !(p.pay > 0)) return; // without active time this part can't be compared per hour
+      per[a].pay += p.pay; per[a].act += p.active; per[a].cost += drive * p.active / actSum;
     });
   });
   const rows = Object.entries(per).filter(([, x]) => x.act > 0);
   const actH = per.dd.act + per.ue.act;
-  if (actH > 0) $("statGrid").insertAdjacentHTML("beforeend", [[actH.toFixed(1) + " h", "active time (from the apps)"], [money((per.dd.pay + per.ue.pay) / actH), "per active hour"]].map(([b, x]) => `<div class="stat"><b>${b}</b><small>${x}</small></div>`).join(""));
+  if (actH > 0) $("statGrid").insertAdjacentHTML("beforeend", [[actH.toFixed(1) + " h", "active time (on deliveries)"], [money((per.dd.pay + per.ue.pay) / actH), "per active hour"], ...(t.hours > actH ? [[(t.hours - actH).toFixed(1) + " h", "downtime (waiting between orders)"], [Math.round(actH / t.hours * 100) + "%", "of your time on a delivery"]] : [])].map(([b, x]) => `<div class="stat"><b>${b}</b><small>${x}</small></div>`).join(""));
   $("appTable").innerHTML = rows.length ? `<table><tr><th>App</th><th>Earned</th><th>Active hrs</th><th>$/active hr</th><th>After gas</th></tr>${rows.map(([a, x]) => `<tr><td><span class="tag ${a}">${APP[a]}</span></td><td>${money(x.pay)}</td><td>${x.act.toFixed(1)}</td><td>${money(x.pay / x.act)}</td><td><b>${money((x.pay - x.cost) / x.act)}</b></td></tr>`).join("")}</table><p class="hint" style="margin:8px 0 0">Per <b>active</b> hour (time on deliveries), so it's higher than the all-time hourly above. Gas is split between apps by active time.${db.shifts.some(isTopup) ? " Minimum pay top-ups (like Prop 22) are spread over the shifts they cover." : ""}${list.some(x => isTopup(x) && ALLOC.left[x.id] > 0) ? ` ${money(list.filter(isTopup).reduce((t, x) => t + (ALLOC.left[x.id] || 0), 0))} in top-ups covers days you haven't logged, so it's only in your totals.` : ""}</p>` : `<p class="hint" style="margin:0">Add active minutes from each app (screenshots fill them in) to compare apps.</p>`;
   // Week by week (each day's entries add into its week)
   const wks = groupWeeks(list).slice(0, 12);
@@ -920,7 +940,7 @@ $("importFile").onchange = async e => {
 };
 
 // ---------- Settings ----------
-function fillSettings() { const s = db.settings; $("mph").value = s.mph;
+function fillSettings() { const s = db.settings; $("mph").value = s.mph; $("overlap").checked = s.overlap !== false;
   // Your real average from shifts with odometer readings, to check the estimate against
   const r = realMph();
   $("mphHint").textContent = r ? `Estimates now use your real average: ${r.mph} mi/hr from your last ${r.n} odometer shifts. It keeps updating as you log more.` : "After 3 shifts with odometer readings, estimates switch to your real average automatically.";
@@ -929,7 +949,7 @@ $("saveSettings").onclick = () => {
   const mpg = num($("mpg").value), gas = num($("gas").value), wear = num($("wear").value), mph = num($("mph").value);
   if (!(mpg > 0) || !(gas >= 0) || !(wear >= 0) || !(mph >= 0)) return toast("Check the numbers");
   delete db.settings.tax; // older versions had a tax set-aside
-  db.settings = { ...db.settings, mpg, gas, wear, mph }; save(); toast("Settings saved"); renderLast();
+  db.settings = { ...db.settings, mpg, gas, wear, mph, overlap: $("overlap").checked }; save(); toast("Settings saved"); renderLast();
 };
 $("wipe").onclick = () => { if (confirm("Delete ALL shifts? This can't be undone.")) { db.shifts = []; save(); renderLast(); renderList(); toast("All shifts deleted"); } };
 
