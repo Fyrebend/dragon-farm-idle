@@ -208,13 +208,23 @@ function calc(s, st = db.settings) {
   return { gas, wear, tax, safe };
 }
 
+// Prop 22 top-ups are their own entries: money from Uber with no hours or miles, since they cover earlier weeks
+const isTopup = s => s.type === "topup";
+const makeTopup = (date, amount, i = 0) => ({ id: Date.now().toString(36) + "t" + i, type: "topup", date: date || today(), app: "ue", hours: 0, pay: amount, tips: null, active: null, split: null, miles: 0, odoStart: null, odoEnd: null, est: false, week: null, weekStart: null, weekEnd: null });
+function addTopup(t) { // skip if the same top-up is already logged
+  if (db.shifts.some(o => isTopup(o) && o.date === t.date && Math.abs(o.pay - t.pay) < 0.005)) return false;
+  db.shifts.push(t); return true;
+}
+let pendingTopup = null;
+
 // Does a week entry cover a day entry (or another week) for the same app? Then the money would count twice.
 const span = s => s.weekStart ? [s.weekStart, s.weekEnd] : [s.date, s.date];
 const sameApp = (a, b) => a.app === b.app || a.app === "both" || b.app === "both";
 function overlaps(s) {
   if (!s.weekStart && !db.shifts.some(o => o.weekStart)) return [];
   const [a1, a2] = span(s);
-  return db.shifts.filter(o => (s.weekStart || o.weekStart) && sameApp(s, o) && (([b1, b2]) => a1 <= b2 && b1 <= a2)(span(o)));
+  if (isTopup(s)) return [];
+  return db.shifts.filter(o => !isTopup(o) && (s.weekStart || o.weekStart) && sameApp(s, o) && (([b1, b2]) => a1 <= b2 && b1 <= a2)(span(o)));
 }
 
 // ---------- Tabs ----------
@@ -275,7 +285,7 @@ function resetForm() {
   const last = lastEndOdo();
   $("odoStart").value = last ?? "";
   $("odoHint").textContent = last != null ? "Start filled in from your last shift's end reading. Change it if you drove in between." : "";
-  estTyped = false; pendingWeek = null; pendingRange = null; setMileMode("odo"); $("formErr").classList.add("hide");
+  estTyped = false; pendingWeek = null; pendingRange = null; pendingTopup = null; setMileMode("odo"); $("formErr").classList.add("hide");
 }
 $("cancelEdit").onclick = resetForm;
 
@@ -307,12 +317,13 @@ $("saveBtn").onclick = () => {
   const clash = overlaps(shift).filter(o => o.id !== editingId);
   if (clash.length && !confirm(`This overlaps ${clash.length} entr${clash.length === 1 ? "y" : "ies"} you already logged (${clash.map(o => o.week ? "week " + o.week : o.date).join(", ")}). A week entry and a day entry from the same week count that money twice. Save anyway?`)) return;
   if (editingId) db.shifts = db.shifts.map(s => s.id === editingId ? shift : s); else db.shifts.push(shift);
+  if (pendingTopup) addTopup(makeTopup(pendingTopup.date, pendingTopup.amount));
   save(); toast(editingId ? "Shift updated" : "Shift saved"); resetForm(); renderLast(); $("shotWarn").classList.add("hide");
 };
 
 // Card under the form showing the shift you just logged
 function renderLast() {
-  const s = [...db.shifts].sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))[0];
+  const s = db.shifts.filter(x => !isTopup(x)).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))[0];
   if (!s) { $("lastCard").innerHTML = `<h2>How it works</h2><p class="hint" style="margin:0">Log each shift after you finish: earnings, hours and odometer. The Stats tab shows what you really made per hour after gas and taxes.</p>`; return; }
   const c = calc(s);
   $("lastCard").innerHTML = `<h2>Last shift · ${s.date}</h2>
@@ -374,15 +385,19 @@ function prepImage(img) {
 // Uber marks the chosen day with a blue bar above the week strip. Find it and return its center x.
 function blueBar({ px, w, h }) {
   let minX = w, maxX = -1, maxY = -1;
-  for (let y = 0; y < h * 0.35; y++) for (let x = 0; x < w; x++) {
-    const i = (y * w + x) * 4, r = px.data[i], g = px.data[i + 1], b = px.data[i + 2];
-    if (b > 170 && r < 110 && g < 160 && b - r > 90) { if (x < minX) minX = x; if (x > maxX) maxX = x; if (y > maxY) maxY = y; }
+  for (let y = 0; y < h * 0.35; y++) {
+    let rMin = w, rMax = -1, count = 0;
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4, r = px.data[i], g = px.data[i + 1], b = px.data[i + 2];
+      if (b > 170 && r < 110 && g < 160 && b - r > 90) { count++; if (x < rMin) rMin = x; if (x > rMax) rMax = x; }
+    }
+    if (count > w * 0.04 && count > (rMax - rMin) * 0.8) { minX = Math.min(minX, rMin); maxX = Math.max(maxX, rMax); maxY = y; } // a solid bar row, not text
   }
   return maxX - minX > w * 0.04 && maxX - minX < w * 0.25 ? { x: (minX + maxX) / 2, y: maxY } : null;
 }
 function readShot(text, words, bar) {
   const lines = text.split(/\n/).map(l => l.trim()).filter(Boolean);
-  const out = { app: null, total: null, base: null, tips: null, hours: null, active: null, miles: null, tipWord: false, date: null, week: null, weekStart: null, weekEnd: null };
+  const out = { app: null, total: null, base: null, tips: null, hours: null, active: null, miles: null, tipWord: false, date: null, week: null, weekStart: null, weekEnd: null, prop22: null };
   if (/dasher|doordash|dash time|dash summary/i.test(text)) out.app = "dd";
   else if (/uber|net fare|online/i.test(text)) out.app = "ue";
   const mon = "(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?\\s*(\\d{1,2})";
@@ -419,17 +434,29 @@ function readShot(text, words, bar) {
     }
     const mi = l.match(/(\d+(?:\.\d+)?)\s*(?:mi|miles)\b/i); if (mi) out.miles = Math.max(out.miles ?? 0, parseFloat(mi[1]));
   });
+  // Uber's Prop 22 top-up: "Added $11.79 to meet the Prop 22 earnings guarantee" (often split across lines)
+  lines.forEach((l, i) => {
+    if (out.prop22 != null || /how we/i.test(l)) return;
+    const near = lines.slice(i, i + 3).join(" ");
+    if (/added/i.test(l) && amt(l) != null && /prop\s*2\s*2|guarantee/i.test(near)) out.prop22 = amt(l);
+    else if (/prop\s*2\s*2/i.test(l) && amt(l) != null) out.prop22 = amt(l);
+  });
   // Total: the labeled total, else pay + tips, else the biggest dollar amount
   out.pay = out.total ?? (out.base != null && out.tips != null ? +(out.base + out.tips).toFixed(2) : (allAmts(text).length ? Math.max(...allAmts(text)) : null));
   return out;
 }
 function batchSave(shots, msg, warn) {
-  const list = shots.map(x => `• ${APP[x.app] || "?"} ${x.week ? "week " + x.week : x.date}: ${x.pay != null ? money(x.pay) : "no total"}${x.hours ? ", " + (+x.hours.toFixed(2)) + " h" : ""}`).join("\n");
+  const list = shots.map(x => `• ${APP[x.app] || "?"} ${x.week ? "week " + x.week : x.date}: ${x.pay != null ? money(x.pay) : "no total"}${x.hours ? ", " + (+x.hours.toFixed(2)) + " h" : ""}${x.prop22 != null ? ` (incl. ${money(x.prop22)} Prop 22 top-up, saved separately)` : ""}`).join("\n");
   if (!confirm(`These screenshots are from ${shots.length} different days/weeks. Save each as its own entry?\n\n${list}\n\nMiles will be estimated from hours.`)) { msg("Not saved. Pick screenshots from one shift to fill in the form instead."); return; }
   const key = s => [s.date, s.app, s.pay.toFixed(2), s.hours].join("|"), have = new Set(db.shifts.map(key));
   let saved = 0; const problems = [];
   shots.forEach((x, i) => {
     const label = `${APP[x.app] || "Screenshot"} ${x.week || x.date}`;
+    if (x.prop22 != null) {
+      if (addTopup(makeTopup(x.date, x.prop22, i))) saved++; else problems.push(`${label}: Prop 22 top-up already logged, skipped.`);
+      x.pay = x.pay != null ? +(x.pay - x.prop22).toFixed(2) : 0;
+      if (x.pay < 0.01) return; // nothing else on that day
+    }
     if (x.pay == null || !(x.hours > 0) || !x.app) { problems.push(`${label}: couldn't read the ${x.pay == null ? "total" : !x.app ? "app" : "time"}, so it was skipped. Add it by hand.`); return; }
     const miles = Math.round(x.hours * estMph() * 10) / 10;
     const s = { id: Date.now().toString(36) + i.toString(36), date: x.date, app: x.app, hours: +x.hours.toFixed(2), pay: x.pay, tips: x.tips, active: x.active, split: null, miles, odoStart: null, odoEnd: null, est: true, week: x.week, weekStart: x.weekStart, weekEnd: x.weekEnd };
@@ -479,7 +506,7 @@ $("shotFile").onchange = async e => {
       const { data } = await Tesseract.recognize(prep.gray, "eng");
       shots.push(readShot(data.text, data.words, blueBar(prep)));
     }
-    const merge = list => { const r = { app: null, pay: null, tips: null, hours: null, active: null, miles: null, tipWord: false, date: null, week: null, weekStart: null, weekEnd: null };
+    const merge = list => { const r = { app: null, pay: null, tips: null, hours: null, active: null, miles: null, tipWord: false, date: null, week: null, weekStart: null, weekEnd: null, prop22: null };
       for (const one of list) for (const k of Object.keys(r)) if (r[k] == null || r[k] === false) r[k] = one[k] ?? r[k]; // first screenshot with a value wins
       return r; };
     // Several screenshots, each a different day or week: save one entry per screenshot (for catching up on history)
@@ -488,6 +515,17 @@ $("shotFile").onchange = async e => {
     const dd = shots.filter(x => x.app === "dd"), ue = shots.filter(x => x.app === "ue");
     if ((dd.length && ue.length) || (app === "both" && (dd.length || ue.length))) return fillSplit(merge(dd), merge(ue), dd.length > 0, ue.length > 0, msg, warn);
     const r = merge(shots);
+    if (r.prop22 != null) {
+      const rest = r.pay != null ? +(r.pay - r.prop22).toFixed(2) : 0;
+      if (rest < 0.01) { // the screenshot is only a top-up: confirm and save it, no form needed
+        if (confirm(`Prop 22 top-up found: ${money(r.prop22)} from Uber on ${r.date || today()}.\n\nSave it as its own entry? It has no hours or miles, since it makes up pay for earlier weeks.`)) {
+          const ok = addTopup(makeTopup(r.date, r.prop22)); save(); renderLast();
+          msg(ok ? `Saved the ${money(r.prop22)} Prop 22 top-up. It's in History.` : "That Prop 22 top-up is already logged.");
+        } else msg("Not saved.");
+        return;
+      }
+      pendingTopup = { date: r.date, amount: r.prop22 }; r.pay = rest;
+    }
     const found = [], warns = [];
     if (r.app) { setApp(r.app); found.push(APP[r.app]); }
     if (r.date) { $("date").value = r.date; found.push("date"); }
@@ -497,6 +535,7 @@ $("shotFile").onchange = async e => {
     if (r.active != null) { $("active").value = Math.round(r.active * 60); found.push("active time"); }
     if (r.week) { pendingWeek = r.week; pendingRange = [r.weekStart, r.weekEnd]; if (!$("odoEnd").value) setMileMode("est"); }
     if (r.miles != null && !$("odoEnd").value) { setMileMode("est"); $("estMiles").value = r.miles; estTyped = true; found.push("miles"); warns.push("Miles came from the app, which only counts miles while on a delivery. Your odometer is more complete, so switch to Odometer if you have the readings."); }
+    if (pendingTopup) warns.unshift(`Prop 22 top-up of ${money(pendingTopup.amount)} found. It's taken out of this shift's earnings and saved as its own entry when you tap Save, since it covers earlier weeks.`);
     if (r.week) warns.unshift(`This screenshot covers a whole week (${r.week}). That's fine for past weeks: it's saved as one entry dated ${r.date || "today"}, with miles estimated from hours. For a recent shift, screenshot the single day instead.`);
     if (!r.date) warns.push("Couldn't find the date. Check the date box.");
     if (!r.tipWord) warns.unshift("⚠️ No tips found. The earnings breakdown may be collapsed. Open it up so the tips line shows, then take a new screenshot. Or type the tips yourself.");
@@ -522,7 +561,7 @@ function inRange(s) {
   return d >= start;
 }
 function sum(list) {
-  const t = { pay: 0, tips: 0, hours: 0, miles: 0, gas: 0, wear: 0, tax: 0, safe: 0, n: list.length };
+  const t = { pay: 0, tips: 0, hours: 0, miles: 0, gas: 0, wear: 0, tax: 0, safe: 0, n: list.filter(s => !isTopup(s)).length };
   list.forEach(s => { const c = calc(s); t.pay += s.pay; t.tips += s.tips || 0; t.hours += s.hours; t.miles += s.miles; t.gas += c.gas; t.wear += c.wear; t.tax += c.tax; t.safe += c.safe; });
   return t;
 }
@@ -538,6 +577,7 @@ function renderStats() {
   // Per-app comparison using each app's own active time (works for "Both" shifts too)
   const per = { dd: { pay: 0, act: 0, cost: 0 }, ue: { pay: 0, act: 0, cost: 0 } };
   list.forEach(sh => {
+    if (isTopup(sh)) return; // top-ups cover hours from earlier weeks, so they'd inflate the per-hour numbers
     const parts = sh.split ? [["dd", sh.split.dd], ["ue", sh.split.ue]].filter(([, p]) => p.pay > 0) : sh.app !== "both" ? [[sh.app, { pay: sh.pay, active: sh.active }]] : [];
     const c = calc(sh), drive = c.gas + c.wear, actSum = parts.reduce((t, [, p]) => t + (p.active || 0), 0);
     parts.forEach(([a, p]) => {
@@ -547,10 +587,11 @@ function renderStats() {
     });
   });
   const rows = Object.entries(per).filter(([, x]) => x.act > 0);
-  $("appTable").innerHTML = rows.length ? `<table><tr><th>App</th><th>Earned</th><th>Active hrs</th><th>$/active hr</th><th>After costs</th></tr>${rows.map(([a, x]) => `<tr><td><span class="tag ${a}">${APP[a]}</span></td><td>${money(x.pay)}</td><td>${x.act.toFixed(1)}</td><td>${money(x.pay / x.act)}</td><td><b>${money((x.pay - x.cost) / x.act)}</b></td></tr>`).join("")}</table><p class="hint" style="margin:8px 0 0">Uses each app's active time. Gas is split between apps by active time.</p>` : `<p class="hint" style="margin:0">Add active minutes from each app (screenshots fill them in) to compare apps.</p>`;
+  $("appTable").innerHTML = rows.length ? `<table><tr><th>App</th><th>Earned</th><th>Active hrs</th><th>$/active hr</th><th>After costs</th></tr>${rows.map(([a, x]) => `<tr><td><span class="tag ${a}">${APP[a]}</span></td><td>${money(x.pay)}</td><td>${x.act.toFixed(1)}</td><td>${money(x.pay / x.act)}</td><td><b>${money((x.pay - x.cost) / x.act)}</b></td></tr>`).join("")}</table><p class="hint" style="margin:8px 0 0">Uses each app's active time. Gas is split between apps by active time.${list.some(isTopup) ? ` Prop 22 top-ups (${money(list.filter(isTopup).reduce((t, x) => t + x.pay, 0))}) aren't in these per-hour numbers, since they cover earlier weeks, but they are in your totals.` : ""}</p>` : `<p class="hint" style="margin:0">Add active minutes from each app (screenshots fill them in) to compare apps.</p>`;
   // Weekday vs weekend
   const isWknd = s => [0, 5, 6].includes(new Date(s.date + "T12:00").getDay());
-  const groups = [["Mon–Thu", list.filter(s => !isWknd(s))], ["Fri–Sun", list.filter(isWknd)]].map(([n, l]) => [n, sum(l)]).filter(([, x]) => x.n);
+  const shiftsOnly = list.filter(s => !isTopup(s));
+  const groups = [["Mon–Thu", shiftsOnly.filter(s => !isWknd(s))], ["Fri–Sun", shiftsOnly.filter(isWknd)]].map(([n, l]) => [n, sum(l)]).filter(([, x]) => x.n);
   $("dayTable").innerHTML = groups.length ? `<table><tr><th>Days</th><th>Shifts</th><th>Real $/hr</th></tr>${groups.map(([n, x]) => `<tr><td>${n}</td><td>${x.n}</td><td><b>${money(x.safe / x.hours)}</b></td></tr>`).join("")}</table>` : `<p class="hint" style="margin:0">No shifts yet.</p>`;
 }
 
@@ -558,7 +599,12 @@ function renderStats() {
 function renderList() {
   const list = [...db.shifts].sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
   if (!list.length) { $("list").innerHTML = `<p class="hint" style="margin:0">No shifts logged yet.</p>`; return; }
-  $("list").innerHTML = list.map(s => { const c = calc(s); return `<div class="shift">
+  $("list").innerHTML = list.map(s => { const c = calc(s); if (isTopup(s)) return `<div class="shift">
+    <div><div><span class="tag ue">Uber Eats</span><span class="tag both">Prop 22 top-up</span></div>
+      <div><b>${money(s.pay)}</b> · <span class="meta">makes up pay for earlier weeks</span></div>
+      <div class="meta">${s.date}</div></div>
+    <div style="display:flex;flex-direction:column;gap:6px"><button class="small danger" data-del="${s.id}">Delete</button></div>
+  </div>`; return `<div class="shift">
     <div><div><span class="tag ${s.app}">${APP[s.app]}</span>${s.est ? '<span class="tag est">estimated</span>' : ""}${s.week ? `<span class="tag both">week ${s.week}</span>` : ""}</div>
       <div><b>${money(s.pay)}</b>${s.split ? ` <span class="meta">(DD ${money(s.split.dd.pay)} + UE ${money(s.split.ue.pay)})</span>` : ""} · ${s.hours} h · ${s.miles.toFixed(0)} mi</div>
       <div class="meta">${s.date} · ${money(c.safe / s.hours)}/hr real</div></div>
@@ -581,8 +627,8 @@ function startEdit(id) {
 
 // CSV export: one row per shift, ready for a tax preparer or spreadsheet
 $("exportBtn").onclick = () => {
-  const head = ["Date", "App", "Hours", "Earnings", "Tips", "DoorDash earnings", "Uber Eats earnings", "Miles", "Odometer start", "Odometer end", "Estimated miles", "Gas cost", "Car wear", "Tax set-aside", "Safe to spend"];
-  const rows = [...db.shifts].sort((a, b) => a.date.localeCompare(b.date)).map(s => { const c = calc(s); return [s.date, APP[s.app], s.hours, s.pay.toFixed(2), s.tips ?? "", s.split ? s.split.dd.pay.toFixed(2) : s.app === "dd" ? s.pay.toFixed(2) : "", s.split ? s.split.ue.pay.toFixed(2) : s.app === "ue" ? s.pay.toFixed(2) : "", s.miles, s.odoStart ?? "", s.odoEnd ?? "", s.est ? "yes" : "no", c.gas.toFixed(2), c.wear.toFixed(2), c.tax.toFixed(2), c.safe.toFixed(2)]; });
+  const head = ["Date", "Type", "App", "Hours", "Earnings", "Tips", "DoorDash earnings", "Uber Eats earnings", "Miles", "Odometer start", "Odometer end", "Estimated miles", "Gas cost", "Car wear", "Tax set-aside", "Safe to spend"];
+  const rows = [...db.shifts].sort((a, b) => a.date.localeCompare(b.date)).map(s => { const c = calc(s); return [s.date, isTopup(s) ? "Prop 22 top-up" : "Shift", APP[s.app], s.hours, s.pay.toFixed(2), s.tips ?? "", s.split ? s.split.dd.pay.toFixed(2) : s.app === "dd" ? s.pay.toFixed(2) : "", s.split ? s.split.ue.pay.toFixed(2) : s.app === "ue" ? s.pay.toFixed(2) : "", s.miles, s.odoStart ?? "", s.odoEnd ?? "", s.est ? "yes" : "no", c.gas.toFixed(2), c.wear.toFixed(2), c.tax.toFixed(2), c.safe.toFixed(2)]; });
   const csv = [head, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
@@ -616,7 +662,7 @@ $("importFile").onchange = async e => {
   if (rows.length < 2) return toast("That file has no shifts");
   const head = rows[0].map(h => h.trim().toLowerCase());
   const col = (...names) => head.findIndex(h => names.includes(h));
-  const c = { date: col("date"), app: col("app", "platform"), hours: col("hours", "hours worked"), pay: col("earnings", "pay", "total"), tips: col("tips"), miles: col("miles"), os: col("odometer start"), oe: col("odometer end"), est: col("estimated miles"), dd: col("doordash earnings"), ue: col("uber eats earnings") };
+  const c = { date: col("date"), app: col("app", "platform"), hours: col("hours", "hours worked"), pay: col("earnings", "pay", "total"), tips: col("tips"), miles: col("miles"), os: col("odometer start"), oe: col("odometer end"), est: col("estimated miles"), dd: col("doordash earnings"), ue: col("uber eats earnings"), type: col("type") };
   if (c.date < 0 || c.hours < 0 || c.pay < 0) return toast("Need Date, Hours and Earnings columns");
   const money2 = v => num(String(v ?? "").replace(/[$,]/g, ""));
   const key = s => [s.date, s.app, s.pay.toFixed(2), s.hours].join("|");
@@ -624,6 +670,7 @@ $("importFile").onchange = async e => {
   let added = 0, skipped = 0, bad = 0;
   rows.slice(1).forEach((r, i) => {
     const date = toISODate(r[c.date] || ""), pay = money2(r[c.pay]), hours = num(r[c.hours]);
+    if (c.type >= 0 && /prop|top/i.test(r[c.type] || "") && date && pay > 0) { const t = makeTopup(date, pay, i); if (addTopup(t)) { have.add(key(t)); added++; } else skipped++; return; }
     if (!date || !(pay >= 0) || !(hours > 0)) { bad++; return; }
     const a = (r[c.app] || "").toLowerCase(), app = a.includes("door") ? "dd" : a.includes("uber") ? "ue" : "both";
     const os = c.os >= 0 ? num(r[c.os]) : NaN, oe = c.oe >= 0 ? num(r[c.oe]) : NaN;
