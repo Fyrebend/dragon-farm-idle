@@ -82,7 +82,7 @@ nav button.on{color:var(--c);background:none}
     <label>Miles</label>
     <div class="seg" id="mileSeg">
       <button data-m="odo" class="on">Odometer</button>
-      <button data-m="est">I forgot — estimate</button>
+      <button data-m="est">Estimate</button>
     </div>
     <div id="odoBox">
       <div class="row">
@@ -92,8 +92,8 @@ nav button.on{color:var(--c);background:none}
       <p class="hint" id="odoHint"></p>
     </div>
     <div id="estBox" class="hide">
-      <div class="row one"><div><label for="estMiles">About how many miles?</label><input type="number" id="estMiles" inputmode="decimal" min="0" placeholder="60"></div></div>
-      <p class="hint warn">This shift will be marked “estimated” so you know it's less exact.</p>
+      <div class="row one"><div><label for="estMiles">About how many miles?</label><p class="hint" id="estHint" style="margin:4px 0 0"></p><input type="number" id="estMiles" inputmode="decimal" min="0" placeholder="60"></div></div>
+      <p class="hint warn">This shift will be marked “estimated” so you know it's less exact. For tax deductions, odometer readings are the stronger record.</p>
     </div>
     <p class="hint warn hide" id="formErr"></p>
     <button class="primary" id="saveBtn">Save shift</button>
@@ -143,6 +143,11 @@ nav button.on{color:var(--c);background:none}
       <div><label for="tax">Tax set-aside (%)</label><input type="number" id="tax" inputmode="decimal" step="1" min="0" max="100"></div>
     </div>
     <p class="hint">Car wear covers tires, oil and repairs. Leave it at 0 if you'd rather not guess.</p>
+    <h2 style="margin-top:6px">Miles</h2>
+    <label>Default way to enter miles</label>
+    <div class="seg" id="defMileSeg"><button data-d="odo">Odometer</button><button data-d="est">Estimate from hours</button></div>
+    <div class="row one"><div><label for="mph">Miles per hour driven (for estimates)</label><input type="number" id="mph" inputmode="decimal" step="0.5" min="0"></div></div>
+    <p class="hint" id="mphHint"></p>
     <button class="primary" id="saveSettings">Save settings</button>
   </div>
   <div class="card">
@@ -164,7 +169,7 @@ nav button.on{color:var(--c);background:none}
 <script>
 // ---------- Storage (saved in this browser only) ----------
 const KEY = "driverTracker.v1";
-const DEFAULTS = { settings: { mpg: 30, gas: 4.75, wear: 0, tax: 20 }, shifts: [] };
+const DEFAULTS = { settings: { mpg: 30, gas: 4.75, wear: 0, tax: 20, mph: 17, mileDefault: "odo" }, shifts: [] };
 function load() {
   try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.shifts) return { settings: { ...DEFAULTS.settings, ...d.settings }, shifts: d.shifts }; } catch (e) {}
   return structuredClone(DEFAULTS);
@@ -205,7 +210,16 @@ let app = "dd", mileMode = "odo", editingId = null;
 function segPick(segId, attr, val) { document.querySelectorAll(`#${segId} button`).forEach(b => b.classList.toggle("on", b.dataset[attr] === val)); }
 document.querySelectorAll("#appSeg button").forEach(b => b.onclick = () => { app = b.dataset.app; segPick("appSeg", "app", app); });
 document.querySelectorAll("#mileSeg button").forEach(b => b.onclick = () => setMileMode(b.dataset.m));
-function setMileMode(m) { mileMode = m; segPick("mileSeg", "m", m); $("odoBox").classList.toggle("hide", m !== "odo"); $("estBox").classList.toggle("hide", m !== "est"); }
+function setMileMode(m) { mileMode = m; segPick("mileSeg", "m", m); $("odoBox").classList.toggle("hide", m !== "odo"); $("estBox").classList.toggle("hide", m !== "est"); autoEstimate(); }
+// In Estimate mode, fill miles from hours × your miles-per-hour setting (until you type your own number)
+let estTyped = false;
+$("estMiles").oninput = () => { estTyped = $("estMiles").value !== ""; autoEstimate(); };
+$("hours").addEventListener("input", () => autoEstimate());
+function autoEstimate() {
+  const h = num($("hours").value), mph = db.settings.mph;
+  if (mileMode === "est" && !estTyped && h > 0 && mph > 0) $("estMiles").value = Math.round(h * mph * 10) / 10;
+  $("estHint").textContent = mileMode === "est" && !estTyped && mph > 0 ? `Filled in as hours × ${mph} mi/hr. Type over it if you know better.` : "";
+}
 
 // Pre-fill the start odometer from the last shift's end reading
 function lastEndOdo() {
@@ -219,7 +233,7 @@ function resetForm() {
   const last = lastEndOdo();
   $("odoStart").value = last ?? "";
   $("odoHint").textContent = last != null ? "Start filled in from your last shift's end reading. Change it if you drove in between." : "";
-  setMileMode("odo"); $("formErr").classList.add("hide");
+  estTyped = false; setMileMode(db.settings.mileDefault || "odo"); $("formErr").classList.add("hide");
 }
 $("cancelEdit").onclick = resetForm;
 
@@ -359,7 +373,7 @@ $("shotFile").onchange = async e => {
     if (r.pay != null) { $("pay").value = r.pay.toFixed(2); found.push("earnings"); }
     if (r.tips != null) { $("tips").value = r.tips.toFixed(2); found.push("tips"); }
     if (r.hours != null) { $("hours").value = +r.hours.toFixed(2); found.push("hours"); }
-    if (r.miles != null && !$("odoEnd").value) { setMileMode("est"); $("estMiles").value = r.miles; found.push("miles"); warns.push("Miles came from the app, which only counts miles while on a delivery. Your odometer is more complete, so switch to Odometer if you have the readings."); }
+    if (r.miles != null && !$("odoEnd").value) { setMileMode("est"); $("estMiles").value = r.miles; estTyped = true; found.push("miles"); warns.push("Miles came from the app, which only counts miles while on a delivery. Your odometer is more complete, so switch to Odometer if you have the readings."); }
     if (r.week) warns.unshift(`⚠️ This screenshot covers a whole week (${r.week}), not one shift. For one shift, tap that day's dash and screenshot it. If you save this, it's logged as one entry dated ${r.date || "today"}.`);
     if (!r.date) warns.push("Couldn't find the date. Check the date box.");
     if (!r.tipWord) warns.unshift("⚠️ No tips found. The earnings breakdown may be collapsed. Open it up so the tips line shows, then take a new screenshot. Or type the tips yourself.");
@@ -426,7 +440,7 @@ function startEdit(id) {
   $("formTitle").textContent = "Edit shift"; $("saveBtn").textContent = "Update shift"; $("cancelEdit").classList.remove("hide");
   app = s.app; segPick("appSeg", "app", app);
   $("date").value = s.date; $("hours").value = s.hours; $("pay").value = s.pay; $("tips").value = s.tips ?? "";
-  if (s.est) { setMileMode("est"); $("estMiles").value = s.miles; } else { setMileMode("odo"); $("odoStart").value = s.odoStart; $("odoEnd").value = s.odoEnd; }
+  if (s.est) { estTyped = true; setMileMode("est"); $("estMiles").value = s.miles; } else { setMileMode("odo"); $("odoStart").value = s.odoStart; $("odoEnd").value = s.odoEnd; }
   $("odoHint").textContent = "";
 }
 
@@ -489,11 +503,17 @@ $("importFile").onchange = async e => {
 };
 
 // ---------- Settings ----------
-function fillSettings() { const s = db.settings; $("mpg").value = s.mpg; $("gas").value = s.gas; $("wear").value = s.wear; $("tax").value = s.tax; }
+let defMile = "odo";
+document.querySelectorAll("#defMileSeg button").forEach(b => b.onclick = () => { defMile = b.dataset.d; segPick("defMileSeg", "d", defMile); });
+function fillSettings() { const s = db.settings; defMile = s.mileDefault || "odo"; segPick("defMileSeg", "d", defMile); $("mph").value = s.mph;
+  // Your real average from shifts with odometer readings, to check the estimate against
+  const real = db.shifts.filter(x => !x.est && x.hours > 0), h = real.reduce((a, x) => a + x.hours, 0), mi = real.reduce((a, x) => a + x.miles, 0);
+  $("mphHint").textContent = real.length >= 3 ? `Your odometer shifts average ${(mi / h).toFixed(1)} mi/hr over ${real.length} shifts.` : "Log a few shifts with the odometer and this will show your real average to check against.";
+  $("mpg").value = s.mpg; $("gas").value = s.gas; $("wear").value = s.wear; $("tax").value = s.tax; }
 $("saveSettings").onclick = () => {
-  const mpg = num($("mpg").value), gas = num($("gas").value), wear = num($("wear").value), tax = num($("tax").value);
-  if (!(mpg > 0) || !(gas >= 0) || !(wear >= 0) || !(tax >= 0 && tax <= 100)) return toast("Check the numbers");
-  db.settings = { ...db.settings, mpg, gas, wear, tax }; save(); toast("Settings saved"); renderLast();
+  const mpg = num($("mpg").value), gas = num($("gas").value), wear = num($("wear").value), tax = num($("tax").value), mph = num($("mph").value);
+  if (!(mpg > 0) || !(gas >= 0) || !(wear >= 0) || !(tax >= 0 && tax <= 100) || !(mph >= 0)) return toast("Check the numbers");
+  db.settings = { ...db.settings, mpg, gas, wear, tax, mph, mileDefault: defMile }; save(); toast("Settings saved"); renderLast();
 };
 $("wipe").onclick = () => { if (confirm("Delete ALL shifts? This can't be undone.")) { db.shifts = []; save(); renderLast(); renderList(); toast("All shifts deleted"); } };
 
