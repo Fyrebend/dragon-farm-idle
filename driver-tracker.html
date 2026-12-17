@@ -472,8 +472,14 @@ function readShot(text, words, bar) {
   out.pay = out.total ?? (out.base != null && out.tips != null ? +(out.base + out.tips).toFixed(2) : (allAmts(text).length ? Math.max(...allAmts(text)) : null));
   return out;
 }
+let shotNote = "";
+function combineDashes(g) {
+  if (g.length === 1) return { ...g[0], dashes: 1 };
+  const add = (k, d) => g.some(x => x[k] != null) ? +g.reduce((a, x) => a + (x[k] || 0), 0).toFixed(d) : null;
+  return { ...g[0], pay: add("pay", 2), tips: add("tips", 2), hours: add("hours", 4), active: add("active", 4), miles: add("miles", 1), prop22: add("prop22", 2), tipWord: g.every(x => x.tipWord), dashes: g.length };
+}
 function batchSave(shots, msg, warn) {
-  const list = shots.map(x => `• ${APP[x.app] || "?"} ${x.week ? "week " + x.week : x.date}: ${x.pay != null ? money(x.pay) : "no total"}${x.hours ? ", " + (+x.hours.toFixed(2)) + " h" : ""}${x.prop22 != null ? ` (incl. ${money(x.prop22)} Prop 22 top-up, saved separately)` : ""}`).join("\n");
+  const list = shots.map(x => `• ${APP[x.app] || "?"} ${x.week ? "week " + x.week : x.date}: ${x.pay != null ? money(x.pay) : "no total"}${x.hours ? ", " + (+x.hours.toFixed(2)) + " h" : ""}${x.dashes > 1 ? ` (${x.dashes} dashes added together)` : ""}${x.prop22 != null ? ` (incl. ${money(x.prop22)} Prop 22 top-up, saved separately)` : ""}`).join("\n");
   if (!confirm(`These screenshots are from ${shots.length} different days/weeks. Save each as its own entry?\n\n${list}\n\nMiles will be estimated from hours.`)) { msg("Not saved. Pick screenshots from one shift to fill in the form instead."); return; }
   const key = s => [s.date, s.app, s.pay.toFixed(2), s.hours].join("|"), have = new Set(db.shifts.map(key));
   let saved = 0; const problems = [];
@@ -509,6 +515,7 @@ function fillSplit(d, u, hasD, hasU, msg, warn) {
     if (r.week) { pendingWeek = r.week; pendingRange = [r.weekStart, r.weekEnd]; warns.push(`The ${name} screenshot covers a whole week (${r.week}). That's fine for past weeks: it's saved as one entry.`); }
   };
   put(d, "dd", "DoorDash", hasD); put(u, "ue", "Uber Eats", hasU);
+  if (shotNote) warns.unshift(shotNote);
   const date = d.date || u.date; if (date) { $("date").value = date; found.push("date"); }
   if (hasD && hasU && d.date && u.date && d.date !== u.date) warns.unshift(`⚠️ The screenshots are from different days (DoorDash ${d.date}, Uber Eats ${u.date}). If they're separate shifts, log them one at a time.`);
   // Running both apps at once overlaps, so use the longer time rather than adding them
@@ -536,12 +543,20 @@ $("shotFile").onchange = async e => {
     const merge = list => { const r = { app: null, pay: null, tips: null, hours: null, active: null, miles: null, tipWord: false, date: null, week: null, weekStart: null, weekEnd: null, prop22: null };
       for (const one of list) for (const k of Object.keys(r)) if (r[k] == null || r[k] === false) r[k] = one[k] ?? r[k]; // first screenshot with a value wins
       return r; };
-    // Several screenshots, each a different day or week: save one entry per screenshot (for catching up on history)
-    const keys = shots.map(x => x.week || x.date);
-    if (shots.length > 1 && keys.every(Boolean) && new Set(keys).size === keys.length) return batchSave(shots, msg, warn);
-    const dd = shots.filter(x => x.app === "dd"), ue = shots.filter(x => x.app === "ue");
+    // Same screenshot picked twice: keep one
+    const same = (x, y) => x.app === y.app && (x.week || x.date) === (y.week || y.date) && x.pay === y.pay && x.hours === y.hours && x.tips === y.tips;
+    const uniq = shots.filter((x, i) => shots.findIndex(y => same(x, y)) === i);
+    // Two dashes on the same day from the same app (you stopped and started again): add them into one shift
+    const groups = {}; uniq.forEach(x => (groups[`${x.week || x.date || "?"}|${x.app || "?"}`] ??= []).push(x));
+    const combined = Object.values(groups).map(combineDashes);
+    const merged = combined.filter(x => x.dashes > 1).map(x => `${x.dashes} ${APP[x.app] || ""} dashes on ${x.week || x.date}`);
+    // Screenshots from different days or weeks: save one entry per day (for catching up on history)
+    const days = new Set(combined.map(x => x.week || x.date));
+    if (days.size > 1 && combined.every(x => x.week || x.date)) return batchSave(combined, msg, warn);
+    shotNote = merged.length ? `Combined ${merged.join(" and ")} into one shift. To keep them separate, add one screenshot at a time.` : "";
+    const dd = combined.filter(x => x.app === "dd"), ue = combined.filter(x => x.app === "ue");
     if ((dd.length && ue.length) || (app === "both" && (dd.length || ue.length))) return fillSplit(merge(dd), merge(ue), dd.length > 0, ue.length > 0, msg, warn);
-    const r = merge(shots);
+    const r = merge(combined);
     if (r.prop22 != null) {
       const rest = r.pay != null ? +(r.pay - r.prop22).toFixed(2) : 0;
       if (rest < 0.01) { // the screenshot is only a top-up: confirm and save it, no form needed
@@ -571,6 +586,7 @@ $("shotFile").onchange = async e => {
     if (r.active != null) { $("active").value = Math.round(r.active * 60); found.push("active time"); }
     if (r.week) { pendingWeek = r.week; pendingRange = [r.weekStart, r.weekEnd]; if (!$("odoEnd").value) setMileMode("est"); }
     if (r.miles != null && !$("odoEnd").value) { setMileMode("est"); $("estMiles").value = r.miles; estTyped = true; found.push("miles"); warns.push("Miles came from the app, which only counts miles while on a delivery. Your odometer is more complete, so switch to Odometer if you have the readings."); }
+    if (shotNote) warns.unshift(shotNote);
     if (pendingTopup) warns.unshift(`Prop 22 top-up of ${money(pendingTopup.amount)} found. It's saved as its own entry when you tap Save and spread over the ${pendingTopup.covers ? "week" : "2 weeks"} it covers, so those shifts' hourly pay includes it.`);
     if (r.week) warns.unshift(`This screenshot covers a whole week (${r.week}). That's fine for past weeks: it's saved as one entry dated ${r.date || "today"}, with miles estimated from hours. For a recent shift, screenshot the single day instead.`);
     if (!r.date) warns.push("Couldn't find the date. Check the date box.");
