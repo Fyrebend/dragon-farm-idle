@@ -59,6 +59,7 @@ details.wk[open] summary .arrow{transform:rotate(90deg)}
 details.wk .r1,details.wk .r2{display:flex;justify-content:space-between;gap:8px;align-items:center}
 details.wk .r2{margin-top:4px}
 .missing{background:#f0c45a1a;border:1px solid #f0c45a55;border-radius:10px;padding:10px;margin:4px 0 10px;font-size:13.5px;line-height:1.45}
+.tag.oldTag{background:#ffffff14;color:var(--mut);vertical-align:middle;font-weight:600}
 .tag.warnTag{background:#f0c45a33;color:var(--warn);vertical-align:middle}
 details.wk .r2 .tag{margin-right:4px}
 details.wk .inner{padding:0 0 6px 10px;border-left:2px solid var(--line);margin-bottom:10px}
@@ -1375,7 +1376,7 @@ function renderList() {
     const missHtml = (fresh.length ? `<div class="missing">⚠️ ${fresh.map(m => `${APP[m.a]} top-up of about ${money(m.est)}`).join(" and ")} may be owed for this week, but none is logged. Check the app's earnings for a minimum pay or "pay adjustment" entry and add that screenshot. Payouts can come late, so this stays for a few weeks.</div>` : "")
       + (old.length ? `<p class="hint" style="margin:4px 0 10px">No top-up logged for this week. Estimated: ${old.map(m => `${APP[m.a]} about ${money(m.est)}`).join(", ")}.</p>` : "");
     return `<details class="wk" data-wk="${mon}" ${openWeeks.has(mon) ? "open" : ""}>
-      <summary><div style="flex:1"><div class="r1"><b>${weekLabel(mon)}${fresh.length ? ' <span class="tag warnTag">top-up?</span>' : ""}</b><b>${money(t.pay)}</b></div>
+      <summary><div style="flex:1"><div class="r1"><b>${weekLabel(mon)}${fresh.length ? ' <span class="tag warnTag">top-up?</span>' : old.length ? ' <span class="tag oldTag">no top-up</span>' : ""}</b><b>${money(t.pay)}</b></div>
         <div class="r2"><span>${apps}</span><span class="meta" style="white-space:nowrap">${t.hours.toFixed(1)} h${t.hours ? ` · ${money(t.net / t.hours)}/hr` : ""}</span></div></div><span class="arrow">›</span></summary>
       <div class="inner">${missHtml}${items.map(entryHtml).join("")}</div>
     </details>`;
