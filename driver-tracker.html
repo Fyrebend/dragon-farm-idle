@@ -747,14 +747,20 @@ function inRange(s) {
 // Multi-apping: DoorDash and Uber entries for the same day (or week) usually cover the same time on the road.
 // With the setting on, that time and estimated mileage count once (the longer app), not twice.
 const overlapOn = () => db.settings.overlap !== false;
-function groupsOf(list) { // shift entries grouped by day, or by week for whole-week entries
+function groupsOf(list) { // shift entries grouped by day; a week that has any whole-week entry is grouped as one week
+  const shifts = list.filter(s => !isTopup(s));
+  const weekly = new Set(shifts.filter(s => s.weekStart).map(s => mondayOf(s.weekStart)));
   const g = {};
-  list.filter(s => !isTopup(s)).forEach(s => (g[s.weekStart ? "w" + s.weekStart : "d" + s.date] ??= []).push(s));
+  shifts.forEach(s => { const mon = mondayOf(s.weekStart || s.date); (g[weekly.has(mon) ? "w" + mon : "d" + s.date] ??= []).push(s); });
   return Object.values(g).map(items => {
-    const b = { dd: { h: 0, est: 0 }, ue: { h: 0, est: 0 }, both: { h: 0, est: 0 } }; let odo = 0;
-    items.forEach(s => { b[s.app].h += s.hours; if (s.est) b[s.app].est += s.miles; else odo += s.miles; });
+    const b = { dd: { h: 0, est: 0 }, ue: { h: 0, est: 0 }, both: { h: 0, est: 0 } }; let odo = 0, act = 0, allAct = true;
+    items.forEach(s => {
+      b[s.app].h += s.hours; if (s.est) b[s.app].est += s.miles; else odo += s.miles;
+      const parts = s.split ? [s.split.dd, s.split.ue].filter(p => p.pay > 0) : [s];
+      parts.forEach(p => { if (p.active > 0) act += p.active; else allAct = false; });
+    });
     const comb = k => overlapOn() ? Math.max(b.dd[k], b.ue[k]) + b.both[k] : b.dd[k] + b.ue[k] + b.both[k];
-    return { items, hours: comb("h"), miles: odo + comb("est") };
+    return { items, hours: comb("h"), miles: odo + comb("est"), act, allAct };
   });
 }
 function sum(list) {
@@ -793,7 +799,10 @@ function renderStats() {
   });
   const rows = Object.entries(per).filter(([, x]) => x.act > 0);
   const actH = per.dd.act + per.ue.act;
-  if (actH > 0) $("statGrid").insertAdjacentHTML("beforeend", [[actH.toFixed(1) + " h", "active time (on deliveries)"], [money((per.dd.pay + per.ue.pay) / actH), "per active hour"], ...(t.hours > actH ? [[(t.hours - actH).toFixed(1) + " h", "downtime (waiting between orders)"], [Math.round(actH / t.hours * 100) + "%", "of your time on a delivery"]] : [])].map(([b, x]) => `<div class="stat"><b>${b}</b><small>${x}</small></div>`).join(""));
+  // Downtime: only from days/weeks where every entry has active time, so missing data doesn't show up as waiting
+  const full = groupsOf(list).filter(g => g.allAct && g.hours > 0);
+  const fH = full.reduce((a, g) => a + g.hours, 0), fA = full.reduce((a, g) => a + Math.min(g.act, g.hours), 0);
+  if (actH > 0) $("statGrid").insertAdjacentHTML("beforeend", [[actH.toFixed(1) + " h", "active time (on deliveries)"], [money((per.dd.pay + per.ue.pay) / actH), "per active hour"], ...(fH > fA ? [[fH - fA < 1 ? Math.round((fH - fA) * 60) + " min" : (fH - fA).toFixed(1) + " h", "downtime (waiting between orders)"], [Math.round(fA / fH * 100) + "%", "of your time on a delivery"]] : [])].map(([b, x]) => `<div class="stat"><b>${b}</b><small>${x}</small></div>`).join(""));
   $("appTable").innerHTML = rows.length ? `<table><tr><th>App</th><th>Earned</th><th>Active hrs</th><th>$/active hr</th><th>After gas</th></tr>${rows.map(([a, x]) => `<tr><td><span class="tag ${a}">${APP[a]}</span></td><td>${money(x.pay)}</td><td>${x.act.toFixed(1)}</td><td>${money(x.pay / x.act)}</td><td><b>${money((x.pay - x.cost) / x.act)}</b></td></tr>`).join("")}</table><p class="hint" style="margin:8px 0 0">Per <b>active</b> hour (time on deliveries), so it's higher than the all-time hourly above. Gas is split between apps by active time.${db.shifts.some(isTopup) ? " Minimum pay top-ups (like Prop 22) are spread over the shifts they cover." : ""}${list.some(x => isTopup(x) && ALLOC.left[x.id] > 0) ? ` ${money(list.filter(isTopup).reduce((t, x) => t + (ALLOC.left[x.id] || 0), 0))} in top-ups covers days you haven't logged, so it's only in your totals.` : ""}</p>` : `<p class="hint" style="margin:0">Add active minutes from each app (screenshots fill them in) to compare apps.</p>`;
   // Week by week (each day's entries add into its week)
   const wks = groupWeeks(list).slice(0, 12);
