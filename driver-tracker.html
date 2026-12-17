@@ -67,6 +67,7 @@ nav button.on{color:var(--c);background:none}
 .tog{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);color:var(--ink);font-size:15px}
 .tog:last-child{border-bottom:0}
 .tog input{width:22px;height:22px;flex:none}
+.tog.hide{display:none}
 .sheetBox{background:var(--card);width:100%;max-width:640px;max-height:85vh;display:flex;flex-direction:column;border-radius:18px 18px 0 0;padding:16px 16px max(16px,env(safe-area-inset-bottom))}
 #sheetRows{overflow-y:auto;margin:6px 0 10px;border-top:1px solid var(--line)}
 .srow{display:grid;grid-template-columns:26px 34px 1fr auto;align-items:center;gap:8px;padding:9px 2px;border-bottom:1px solid var(--line);cursor:pointer;font-size:15px}
@@ -152,6 +153,7 @@ nav button.on{color:var(--c);background:none}
     <button data-r="year">This year</button>
     <button data-r="all">All</button>
   </div>
+  <label class="card tog hide" id="incEstWrap" style="padding:14px;border:1px solid var(--line)"><span>Include this week's estimated minimum pay top-up<br><small style="color:var(--mut)">Adds the estimate to this week's numbers until the real one is logged.</small></span><input type="checkbox" id="incEst"></label>
   <div class="card" id="cardHead">
     <small style="color:var(--mut)" id="safeLabel">After costs</small>
     <div class="big" id="safe">$0.00</div>
@@ -159,7 +161,7 @@ nav button.on{color:var(--c);background:none}
   </div>
   <div class="card" id="cardGrid"><div class="stats" id="statGrid"></div></div>
   <div class="card" id="cardMinPay"><h2>Minimum pay top-up · this week <span class="tag est" style="vertical-align:middle">estimated</span></h2><div id="minPay"></div></div>
-  <div class="card" id="cardApps"><h2>Which app pays you better?</h2><div id="appTable"></div></div>
+  <div class="card" id="cardApps"><h2>Which app pays you better? <span class="tag est hide" id="appsEst" style="vertical-align:middle">estimated</span></h2><div id="appTable"></div></div>
   <div class="card" id="cardWeeks"><h2>By week</h2><div id="weekTable"></div></div>
   <div class="card" id="cardDays"><h2>By time of week</h2><div id="dayTable"></div></div>
   <p class="hint" style="text-align:center">Choose which stats show in Settings → Stats to show.</p>
@@ -854,26 +856,38 @@ function openMinPay() {
   $("mpModal").classList.remove("hide");
 }
 // Rough estimate of this week's minimum pay top-up, per app
-function renderMinPay() {
-  const r = db.settings.minRule; if (!r) { $("minPay").innerHTML = ""; return; }
-  const mon = mondayOf(today()), sun = addDays(mon, 6);
+// This week's estimate, per app. An app whose real top-up for this week is already logged gets no estimate.
+function estTopups() {
+  const r = db.settings.minRule, mon = mondayOf(today()), sun = addDays(mon, 6);
   const wk = db.shifts.filter(s => !isTopup(s) && (s.weekStart ? s.weekStart <= sun && s.weekEnd >= mon : s.date >= mon && s.date <= sun));
   const per = { dd: { base: 0, act: 0, miss: 0 }, ue: { base: 0, act: 0, miss: 0 } };
   wk.forEach(s => {
     const parts = s.split ? [["dd", s.split.dd], ["ue", s.split.ue]] : s.app !== "both" ? [[s.app, s]] : [];
     parts.forEach(([a, p]) => { if (!(p.pay > 0)) return; per[a].base += p.pay - (p.tips || 0); if (p.active > 0) per[a].act += p.active; else per[a].miss++; }); // tips don't count toward the guarantee
   });
-  const mph = estMph(), { hour: hourRate, mile: mileRate } = ruleRates(r);
-  const rows = Object.entries(per).filter(([, x]) => x.act > 0).map(([a, x]) => {
-    const miles = x.act * mph, floor = x.act * hourRate + miles * mileRate, est = Math.max(0, floor - x.base);
-    return `<tr><td><span class="tag ${a}">${APP[a]}</span></td><td>${money(x.base)}</td><td>${money(floor)}</td><td><b>${est > 0.004 ? money(est) : "none"}</b></td></tr>`;
+  const mph = estMph(), { hour, mile } = ruleRates(r);
+  const real = a => db.shifts.some(t => isTopup(t) && t.app === a && (t.covers ? t.covers[0] <= sun && t.covers[1] >= mon : t.date >= mon && t.date <= sun));
+  const out = { mon, mph, hour, mile, rows: [], total: 0, dd: 0, ue: 0, miss: per.dd.miss + per.ue.miss };
+  Object.entries(per).filter(([, x]) => x.act > 0).forEach(([a, x]) => {
+    const floor = x.act * hour + x.act * mph * mile, logged = real(a), est = logged ? 0 : Math.max(0, floor - x.base);
+    out.rows.push({ a, base: x.base, floor, est, logged }); out[a] = est; out.total += est;
   });
-  $("minPay").innerHTML = rows.length ? `<table><tr><th>App</th><th>Pay (no tips)</th><th>Minimum</th><th>Est. top-up</th></tr>${rows.join("")}</table>
-    <p class="hint" style="margin:8px 0 0">Rough estimate for ${weekLabel(mon)} using ${PLACES[r.type]?.name || "your rule"}: ${money(hourRate)} per active hour + ${money(mileRate)} per mile, with engaged miles guessed as active time × ${mph} mi/hr. ${r.type === "ca" ? "Uber checks over 2 weeks, so its real top-up also depends on the other week. " : r.type === "sea" ? "Seattle also has a per-order minimum, which this doesn't include. " : ""}The apps calculate the real amount, and it can differ.${per.dd.miss + per.ue.miss ? " Some entries this week have no active time, so they're left out." : ""}</p>`
+  return out;
+}
+function renderMinPay() {
+  const r = db.settings.minRule; if (!r) { $("minPay").innerHTML = ""; return; }
+  const e = estTopups();
+  $("minPay").innerHTML = e.rows.length ? `<table><tr><th>App</th><th>Pay (no tips)</th><th>Minimum</th><th>Est. top-up</th></tr>${e.rows.map(x => `<tr><td><span class="tag ${x.a}">${APP[x.a]}</span></td><td>${money(x.base)}</td><td>${money(x.floor)}</td><td><b>${x.logged ? "real one logged" : x.est > 0.004 ? money(x.est) : "none"}</b></td></tr>`).join("")}</table>
+    <p class="hint" style="margin:8px 0 0">Rough estimate for ${weekLabel(e.mon)} using ${PLACES[r.type]?.name || "your rule"}: ${money(e.hour)} per active hour + ${money(e.mile)} per mile, with engaged miles guessed as active time × ${e.mph} mi/hr. ${r.type === "ca" ? "Uber checks over 2 weeks, so its real top-up also depends on the other week. " : r.type === "sea" ? "Seattle also has a per-order minimum, which this doesn't include. " : ""}The apps calculate the real amount, and it can differ.${e.miss ? " Some entries this week have no active time, so they're left out." : ""}</p>`
     : `<p class="hint" style="margin:0">No shifts with active time logged this week yet.</p>`;
 }
 function renderStats() {
   const list = db.shifts.filter(inRange), t = sum(list);
+  // Optional: add this week's estimated top-up (This week only, minimum pay estimate on)
+  const canEst = range === "week" && shown("minPay") && !!db.settings.minRule;
+  $("incEstWrap").classList.toggle("hide", !canEst); $("incEst").checked = !!db.settings.incEst;
+  const est = canEst && db.settings.incEst ? estTopups() : null, estOn = !!est && est.total > 0.004;
+  if (estOn) { t.pay += est.total; t.net += est.total; }
   $("safeLabel").textContent = `Earnings after gas${db.settings.wear ? " & car wear" : ""}`;
   $("safe").textContent = money(t.net);
   $("realHourly").textContent = t.hours ? `${money(t.net / t.hours)}/hr after gas vs ${money(t.pay / t.hours)}/hr before gas, counting all dash/online time (top-ups included)` : "No shifts in this range yet.";
@@ -901,6 +915,7 @@ function renderStats() {
     });
   });
   const rows = Object.entries(per).filter(([, x]) => x.act > 0);
+  if (estOn) ["dd", "ue"].forEach(a => { if (per[a].act > 0) per[a].pay += est[a]; });
   const actH = per.dd.act + per.ue.act;
   // Downtime: only from days/weeks where every entry has active time, so missing data doesn't show up as waiting
   const full = groupsOf(list).filter(g => g.allAct && g.hours > 0);
@@ -910,13 +925,15 @@ function renderStats() {
   const g = grid.filter(([k]) => shown(k));
   // Stats built on estimated miles get a small "estimated" chip
   const estMiles = list.some(x => !isTopup(x) && x.est), chip = '<span class="tag est" style="font-size:10.5px;margin-left:4px">estimated</span>';
-  const estKeys = estMiles ? ["miles", "gas", "perMile"] : [];
+  const estKeys = [...(estMiles ? ["miles", "gas", "perMile"] : []), ...(estOn ? ["total", "perTotal", "perActive", "perMile"] : [])];
   $("statGrid").innerHTML = g.map(([k, b, x]) => `<div class="stat"><b>${b}</b><small>${x}${estKeys.includes(k) ? chip : ""}</small></div>`).join("");
-  $("safeLabel").innerHTML = `Earnings after gas${db.settings.wear ? " &amp; car wear" : ""}${estMiles ? chip : ""}`;
+  $("safeLabel").innerHTML = `Earnings after gas${db.settings.wear ? " &amp; car wear" : ""}${estMiles || estOn ? chip : ""}`;
+  if (estOn) $("realHourly").textContent += ` · includes ${money(est.total)} estimated top-up`;
   // Show or hide whole cards
   [["cardHead", "head"], ["cardApps", "apps"], ["cardWeeks", "weeks"], ["cardDays", "days"], ["cardMinPay", "minPay"]].forEach(([id, k]) => $(id).classList.toggle("hide", !shown(k) || (k === "minPay" && !db.settings.minRule)));
   $("cardGrid").classList.toggle("hide", !g.length);
   if (shown("minPay") && db.settings.minRule) renderMinPay();
+  $("appsEst").classList.toggle("hide", !estOn);
   $("appTable").innerHTML = rows.length ? `<table><tr><th>App</th><th>Earned</th><th>Active hrs</th><th>$/active hr</th><th>After gas</th></tr>${rows.map(([a, x]) => `<tr><td><span class="tag ${a}">${APP[a]}</span></td><td>${money(x.pay)}</td><td>${x.act.toFixed(1)}</td><td>${money(x.pay / x.act)}</td><td><b>${money((x.pay - x.cost) / x.act)}</b></td></tr>`).join("")}</table><p class="hint" style="margin:8px 0 0">Per <b>active</b> hour (time on deliveries), so it's higher than the all-time hourly above. Gas is split between apps by active time.${db.shifts.some(isTopup) ? " Minimum pay top-ups (like Prop 22) are spread over the shifts they cover." : ""}${list.some(x => isTopup(x) && ALLOC.left[x.id] > 0) ? ` ${money(list.filter(isTopup).reduce((t, x) => t + (ALLOC.left[x.id] || 0), 0))} in top-ups covers days you haven't logged, so it's only in your totals.` : ""}</p>` : `<p class="hint" style="margin:0">Add active minutes from each app (screenshots fill them in) to compare apps.</p>`;
   // Week by week (each day's entries add into its week)
   const wks = groupWeeks(list).slice(0, 12);
@@ -1076,6 +1093,7 @@ $("saveSettings").onclick = () => {
 };
 $("wipe").onclick = () => { if (confirm("Delete ALL shifts? This can't be undone.")) { db.shifts = []; save(); renderLast(); renderList(); toast("All shifts deleted"); } };
 
+$("incEst").onchange = () => { db.settings.incEst = $("incEst").checked; save(); renderStats(); };
 // ---------- Start ----------
 allocate(); resetForm(); renderLast();
 if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
