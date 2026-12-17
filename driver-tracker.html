@@ -394,7 +394,7 @@ function overlaps(s) {
 }
 
 // Shown at the bottom of Settings so you can tell the newest version loaded. Update with every change.
-const LATEST_UPDATE = "Dec 16: whole-week entries in History use the same card style as days.";
+const LATEST_UPDATE = "Dec 16: Stats counts days driven instead of entries (both apps on one day = 1 day).";
 $("latestUpdate").textContent = LATEST_UPDATE;
 
 // ---------- Tabs ----------
@@ -1232,6 +1232,8 @@ function sum(list) {
   const st = db.settings, t = { pay: 0, tips: 0, hours: 0, miles: 0, gas: 0, wear: 0, net: 0, n: list.filter(s => !isTopup(s)).length };
   list.forEach(s => { t.pay += payOf(s); t.tips += s.tips || 0; });
   groupsOf(list).forEach(g => { t.hours += g.hours; t.miles += g.miles; });
+  // Days driven (both apps on the same day = one day), and whole-week entries counted separately since their days aren't known
+  const sh = list.filter(s => !isTopup(s)); t.days = new Set(sh.filter(s => !s.weekStart).map(s => s.date)).size; t.weeks = sh.filter(s => s.weekStart).length;
   t.gas = st.mpg > 0 ? t.miles / st.mpg * st.gas : 0; t.wear = t.miles * st.wear; t.net = t.pay - t.gas - t.wear;
   return t;
 }
@@ -1239,7 +1241,7 @@ function sum(list) {
 const STATS = [ // [key, name, what it means]
   ["head", "Top card", "Earnings after gas, with hourly after and before gas"],
   ["total", "Earned", "All earnings, tips and top-ups included"],
-  ["hours", "Hours & shifts", "All dash/online time, counted once when apps overlap"],
+  ["hours", "Hours & days", "All dash/online time, counted once when apps overlap"],
   ["miles", "Miles", "Odometer miles, or estimated from hours"],
   ["gas", "Gas", "Miles ÷ your MPG × gas price (plus car wear if set)"],
   ["tips", "Tips", "Tips from all apps"],
@@ -1338,7 +1340,7 @@ function renderStats() {
   $("safe").textContent = money(t.net);
   $("realHourly").textContent = t.hours ? `${money(t.net / t.hours)}/hr after gas · ${money(t.pay / t.hours)}/hr before` : (db.shifts.length ? "No shifts in this period." : "No shifts yet. Add your first one in History.");
   const grid = [
-    ["total", money(t.pay), "earned"], ["hours", t.hours.toFixed(1) + " h", `${t.n} shift${t.n === 1 ? "" : "s"}`],
+    ["total", money(t.pay), "earned"], ["hours", t.hours.toFixed(1) + " h", `${t.days} day${t.days === 1 ? "" : "s"}${t.weeks ? ` + ${t.weeks} week${t.weeks === 1 ? "" : "s"}` : ""}`],
     ["miles", t.miles.toFixed(0) + " mi", "miles"], ["gas", money(t.gas + t.wear), "gas" + (db.settings.wear ? " + wear" : "")],
     ["tips", money(t.tips), "tips"], ["perMile", t.miles ? money(t.pay / t.miles) + "/mi" : "—", "per mile"],
     ["perTotal", t.hours ? money(t.pay / t.hours) : "—", "per hour"],
