@@ -802,7 +802,7 @@ function sum(list) {
 // Which stats show (Settings → Stats to show). Everything is on except the minimum pay estimate.
 const STATS = [
   ["head", "Earnings after gas & hourly (top card)"], ["total", "Total earnings"], ["hours", "Hours & shifts"], ["miles", "Miles driven"],
-  ["gas", "Gas cost"], ["tips", "Tips"], ["perMile", "Earnings per mile"], ["active", "Active time"], ["perActive", "Per active hour"],
+  ["gas", "Gas cost"], ["tips", "Tips"], ["perMile", "Earnings per mile"], ["perTotal", "Per total hour"], ["active", "Active time"], ["perActive", "Per active hour"],
   ["downtime", "Downtime"], ["onDelivery", "% of time on a delivery"], ["minPay", "Estimated minimum pay top-up (this week)"],
   ["apps", "Which app pays you better?"], ["weeks", "By week"], ["days", "By time of week"],
 ];
@@ -881,6 +881,7 @@ function renderStats() {
     ["total", money(t.pay), "total earnings"], ["hours", t.hours.toFixed(1) + " h", `${t.n} shift${t.n === 1 ? "" : "s"}`],
     ["miles", t.miles.toFixed(0) + " mi", "miles driven"], ["gas", money(t.gas + t.wear), "gas" + (db.settings.wear ? " + wear" : "")],
     ["tips", money(t.tips), "tips"], ["perMile", t.miles ? money(t.pay / t.miles) + "/mi" : "—", "earnings per mile"],
+    ["perTotal", t.hours ? money(t.pay / t.hours) : "—", "per total hour (all dash/online time)"],
   ];
   // Per-app comparison using each app's own active time (works for "Both" shifts too).
   // Gas for each day (or week) is split between the apps by their active time.
