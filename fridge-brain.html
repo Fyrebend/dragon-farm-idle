@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Fridge Brain</title>
-<link rel="icon" type="image/png" href="icons/prototypes-192.png">
+<link rel="icon" type="image/png" href="icons/fyrebend-192.png">
 <meta name="theme-color" content="#eef4f1">
 <style>
 :root{--bg:#eef4f1;--card:#fff;--ink:#17302a;--mut:#56706a;--line:#d3e0da;--acc:#0f7a5c;--accink:#fff;--soft:#dff0e8;--red:#b3261e;--redbg:#fde8e5;--amb:#8a5300;--ambbg:#fdf0d5;--blue:#1f5f99;--bluebg:#e2eefa}
@@ -40,6 +40,7 @@ dialog::backdrop{background:#0009}.sheet{padding:16px 16px calc(20px + env(safe-
 .box{background:var(--card);border:1px solid var(--line);border-radius:13px;padding:11px 12px;margin-bottom:8px}
 .box .hd{display:flex;gap:9px;align-items:center;font-weight:650}.box .hd span:nth-child(2){flex:1;overflow-wrap:anywhere}
 .when{display:flex;gap:7px;margin-top:8px;flex-wrap:wrap}.when select{flex:2 1 170px}.when input{flex:1 1 90px}.when select,.when input{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:10px}
+.price{margin-top:8px}.price summary{font-size:14px;color:var(--mut);padding:7px 0;cursor:pointer;list-style:none}.price summary::-webkit-details-marker{display:none}
 .pay{display:flex;align-items:center;gap:6px;flex:1 1 140px;font-size:14px;color:var(--mut)}.when .pay input{flex:1 1 50px;width:50px}
 .dinner{width:100%;padding:17px;font-size:19px;margin-bottom:12px}.pickd{text-align:center;padding:6px 0 4px}.pickd .em{font-size:62px;line-height:1.15}.pickd h2{font-size:24px;margin:4px 0}
 .x{border:0;background:none;padding:8px 10px;color:var(--mut);font-size:15px}
@@ -69,9 +70,10 @@ const costText = x => { const c = costOf(x); return c.cost < 0.005 ? "" : (c.sur
 function priceHTML(food, k, p) {
   if (!food || !PRICE[food]) return "";
   const my = S.price[food], d = PRICE[food];
-  return `<div class="when" data-p="${k}"><label class="pay">Paid $<input type="number" step="0.01" min="0" inputmode="decimal" placeholder="${(my ? my.p : d[0]).toFixed(2)}" value="${p.paid ?? ""}"></label><label class="pay">Makes<input type="number" min="1" max="99" inputmode="numeric" value="${p.meals || (my ? my.n : d[1])}">meals</label></div>`;
+  const pr = p.paid ?? (my ? my.p : d[0]), n = p.meals || (my ? my.n : d[1]);
+  return `<details class="price"><summary>💵 ${p.paid !== undefined || my ? "" : "About "}${usd(pr)} for ${n} meal${n > 1 ? "s" : ""} <u>change</u></summary><div class="when" data-p="${k}"><label class="pay">Paid $<input type="number" step="0.01" min="0" inputmode="decimal" placeholder="${(my ? my.p : d[0]).toFixed(2)}" value="${p.paid ?? ""}"></label><label class="pay">Makes<input type="number" min="1" max="99" inputmode="numeric" value="${p.meals || (my ? my.n : d[1])}">meals</label></div><p class="hint">Optional. What you paid, and about how many meals it covers. This only sets the cost per meal.</p></details>`;
 }
-function bindPrice(list) { $$("[data-p]").forEach(d => { const p = list[+d.dataset.p], [a, b] = d.querySelectorAll("input"); a.onchange = () => { p.paid = a.value === "" ? undefined : Math.max(0, +a.value || 0); }; b.onchange = () => { p.meals = Math.min(99, Math.max(1, Math.round(+b.value) || 1)); }; }); }
+function bindPrice(list) { $$("[data-p]").forEach(d => { const p = list[+d.dataset.p], [a, b] = d.querySelectorAll("input"); const show = () => { const n = +b.value || 1; d.closest('details').querySelector('summary').innerHTML = `💵 ${a.value ? '' : 'About '}${usd(+(a.value || a.placeholder))} for ${n} meal${n > 1 ? 's' : ''} <u>change</u>`; }; a.oninput = b.oninput = show; a.onchange = () => { p.paid = a.value === "" ? undefined : Math.max(0, +a.value || 0); }; b.onchange = () => { p.meals = Math.min(99, Math.max(1, Math.round(+b.value) || 1)); }; }); }
 function setPrice(food, paid, meals) {
   if (!food || !PRICE[food]) return; const my = S.price[food];
   if (paid > 0) S.price[food] = { p: paid, n: meals || (my ? my.n : PRICE[food][1]) }; else if (my && meals) my.n = meals;
@@ -251,7 +253,7 @@ function itemSheet(id) {
     ${it.food && s !== "toss" && RECIPES.some(r => r.need.some(g => g.includes(it.food)) || r.extra.includes(it.food)) ? `<button class="btn pri wide" id="mk">What can I make with this?</button>` : ""}
     ${it.place === "z" ? "" : `<h3>How long does it keep?</h3>${whenHTML(it, 0)}<h3><label for="on">When did you get it?</label></h3><div class="when"><input type="date" id="on" max="${today()}" value="${it.on}"></div>`}
     ${it.food && it.food !== "leftovers" ? `<button class="btn wide" id="star" aria-pressed="${isUsual(it.food)}">${isUsual(it.food) ? "⭐ A usual: goes on your list when it runs out" : "☆ Make this a usual"}</button>` : ""}
-    ${it.food && PRICE[it.food] && it.unit === undefined ? `<h3>What does it cost?</h3>${priceHTML(it.food, 0, { paid: S.price[it.food]?.p })}` : ""}
+    ${it.food && PRICE[it.food] && it.unit === undefined ? `${priceHTML(it.food, 0, { paid: S.price[it.food]?.p })}` : ""}
     <h3>Update it</h3><div class="acts"><button class="btn" id="some">${it.some ? "It's full again" : "Some left"}</button>${it.food && FOODS[it.food][2] === "z" ? "" : it.place === "z" ? `<button class="btn" id="thaw">Thawing it</button>` : s === "toss" || it.place === "p" ? "" : `<button class="btn" id="frz">❄️ Freeze it</button>`}</div>${it.place !== "z" && NOFREEZE.includes(it.food) ? `<p class="hint">This one doesn't freeze well. It turns mushy or watery.</p>` : it.place !== "z" && FREEZE[it.food] && s !== "toss" ? `<p class="hint">In the freezer it stays good for about ${FREEZE[it.food]} month${FREEZE[it.food] > 1 ? "s" : ""}. Freeze it before its last day.</p>` : ""}
     <div class="acts"><button class="btn" id="used">Used it all</button><button class="btn" id="gone">Threw it out</button></div>`);
   if ($("#mk")) $("#mk").onclick = () => { only = it.food; onlyReady = useUp = prep = false; fast = ""; tab = "cook"; $("#dlg").close(); render(); };
