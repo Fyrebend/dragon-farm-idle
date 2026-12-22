@@ -1,6 +1,6 @@
 // Service worker: lets the game install as an app and open offline.
 // Strategy: try the network first (so updates show up right away), fall back to the saved copy offline.
-const CACHE = "dragon-farm-idle-v40";
+const CACHE = "dragon-farm-idle-v41";
 const FILES = [
   "./",
   "./index.html",
@@ -14,8 +14,8 @@ const FILES = [
   "./main.js",
   "./lib/break_eternity.js",
   "./manifest.json",
-  "./icons/workshop-192.png",
-  "./icons/workshop-512.png",
+  "./icons/grip-192.png",
+  "./icons/grip-512.png",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
 ];
