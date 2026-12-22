@@ -1,6 +1,6 @@
 // Service worker: lets the game install as an app and open offline.
 // Strategy: try the network first (so updates show up right away), fall back to the saved copy offline.
-const CACHE = "dragon-farm-idle-v47";
+const CACHE = "dragon-farm-idle-v48";
 const FILES = [
   "./",
   "./index.html",
@@ -23,7 +23,7 @@ const FILES = [
 
 // Install: save the core files for offline play
 self.addEventListener("install", event => {
-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES)));
+  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES.map(f => new Request(f, { cache: "reload" })))));
   self.skipWaiting();
 });
 
@@ -40,7 +40,8 @@ self.addEventListener("fetch", event => {
   if (event.request.method !== "GET") return;
   if (new URL(event.request.url).hostname.endsWith("openfoodfacts.org")) return; // food lookups are never saved or replayed
   event.respondWith(
-    fetch(event.request)
+    // "no-cache" = always ask the site if there's a newer file, so a new page never runs with old code
+    (new URL(event.request.url).origin === location.origin ? fetch(event.request, { cache: "no-cache" }) : fetch(event.request))
       .then(response => {
         const copy = response.clone();
         caches.open(CACHE).then(cache => cache.put(event.request, copy));

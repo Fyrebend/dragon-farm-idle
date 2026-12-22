@@ -100,8 +100,8 @@ const FOODS = {
   crumbs: ["Breadcrumbs or stuffing","🍞","p",0,0,"breadcrumbs|bread crumbs|panko|croutons|stuffing|stuffing mix","Baking aisle"],
   cereal: ["Cereal or granola","🥣","p",0,0,"cereal|granola|granola bars|protein bars|pop tarts","Cereal aisle"],
   snack: ["Snacks","🍿","p",0,0,"chips|potato chips|crackers|pretzels|popcorn|cookies|candy|chocolate|chocolate chips|snacks|pudding|jello|brownie mix|cake mix|cornbread mix|baking mix","Snack aisle"],
-  drink: ["Drinks","🥤","f",10,0,"juice|orange juice|apple juice|cranberry juice|grape juice|lemonade|iced tea","Drinks aisle"],
-  shelf: ["Drinks","🥤","p",0,0,"soda|water|bottled water|sparkling water|coffee|tea|beer|wine|energy drinks|gatorade|sports drinks","Drinks aisle"],
+  drink: ["Juice and cold drinks","🥤","f",10,0,"juice|orange juice|apple juice|cranberry juice|grape juice|lemonade|iced tea","Drinks aisle"],
+  shelf: ["Soda, coffee and tea","🥤","p",0,0,"soda|water|bottled water|sparkling water|coffee|tea|beer|wine|energy drinks|gatorade|sports drinks","Drinks aisle"],
   spice: ["Spices and seasoning","🌿","p",0,0,"spices|seasoning|paprika|smoked paprika|cinnamon|thyme|rosemary|turmeric|curry powder|garam masala|cayenne|red pepper flakes|onion powder|nutmeg|bay leaves|ranch seasoning|everything bagel seasoning|lemon pepper|old bay|steak seasoning|cajun seasoning|sesame seeds|bouillon powder","Spice aisle"],
   baking: ["Baking supplies","🧁","p",0,0,"baking powder|baking soda|yeast|vanilla|vanilla extract|cornstarch|corn starch|cocoa powder|cornmeal|almond flour|powdered sugar|sprinkles|frosting|food coloring|gelatin|condensed milk|evaporated milk|powdered milk|pie crust|masa|bisquick","Baking aisle"],
   // Basics: switched on or off in the Basics list

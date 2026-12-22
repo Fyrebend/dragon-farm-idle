@@ -57,8 +57,8 @@ ol.steps{padding-left:22px;margin:6px 0}ol.steps li{margin-bottom:9px}ul.ings{li
 <nav id="nav"><button data-t="fridge"><span>🧊</span>Fridge</button><button data-t="cook"><span>🍳</span>Cook</button><button data-t="shop"><span>🛒</span>Shop</button></nav>
 <dialog id="dlg"><div class="sheet" id="sheet"></div></dialog>
 <div id="toast" role="status"></div>
-<script src="fridge-brain-library.js"></script>
-<script src="fridge-brain-core.js"></script>
+<script src="fridge-brain-library.js?v=48"></script>
+<script src="fridge-brain-core.js?v=48"></script>
 <script>
 const KEY = "fridge-brain-v1", $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -484,6 +484,7 @@ $$("nav button").forEach(b => b.onclick = () => { if (ear) ear.stop(); tab = b.d
 document.addEventListener("visibilitychange", () => { if (!document.hidden && !$("#dlg").open && !ear && !($("#what") && $("#what").value)) render(); });
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 render();
+if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 </script>
 </body>
 </html>
