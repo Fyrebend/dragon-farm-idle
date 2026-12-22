@@ -221,6 +221,23 @@ function parseFoods(text) {
 }
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 
+// ===== "used some cheese, out of eggs, bought milk" ===== splits what's gone from what's new
+const GONE = /\b(used up|used|ran out of|run out of|running out of|we're out of|out of|no more|finished off|finished|ate|drank|cooked with|threw out|threw away|tossed)\b/;
+function parseUpdate(text) {
+  const t = text.toLowerCase().replace(/[\u2019]/g, "'"), used = [], added = [];
+  let mode = "add", some = false, maybe = false;
+  for (const part of t.split(/\b(used up|used|ran out of|run out of|running out of|out of|no more|finished off|finished|ate|drank|cooked with|threw out|threw away|tossed|bought|got|picked up|grabbed)\b/)) {
+    if (GONE.test(part) && part.trim().split(" ").length <= 3 && !parseFoods(part.replace(GONE, "")).some(p => p.food)) { mode = "gone"; maybe = /^(used|cooked with)$/.test(part.trim()); continue; }
+    if (/^(bought|got|picked up|grabbed)$/.test(part)) { mode = "add"; continue; }
+    if (mode === "add") { added.push(...parseFoods(part.replace(/\b(we're|we|somebody|someone|she|he|they|roommate)\b/g, " "))); continue; }
+    for (const seg of part.split(/,|;|\band\b/)) {
+      some = /\b(some|half|a little|a few|part|most)\b/.test(seg) || (maybe && !/\b(all|last|rest)\b/.test(seg)); // plain "used" doesn't mean it's gone
+      for (const p of parseFoods(seg.replace(/\b(half|most|part|all|rest|last|we're|we|she|he|they|somebody|someone)\b/g, " "))) if (p.food) used.push({ food: p.food, how: some ? "some" : "all" });
+    }
+  }
+  return { used, added };
+}
+
 // ===== READ A RECEIPT =====
 const SHORT = { chkn: "chicken", chk: "chicken", chick: "chicken", ckn: "chicken", brst: "breast", brsts: "breasts", thgh: "thighs", grnd: "ground", grd: "ground", gr: "ground", bf: "beef", trky: "turkey", tky: "turkey", saus: "sausage", sausg: "sausage", bcn: "bacon", slmn: "salmon", shrmp: "shrimp", chs: "cheese", chse: "cheese", ched: "cheddar", chdr: "cheddar", mozz: "mozzarella", shrd: "shredded", shred: "shredded", mlk: "milk", btr: "butter", bttr: "butter", crm: "cream", sr: "sour", yog: "yogurt", ygrt: "yogurt", yogrt: "yogurt", brd: "bread", tort: "tortillas", tortilla: "tortillas", pnut: "peanut", tom: "tomatoes", toms: "tomatoes", tomato: "tomatoes", pot: "potatoes", pots: "potatoes", ptato: "potatoes", broc: "broccoli", brocc: "broccoli", spin: "spinach", spnch: "spinach", lett: "lettuce", carr: "carrots", cuke: "cucumber", cucmbr: "cucumber", avo: "avocado", avoc: "avocado", ppr: "pepper", pprs: "peppers", peprs: "peppers", onio: "onion", grn: "green", bns: "beans", bn: "beans", blk: "black", strawb: "strawberries", strwb: "strawberries", blueb: "blueberries", bana: "banana", mush: "mushrooms", mushrm: "mushrooms", sce: "sauce", sauc: "sauce", spag: "spaghetti", brth: "broth", frzn: "frozen", frz: "frozen", eggs: "eggs", egg: "eggs", slcd: "sliced" };
 const NOTFOOD = /\b(total|subtotal|tax|balance|cash|change|visa|mastercard|debit|credit|card|savings?|saved|coupon|member|cashier|store|thank|phone|tel|receipt|points|rewards|items? sold|auth|approved|ref|soap|shampoo|detergent|dog|cat|pet|litter|paper|towels?|tissue)\b/;
@@ -295,4 +312,4 @@ function bestBuys(items, basics, today, n = 3) {
   return Object.entries(count).sort((a, b) => b[1].length - a[1].length).slice(0, n).map(([id, names]) => ({ id, names }));
 }
 
-if (typeof module !== "undefined") module.exports = { FOODS, RECIPES, SWAPS, DEFAULT_BASICS, ALIAS, parseFoods, parseReceipt, makeItem, guessDays, thaw, freezerLeft, FREEZE, NOFREEZE, PREP, PREPTIP, LASTS, work, MAKES, daysLeft, state, matchRecipes, bestBuys, dayStr, dayNum };
+if (typeof module !== "undefined") module.exports = { FOODS, RECIPES, SWAPS, DEFAULT_BASICS, ALIAS, parseFoods, parseUpdate, parseReceipt, makeItem, guessDays, thaw, freezerLeft, FREEZE, NOFREEZE, PREP, PREPTIP, LASTS, work, MAKES, daysLeft, state, matchRecipes, bestBuys, dayStr, dayNum };

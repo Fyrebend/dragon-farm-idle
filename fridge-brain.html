@@ -78,8 +78,8 @@ function sub(it) {
 function fridge() {
   const groups = [["Past their time", ["toss", "check"]], ["Use these first", ["now", "soon"]], ["Still good", ["fine"]], ["Freezer", ["frozen"]], ["Cupboard", ["pantry"]]];
   const rank = it => { const d = daysLeft(it, today()); return d === null ? 999 + (freezerLeft(it, today()) || 0) : d; };
-  let h = `<section class="add"><label for="what">What did you buy?</label><input type="text" id="what" placeholder="chicken, peppers and rice" autocomplete="off" enterkeyhint="done">
-    <div class="acts"><button class="btn pri" id="addb">Add</button>${window.SpeechRecognition || window.webkitSpeechRecognition ? `<button class="btn" id="mic">🎤 Say it</button>` : ""}<button class="btn" id="snap">📷 Receipt</button></div><input type="file" id="file" accept="image/*" hidden></section>`;
+  let h = `<section class="add"><label for="what">What did you buy or use up?</label><input type="text" id="what" placeholder="bought rice, out of eggs" autocomplete="off" enterkeyhint="done">
+    <div class="acts"><button class="btn pri" id="addb">Add</button>${window.SpeechRecognition || window.webkitSpeechRecognition ? `<button class="btn" id="mic">🎤 Say it</button>` : ""}<button class="btn" id="snap">📷 Receipt</button></div><input type="file" id="file" accept="image/*" hidden></section>${S.items.length ? `<button class="btn wide" id="qc">✅ Quick check: what's still here?</button>` : ""}`;
   if (!S.items.length) h += `<p class="empty">Nothing in here yet. Add what's in your fridge right now, all in one go. Close enough is fine.</p>`;
   for (const [name, st] of groups) {
     const l = S.items.filter(i => st.includes(state(i, today()))).sort((a, b) => rank(a) - rank(b));
@@ -87,7 +87,8 @@ function fridge() {
   }
   $("#view").innerHTML = h;
   if ($("#uu")) $("#uu").onclick = () => { useUp = true; only = null; onlyReady = prep = false; fast = ""; shown = 8; tab = "cook"; render(); scrollTo(0, 0); };
-  const go = () => { const f = parseFoods($("#what").value); if (!f.length) return toast("Type a food first"); review(f); };
+  const go = () => { if (!update($("#what").value)) toast("Type a food first"); };
+  if ($("#qc")) $("#qc").onclick = () => check(S.items.map(it => ({ it, how: it.some ? "some" : "keep" })), "Quick check");
   $("#addb").onclick = go; $("#what").onkeydown = e => { if (e.key === "Enter") go(); };
   if ($("#mic")) $("#mic").onclick = listen;
   $("#snap").onclick = () => $("#file").click();
@@ -101,7 +102,7 @@ function listen() {
   let text = ""; b.textContent = "● Listening"; b.classList.add("live");
   ear.onresult = e => { text = [...e.results].map(r => r[0].transcript).join(" "); if ($("#what")) $("#what").value = text; };
   ear.onerror = e => { if (e.error === "not-allowed") toast("Microphone is blocked for this site"); else if (e.error === "network") toast("Voice needs internet. Typing works offline."); };
-  ear.onend = () => { ear = null; const m = $("#mic"); if (m) { m.textContent = "🎤 Say it"; m.classList.remove("live"); } const f = parseFoods(text); if (f.length) review(f); else if (text) toast("Didn't catch any food in that"); };
+  ear.onend = () => { ear = null; const m = $("#mic"); if (m) { m.textContent = "🎤 Say it"; m.classList.remove("live"); } if (text && !update(text)) toast("Didn't catch any food in that"); };
   try { ear.start(); } catch (e) { ear = null; }
 }
 
@@ -146,13 +147,38 @@ function bindWhen(list, redraw) {
     d.querySelector("select").onchange = e => { p.mode = e.target.value; if (p.mode === "days") p.days = p.days || guessDays(p.food, p.risky || p.strict) || 7; redraw(); };
     if (inp) inp.onchange = () => { if (p.mode === "days") p.days = Math.min(999, Math.max(1, Math.round(+inp.value) || 1)); else p.until = inp.value || null; }; });
 }
+// Sort out what was used from what was bought
+function update(text) {
+  const u = parseUpdate(text), rows = [], none = [];
+  for (const x of u.used) {
+    const l = S.items.filter(i => i.food === x.food && !rows.some(r => r.it === i)).sort((a, b) => (daysLeft(a, today()) ?? 999) - (daysLeft(b, today()) ?? 999));
+    if (l.length) rows.push({ it: l[0], how: x.how }); else none.push(foodName(x.food).toLowerCase());
+  }
+  if (rows.length) check(rows, "What got used?", () => { if (u.added.length) review(u.added); });
+  else if (u.added.length) review(u.added);
+  else if (none.length) toast(`No ${none.join(" or ")} on your list anyway`);
+  return rows.length + u.added.length + none.length > 0;
+}
+// Go down the list and fix anything that changed, like when someone else used it
+function check(rows, title, then) {
+  const opt = [["keep", "Still here"], ["some", "Some left"], ["all", "Gone"]];
+  rows.sort((a, b) => (daysLeft(a.it, today()) ?? 999) - (daysLeft(b.it, today()) ?? 999));
+  const draw = () => {
+    const y = $("#dlg").open ? $("#dlg").scrollTop : 0, gone = rows.filter(r => r.how === "all").length;
+    sheet(`<div class="top"><h2>${title}</h2><button class="x" data-close>Cancel</button></div><p class="hint">Only change what's different.</p>${rows.map((r, k) => `<div class="box"><div class="hd"><span>${r.it.icon}</span><span>${esc(r.it.name)}</span><small class="hint" style="margin:0">${tagText(r.it)}</small></div><div class="seg">${opt.map(([v, t]) => `<button data-k="${k}" data-v="${v}" class="${r.how === v ? "on" : ""}" aria-pressed="${r.how === v}">${t}</button>`).join("")}</div></div>`).join("")}<button class="btn pri wide" id="ckok">${gone ? `Save and remove ${gone}` : "Save"}</button>`);
+    $("#dlg").scrollTop = y;
+    $$("[data-k]").forEach(b => b.onclick = () => { rows[+b.dataset.k].how = b.dataset.v; draw(); });
+    $("#ckok").onclick = () => { for (const r of rows) if (r.how === "all") S.items = S.items.filter(i => i !== r.it); else r.it.some = r.how === "some"; save(); $("#dlg").close(); render(); toast("Fridge updated"); if (then) then(); };
+  };
+  draw();
+}
 // Check the list before it goes in
 function review(found, note = "") {
   const basics = found.filter(p => p.food && FOODS[p.food][2] === "b"), list = found.filter(p => !basics.includes(p));
   const draw = () => {
     if (!list.length && !basics.length) return $("#dlg").close();
     sheet(`<div class="top"><h2>Look right?</h2><button class="x" data-close>Cancel</button></div>${note ? `<p class="warn">${note}</p>` : ""}
-      ${list.map((p, k) => `<div class="box"><div class="hd"><span>${p.food ? FOODS[p.food][1] : "🛒"}</span><span>${esc(p.name || foodName(p.food))}${p.frozen ? " (frozen)" : ""}</span><button class="x" data-rm="${k}">Remove</button></div>${p.frozen || (p.food && FOODS[p.food][2] === "z") ? "" : whenHTML(p, k)}${p.food ? "" : `<p class="hint">I don't know this one, so it won't show up in recipes. Set your own time if you can.</p>`}</div>`).join("")}
+      ${list.map((p, k) => `<div class="box"><div class="hd"><span>${p.food ? FOODS[p.food][1] : "🛒"}</span><span>${esc(p.name || foodName(p.food))}${p.frozen ? " (frozen)" : ""}</span><button class="x" data-rm="${k}">Remove</button></div>${p.frozen || (p.food && FOODS[p.food][2] === "z") ? "" : whenHTML(p, k)}${p.food && S.items.some(i => i.food === p.food && state(i, today()) !== "toss") ? `<p class="hint">⚠️ You already have this. Add it if you got more.</p>` : ""}${p.food ? "" : `<p class="hint">I don't know this one, so it won't show up in recipes. Set your own time if you can.</p>`}</div>`).join("")}
       ${basics.length ? `<p class="hint">Also adding to your basics: ${basics.map(p => foodName(p.food).toLowerCase()).join(", ")}.</p>` : ""}
       <button class="btn pri wide" id="ok">Add ${list.length ? list.length + " item" + (list.length > 1 ? "s" : "") : "basics"}</button>`);
     $$("[data-rm]").forEach(b => b.onclick = () => { list.splice(+b.dataset.rm, 1); draw(); });
