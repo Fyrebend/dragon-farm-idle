@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Crooked Bookie</title>
+<style>
+:root{color-scheme:dark;--bg:#1b1012;--card:#2a1a1b;--deep:#140b0d;--line:#4a2f2c;--ink:#fbeedd;--mut:#c2a596;--gold:#f4b942;--good:#8fd694;--bad:#ff7d66}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:radial-gradient(ellipse at 50% 0,#4a2320,#1b1012 60%) fixed;color:var(--ink);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:520px;margin:0 auto;padding:max(10px,env(safe-area-inset-top)) 12px calc(20px + env(safe-area-inset-bottom))}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+button:focus-visible,a:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+header{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+h1{font-size:18px;margin:0;flex:1}
+.small{background:none;border:1px solid var(--line);border-radius:9px;padding:9px 11px;font-size:13px;color:var(--mut);text-decoration:none}
+.stats{display:grid;grid-template-columns:1fr 1.5fr;gap:8px}
+.stat{background:var(--deep);border:1px solid var(--line);border-radius:12px;padding:8px 11px}
+.stat b{display:block;font-size:22px;color:var(--gold);font-variant-numeric:tabular-nums}
+.lab{font-size:12.5px;color:var(--mut)}
+.heat{height:12px;background:#000;border-radius:9px;overflow:hidden;margin:9px 0 5px}
+.heat i{display:block;height:100%;background:linear-gradient(90deg,#f4b942,#ff4f38);transition:width .3s}
+.ring{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.mon{background:var(--card);border:2px solid var(--line);border-radius:16px;padding:8px 10px 10px;text-align:center;position:relative;display:block;width:100%}
+.mon.pick{border-color:var(--gold);animation:pulse 1s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 4px #f4b94244}}
+.mon svg{width:100%;height:112px;display:block}
+.mon.hit svg{animation:hit .25s}
+@keyframes hit{40%{transform:translateX(7px) rotate(5deg);filter:brightness(1.8)}}
+.mon.lost svg{transform:rotate(85deg) scale(.8);opacity:.45;transition:.4s}
+.mon.won{border-color:var(--good)}
+.nm{font-weight:750;font-size:16px;overflow-wrap:anywhere}
+.hp{height:8px;border-radius:6px;background:#000;overflow:hidden;margin:6px 0}
+.hp i{display:block;height:100%;background:var(--good);transition:width .25s}
+.row{display:flex;justify-content:space-between;font-size:13px;color:var(--mut);gap:6px}
+.row b{color:var(--ink);font-variant-numeric:tabular-nums}
+.net{margin-top:7px;border-radius:9px;background:var(--deep);padding:5px;font-size:13px;color:var(--mut)}
+.net b{display:block;font-size:19px;font-variant-numeric:tabular-nums}
+.up{color:var(--good)!important}.dn{color:var(--bad)!important}
+.msg{min-height:42px;text-align:center;display:flex;align-items:center;justify-content:center;font-size:14.5px;margin-bottom:6px}
+.hand{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.trick{background:#3a2422;border:1px solid #6b4039;border-radius:12px;padding:9px 10px;text-align:left;display:flex;flex-direction:column;gap:3px;min-height:84px}
+.trick.on{border-color:var(--gold);background:#533420}
+.trick:disabled{opacity:.4;cursor:default}
+.trick strong{font-size:14.5px}.trick span{font-size:13px;color:#dcc4b6}
+.trick em{font-style:normal;font-size:12.5px;color:#ffae78;margin-top:auto}.trick em.cool{color:#9ad6ff}
+.main{width:100%;margin-top:10px;background:var(--gold);color:#2a1605;border:0;border-radius:13px;padding:14px;font-weight:800;font-size:17px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.panel h2{margin:0 0 6px;font-size:19px}.panel p{margin:0 0 8px}
+.panel ol{margin:0;padding-left:20px}.panel li{margin-bottom:6px}
+.panel .hand{margin-top:10px}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+  <header><a class="small" href="index.html">← Menu</a><h1>Crooked Bookie</h1><button class="small" id="help">Help</button><button class="small" id="reset">Restart</button></header>
+  <section class="stats">
+    <div class="stat"><span class="lab">Your money</span><b id="money"></b><span class="lab" id="due"></span></div>
+    <div class="stat"><span class="lab">Crowd suspicion <span id="heatN"></span></span><div class="heat"><i id="heat"></i></div><span class="lab" id="fightN"></span></div>
+  </section>
+  <section class="ring" id="ring"></section>
+  <div class="msg" id="msg" aria-live="polite"></div>
+  <section id="area"></section>
+</main>
+<script src="crooked-bookie-core.js"></script>
+<script>
+const KEY = "crooked-bookie-v1", $ = id => document.getElementById(id);
+const cash = n => (n < 0 ? "−$" : "$") + Math.abs(n), gain = n => (n >= 0 ? "+" : "") + cash(n);
+let g = load(), sel = null, busy = false, helpOpen = false, armed = 0, skip = null;
+
+function load() {
+  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 1 && s.m) return s; } catch (e) {}
+  helpFirst = true; return newRun();
+}
+var helpFirst;
+function save() { try { localStorage.setItem(KEY, JSON.stringify(g)); } catch (e) {} }
+
+// ===== Draw a monster from its number =====
+function monster(look, flip) {
+  const pick = (a, d) => a[Math.floor(look / d) % a.length];
+  const c = pick(["#e2574c","#5fb878","#8d6be0","#e59a3c","#4aa3c7","#d86aa6","#a3b545"], 1), dark = "#0006";
+  const body = pick(["M30 100Q22 40 60 30Q98 40 90 100Z","M24 100Q14 62 40 48Q60 20 80 48Q106 62 96 100Z","M34 100L28 52Q60 16 92 52L86 100Z"], 7);
+  const horn = pick(["<path d='M38 42L26 14L52 34ZM82 42L94 14L68 34Z' fill='#f3e3c3'/>","<path d='M60 34L54 6L68 32Z' fill='#f3e3c3'/>",`<circle cx='36' cy='38' r='12' fill='${c}'/><circle cx='84' cy='38' r='12' fill='${c}'/>`,""], 21);
+  const n = 1 + Math.floor(look / 84) % 3, xs = [[60],[47,73],[40,60,80]][n - 1], r = [15, 10, 8][n - 1];
+  const eyes = xs.map(x => `<circle cx='${x}' cy='58' r='${r}' fill='#fff'/><circle cx='${x + 3}' cy='59' r='${r / 2.2}' fill='#17090b'/>`).join("");
+  const mouth = pick(["<path d='M42 80Q60 94 78 80Z' fill='#17090b'/><path d='M48 81L52 88L56 82ZM64 82L68 88L72 81Z' fill='#fff'/>","<path d='M44 84L52 78L60 84L68 78L76 84' fill='none' stroke='#17090b' stroke-width='4'/>","<rect x='43' y='78' width='34' height='11' rx='4' fill='#17090b'/><path d='M50 78V84M60 78V84M70 78V84' stroke='#fff' stroke-width='5'/>"], 252);
+  return `<svg viewBox="0 0 120 108" aria-hidden="true"><g ${flip ? "transform='translate(120 0) scale(-1 1)'" : ""}><ellipse cx="60" cy="101" rx="42" ry="6" fill="${dark}"/>${horn}<path d="${body}" fill="${c}"/><path d="M18 66Q6 80 16 92L34 82ZM102 66Q114 80 104 92L86 82Z" fill="${c}"/>${eyes}${mouth}</g></svg>`;
+}
+
+function trickHTML(id, attrs = "", on = false) {
+  const t = TRICKS[id];
+  return `<button class="trick${on ? " on" : ""}" ${attrs}><strong>${t.icon} ${t.name}</strong><span>${t.text}</span>${t.heat > 0 ? `<em>Suspicion +${t.heat}</em>` : `<em class="cool">Cools the crowd</em>`}</button>`;
+}
+
+function render() {
+  const t = table(g), d = nextDue(g), over = g.phase === "over", res = g.phase !== "bet", L = g.last;
+  $("money").textContent = cash(g.money);
+  $("due").textContent = over ? "Run over" : g.phase === "result" && g.offer ? "Boss is paid, for now" : `Boss wants $${d.amount} in ${d.inFights} fight${d.inFights > 1 ? "s" : ""}`;
+  $("heat").style.width = Math.min(100, g.heat) + "%";
+  $("heatN").textContent = `${g.heat} / ${CB.riotAt}`;
+  $("fightN").textContent = `Fight ${Math.min(12, res ? g.fight : g.fight + 1)} of 12`;
+  const targeting = sel !== null;
+  $("ring").innerHTML = g.m.map((m, i) => {
+    const tag = targeting ? "button" : "div", won = res && L && L.win === i;
+    return `<${tag} class="mon ${targeting ? "pick" : ""} ${res ? (won ? "won" : "lost") : ""}" data-m="${i}">${monster(m.look, i === 1)}<div class="nm">${m.name}</div>
+    <div class="hp"><i style="width:${res && !won ? 0 : 100}%"></i></div>
+    <div class="row"><span>Real chance</span><b>${Math.round(t.p[i] * 100)}%</b></div><div class="row"><span>Crowd bet</span><b>$${t.bets[i]}</b></div>
+    <div class="net">If they win, you get<b class="${t.net[i] >= 0 ? "up" : "dn"}">${gain(t.net[i])}</b></div></${tag}>`;
+  }).join("");
+  document.querySelectorAll("button.mon").forEach(b => b.onclick = () => { playTrick(g, sel, +b.dataset.m); sel = null; save(); render(); });
+
+  if (helpOpen) {
+    $("msg").textContent = "";
+    $("area").innerHTML = `<div class="panel"><h2>You run the betting. You also cheat.</h2><ol>
+      <li><b>Look at both monsters.</b> The crowd bets on who will win. You keep the losing bets and pay out the winning ones.</li>
+      <li><b>Rig it.</b> Tap a trick, then a monster. Make the winner the one that pays you. Up to ${CB.maxTricks} tricks a fight.</li>
+      <li><b>Don't get caught.</b> Tricks raise suspicion, and so does a rigged underdog winning. At ${CB.riotAt} the crowd riots and you're done.</li>
+      <li><b>Pay the Boss</b> every ${CB.fightsPerDue} fights. Honest fights cool the crowd down.</li></ol><button class="main" id="go">Got it</button></div>`;
+    $("go").onclick = () => { helpOpen = false; render(); };
+    return;
+  }
+  if (g.phase === "bet") {
+    $("msg").textContent = targeting ? `${TRICKS[g.hand[sel]].name}: tap a monster` : g.used.length ? "Used: " + g.used.map(u => TRICKS[u.id].name + (u.on === null ? "" : " on " + g.m[u.on].name)).join(", ") : `Pick up to ${CB.maxTricks} tricks, or play it honest.`;
+    $("area").innerHTML = `<div class="hand">${g.hand.map((id, i) => trickHTML(id, `data-i="${i}" ${canPlay(g, i) ? "" : "disabled"}`, sel === i)).join("")}</div><button class="main" id="go">Start the fight</button>`;
+    document.querySelectorAll(".trick").forEach(b => b.onclick = () => {
+      const i = +b.dataset.i;
+      if (TRICKS[g.hand[i]].target) sel = sel === i ? null : i; else { playTrick(g, i); sel = null; save(); }
+      render();
+    });
+    $("go").onclick = fight;
+    return;
+  }
+  const bits = [`${g.m[L.win].name} wins. You ${L.net >= 0 ? "made" : "lost"} $${Math.abs(L.net)}.`];
+  if (L.upset) bits.push(`The crowd smells a fix: suspicion +${L.upset}.`);
+  $("msg").textContent = bits.join(" ");
+  if (over) {
+    const won = g.end === "won", txt = { won: ["You got away with it!", `Every cut paid and $${g.money} in your pocket.`], riot: ["Riot!", "The crowd figured it out. You leave through a window."], broke: ["The Boss is not happy", `You owed $${L.due} and had ${cash(g.money)}.`] }[g.end];
+    $("area").innerHTML = `<div class="panel"><h2 class="${won ? "up" : "dn"}">${txt[0]}</h2><p>${txt[1]} You lasted ${g.fight} fight${g.fight > 1 ? "s" : ""}.</p><button class="main" id="go">New run</button></div>`;
+    $("go").onclick = fresh;
+  } else if (g.offer) {
+    $("area").innerHTML = `<div class="panel"><h2>You paid the Boss $${L.due}</h2><p>Pick a new trick. It'll be in your next hand.</p><div class="hand">${g.offer.map(id => trickHTML(id, `data-r="${id}"`)).join("")}</div></div>`;
+    document.querySelectorAll("[data-r]").forEach(b => b.onclick = () => { nextFight(g, b.dataset.r); save(); render(); });
+  } else {
+    $("area").innerHTML = `<button class="main" id="go">Next fight</button>`;
+    $("go").onclick = () => { nextFight(g); save(); render(); };
+  }
+}
+
+// ===== The fight: the winner is already decided, this just plays it out =====
+async function fight() {
+  if (busy) return;
+  busy = true; sel = null; render();
+  const L = runFight(g); save();
+  const els = [...document.querySelectorAll(".mon")], hp = [100, 100], lose = 1 - L.win, end = 12 + Math.random() * 45;
+  $("area").innerHTML = `<button class="main" id="go">Skip</button>`; $("msg").textContent = "Fight!";
+  let quick = matchMedia("(prefers-reduced-motion:reduce)").matches;
+  $("go").onclick = () => { quick = true; if (skip) skip(); };
+  for (let i = 1; i <= 5 && !quick; i++) {
+    for (const who of [L.win, lose]) {
+      if (quick) break;
+      hp[who] = who === lose ? 100 - i * 20 : 100 - (100 - end) * i / 5;
+      els[who].querySelector(".hp i").style.width = hp[who] + "%";
+      els[who].classList.remove("hit"); void els[who].offsetWidth; els[who].classList.add("hit");
+      await new Promise(r => { skip = r; setTimeout(r, 270); });
+    }
+  }
+  busy = false; skip = null; render();
+}
+
+function fresh() { g = newRun(); sel = null; save(); render(); }
+$("help").onclick = () => { if (!busy) { sel = null; helpOpen = !helpOpen; render(); } };
+$("reset").onclick = () => {
+  if (busy) return;
+  if (!armed) { $("reset").textContent = "Sure?"; armed = setTimeout(() => { armed = 0; $("reset").textContent = "Restart"; }, 2500); return; }
+  clearTimeout(armed); armed = 0; $("reset").textContent = "Restart"; helpOpen = false; fresh();
+};
+if (helpFirst) helpOpen = true;
+save(); render();
+</script>
+</body>
+</html>
