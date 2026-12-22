@@ -57,9 +57,21 @@ ol.steps{padding-left:22px;margin:6px 0}ol.steps li{margin-bottom:9px}ul.ings{li
 const KEY = "fridge-brain-v1", $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const today = () => dayStr();
-let S = { items: [], basics: DEFAULT_BASICS.slice(), shop: [], uid: 1, made: {} }, tab = "fridge", only = null, onlyReady = false, prep = false, useUp = false, fast = "";
+let S = { items: [], basics: DEFAULT_BASICS.slice(), shop: [], uid: 1, made: {}, seen: {}, usual: {}, out: [], had: null }, tab = "fridge", only = null, onlyReady = false, prep = false, useUp = false, fast = "";
 try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && Array.isArray(s.items)) S = Object.assign(S, s); } catch (e) {}
-function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast("Couldn't save on this device"); } }
+// ===== RUNNING OUT ===== a "usual" is something you starred, or bought 3 times
+const isUsual = f => S.usual[f] ?? (S.seen[f] || 0) >= 3;
+function restock() {
+  const now = [...new Set([...S.items.filter(i => i.food && !["leftovers", "crice", "rotisserie"].includes(i.food)).map(i => i.food), ...S.basics])], added = [];
+  for (const f of S.had || []) if (!now.includes(f)) {
+    if (isUsual(f)) { if (!S.shop.includes(f)) { S.shop.push(f); added.push(foodName(f).toLowerCase()); } }
+    else if (!S.out.includes(f)) S.out.unshift(f);
+  }
+  S.out = S.out.filter(f => !now.includes(f) && !S.shop.includes(f)).slice(0, 12);
+  S.had = now;
+  if (added.length) setTimeout(() => toast(`Out of ${added.join(", ")}. Added to your list.`), 60);
+}
+function save() { restock(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast("Couldn't save on this device"); } }
 let tt; function toast(m) { const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(tt); tt = setTimeout(() => t.classList.remove("on"), 2600); }
 const foodName = id => FOODS[id][0], byId = id => S.items.find(i => i.id === id);
 const plural = n => n + " day" + (n === 1 ? "" : "s");
@@ -149,15 +161,16 @@ function bindWhen(list, redraw) {
 }
 // Sort out what was used from what was bought
 function update(text) {
-  const u = parseUpdate(text), rows = [], none = [];
+  const u = parseUpdate(text), rows = [], none = [], basic = [];
   for (const x of u.used) {
     const l = S.items.filter(i => i.food === x.food && !rows.some(r => r.it === i)).sort((a, b) => (daysLeft(a, today()) ?? 999) - (daysLeft(b, today()) ?? 999));
-    if (l.length) rows.push({ it: l[0], how: x.how }); else none.push(foodName(x.food).toLowerCase());
+    if (l.length) rows.push({ it: l[0], how: x.how }); else if (S.basics.includes(x.food)) { if (x.how === "all") { S.basics = S.basics.filter(f => f !== x.food); basic.push(foodName(x.food).toLowerCase()); } else basic.push(""); } else none.push(foodName(x.food).toLowerCase());
   }
+  if (basic.some(Boolean)) { save(); render(); toast(`Out of ${basic.filter(Boolean).join(", ")}`); }
   if (rows.length) check(rows, "What got used?", () => { if (u.added.length) review(u.added); });
   else if (u.added.length) review(u.added);
   else if (none.length) toast(`No ${none.join(" or ")} on your list anyway`);
-  return rows.length + u.added.length + none.length > 0;
+  return rows.length + u.added.length + none.length + basic.length > 0;
 }
 // Go down the list and fix anything that changed, like when someone else used it
 function check(rows, title, then) {
@@ -168,7 +181,7 @@ function check(rows, title, then) {
     sheet(`<div class="top"><h2>${title}</h2><button class="x" data-close>Cancel</button></div><p class="hint">Only change what's different.</p>${rows.map((r, k) => `<div class="box"><div class="hd"><span>${r.it.icon}</span><span>${esc(r.it.name)}</span><small class="hint" style="margin:0">${tagText(r.it)}</small></div><div class="seg">${opt.map(([v, t]) => `<button data-k="${k}" data-v="${v}" class="${r.how === v ? "on" : ""}" aria-pressed="${r.how === v}">${t}</button>`).join("")}</div></div>`).join("")}<button class="btn pri wide" id="ckok">${gone ? `Save and remove ${gone}` : "Save"}</button>`);
     $("#dlg").scrollTop = y;
     $$("[data-k]").forEach(b => b.onclick = () => { rows[+b.dataset.k].how = b.dataset.v; draw(); });
-    $("#ckok").onclick = () => { for (const r of rows) if (r.how === "all") S.items = S.items.filter(i => i !== r.it); else r.it.some = r.how === "some"; save(); $("#dlg").close(); render(); toast("Fridge updated"); if (then) then(); };
+    $("#ckok").onclick = () => { for (const r of rows) if (r.how === "all") S.items = S.items.filter(i => i !== r.it); else r.it.some = r.how === "some"; save(); $("#dlg").close(); render(); if (then) then(); };
   };
   draw();
 }
@@ -185,7 +198,7 @@ function review(found, note = "") {
     bindWhen(list, draw);
     $("#ok").onclick = () => {
       if (list.some(p => p.mode === "date" && !p.until)) return toast("Pick the package date, or switch to best guess");
-      for (const p of list) S.items.push(makeItem(p, today(), S.uid++));
+      for (const p of list) { S.items.push(makeItem(p, today(), S.uid++)); if (p.food) S.seen[p.food] = (S.seen[p.food] || 0) + 1; }
       for (const p of basics) if (!S.basics.includes(p.food)) S.basics.push(p.food);
       S.shop = S.shop.filter(id => !found.some(p => p.food === id));
       save(); $("#dlg").close(); render(); toast("Added");
@@ -200,12 +213,14 @@ function itemSheet(id) {
     ${s === "toss" ? `<p class="warn">This is past the time it's considered safe, even if it looks fine. I leave it out of recipes.</p>` : ""}
     ${it.food && s !== "toss" && RECIPES.some(r => r.need.some(g => g.includes(it.food)) || r.extra.includes(it.food)) ? `<button class="btn pri wide" id="mk">What can I make with this?</button>` : ""}
     ${it.place === "z" ? "" : `<h3>How long does it keep?</h3>${whenHTML(it, 0)}<h3><label for="on">When did you get it?</label></h3><div class="when"><input type="date" id="on" max="${today()}" value="${it.on}"></div>`}
+    ${it.food && it.food !== "leftovers" ? `<button class="btn wide" id="star" aria-pressed="${isUsual(it.food)}">${isUsual(it.food) ? "⭐ A usual: goes on your list when it runs out" : "☆ Make this a usual"}</button>` : ""}
     <h3>Update it</h3><div class="acts"><button class="btn" id="some">${it.some ? "It's full again" : "Some left"}</button>${it.food && FOODS[it.food][2] === "z" ? "" : it.place === "z" ? `<button class="btn" id="thaw">Thawing it</button>` : s === "toss" || it.place === "p" ? "" : `<button class="btn" id="frz">❄️ Freeze it</button>`}</div>${it.place !== "z" && NOFREEZE.includes(it.food) ? `<p class="hint">This one doesn't freeze well. It turns mushy or watery.</p>` : it.place !== "z" && FREEZE[it.food] && s !== "toss" ? `<p class="hint">In the freezer it stays good for about ${FREEZE[it.food]} month${FREEZE[it.food] > 1 ? "s" : ""}. Freeze it before its last day.</p>` : ""}
     <div class="acts"><button class="btn" id="used">Used it all</button><button class="btn" id="gone">Threw it out</button></div>`);
   if ($("#mk")) $("#mk").onclick = () => { only = it.food; onlyReady = useUp = prep = false; fast = ""; tab = "cook"; $("#dlg").close(); render(); };
   bindWhen([it], () => { save(); render(); draw(); });
   $$("[data-w] input").forEach(i => i.addEventListener("change", () => { save(); render(); draw(); }));
   if ($("#on")) $("#on").onchange = e => { if (e.target.value) { it.on = e.target.value; save(); render(); draw(); } };
+  if ($("#star")) $("#star").onclick = () => { S.usual[it.food] = !isUsual(it.food); save(); draw(); };
   $("#some").onclick = () => { it.some = !it.some; save(); render(); draw(); };
   if ($("#frz")) $("#frz").onclick = () => { it.place = "z"; it.frozenOn = today(); save(); render(); $("#dlg").close(); toast("Frozen. That buys you months."); };
   if ($("#thaw")) $("#thaw").onclick = () => { thaw(it, today()); save(); render(); $("#dlg").close(); toast("Thawing. Plan to use it soon."); };
@@ -292,14 +307,20 @@ function made(x) {
 function shop() {
   const best = bestBuys(S.items, S.basics, today()).filter(b => !S.shop.includes(b.id));
   let h = "";
-  if (best.length) h += `<h2 style="margin-top:4px">One thing that helps most</h2><div class="list">${best.map(b => `<button class="item" data-b="${b.id}"><span class="ic">${FOODS[b.id][1]}</span><span class="tx"><b>${foodName(b.id)}</b><small>Finishes ${b.names.slice(0, 3).join(", ").toLowerCase()}${b.names.length > 3 ? ` and ${b.names.length - 3} more` : ""}. ${esc(FOODS[b.id][6])}.</small></span><span class="tag">+ List</span></button>`).join("")}</div>`;
-  h += `<h2>My list</h2>` + (S.shop.length ? `<div class="list">${S.shop.map(id => `<div class="item"><span class="ic">${FOODS[id][1]}</span><span class="tx"><b>${foodName(id)}</b><small>${esc(FOODS[id][6])}</small></span><button class="x" data-del="${id}">Remove</button></div>`).join("")}</div><button class="btn pri wide" id="got">I bought these</button>` : `<p class="empty">Nothing here. Open a recipe that's missing something and add it.</p>`);
+  if (S.out.length) h += `<h2 style="margin-top:4px">You ran out of</h2><div class="list">${S.out.map(f => `<div class="item"><span class="ic">${FOODS[f][1]}</span><span class="tx"><b>${foodName(f)}</b></span><button class="btn" data-ag="${f}">+ List</button><button class="x" data-no="${f}" aria-label="Don't need ${foodName(f)}">✕</button></div>`).join("")}</div>`;
+  const usual = Object.keys(FOODS).filter(f => isUsual(f));
+  h += `<h2>My list</h2>` + (S.shop.length ? `<div class="list">${S.shop.map(id => `<div class="item"><span class="ic">${FOODS[id][1]}</span><span class="tx"><b>${foodName(id)}</b><small>${esc(FOODS[id][6])}</small></span><button class="x" data-del="${id}">Remove</button></div>`).join("")}</div><button class="btn pri wide" id="got">I bought these</button>` : `<p class="empty">Nothing here yet. Things you run out of or need for a recipe can go here.</p>`);
+  if (best.length) h += `<h2>One thing that helps most</h2><div class="list">${best.map(b => `<button class="item" data-b="${b.id}"><span class="ic">${FOODS[b.id][1]}</span><span class="tx"><b>${foodName(b.id)}</b><small>Finishes ${b.names.slice(0, 3).join(", ").toLowerCase()}${b.names.length > 3 ? ` and ${b.names.length - 3} more` : ""}. ${esc(FOODS[b.id][6])}.</small></span><span class="tag">+ List</span></button>`).join("")}</div>`;
   const has = new Set(S.items.filter(i => state(i, today()) !== "toss").map(i => i.food)), last = LASTS.filter(f => !has.has(f) && !S.shop.includes(f));
+  if (usual.length) h += `<h2>⭐ My usuals</h2><p class="hint" style="margin:0 0 9px">These go on your list when they run out. Tap one to stop that.</p><div class="chips">${usual.map(f => `<button class="chip on" data-us="${f}">${FOODS[f][1]} ${foodName(f)}</button>`).join("")}</div>`;
   if (last.length) h += `<h2>Good stuff that lasts</h2><p class="hint" style="margin:0 0 9px">Hard to waste, and they turn into real meals. Tap to add to your list.</p><div class="chips">${last.map(f => `<button class="chip" data-ls="${f}">${FOODS[f][1]} ${foodName(f)} <small style="color:var(--mut)">${FOODS[f][3] ? Math.round(FOODS[f][3] / 7) + " wks" : FOODS[f][2] === "z" ? "months" : "ages"}</small></button>`).join("")}</div>`;
   h += `<h2>Basics I always have</h2><p class="hint" style="margin:0 0 9px">Tap the ones in your kitchen. Recipes count on them.</p><div class="chips">${Object.keys(FOODS).filter(f => FOODS[f][2] === "b").map(f => `<button class="chip ${S.basics.includes(f) ? "on" : ""}" aria-pressed="${S.basics.includes(f)}" data-bs="${f}">${FOODS[f][1]} ${foodName(f)}</button>`).join("")}</div>
   <p class="hint" style="margin-top:22px">Meat, fish and leftover times follow the FoodSafety.gov chart, for a fridge at 40°F or colder. Freezer times are about taste, since food kept frozen at 0°F stays safe. Other times are rough guides. When in doubt, throw it out. Everything here is saved only in this browser.</p>`;
   $("#view").innerHTML = h;
   $$("[data-b]").forEach(b => b.onclick = () => { S.shop.push(b.dataset.b); save(); render(); });
+  $$("[data-ag]").forEach(b => b.onclick = () => { S.shop.push(b.dataset.ag); save(); render(); });
+  $$("[data-no]").forEach(b => b.onclick = () => { S.out = S.out.filter(f => f !== b.dataset.no); save(); render(); });
+  $$("[data-us]").forEach(b => b.onclick = () => { S.usual[b.dataset.us] = false; save(); render(); });
   $$("[data-ls]").forEach(b => b.onclick = () => { S.shop.push(b.dataset.ls); save(); render(); });
   $$("[data-del]").forEach(b => b.onclick = () => { S.shop = S.shop.filter(i => i !== b.dataset.del); save(); render(); });
   $$("[data-bs]").forEach(b => b.onclick = () => { const f = b.dataset.bs; S.basics = S.basics.includes(f) ? S.basics.filter(i => i !== f) : [...S.basics, f]; save(); render(); });
