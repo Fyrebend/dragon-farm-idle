@@ -59,7 +59,7 @@ ol.steps{padding-left:22px;margin:6px 0}ol.steps li{margin-bottom:9px}ul.ings{li
 const KEY = "fridge-brain-v1", $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const today = () => dayStr();
-let S = { items: [], basics: DEFAULT_BASICS.slice(), shop: [], uid: 1, made: {}, seen: {}, usual: {}, out: [], had: null, noFood: [], noDish: [], price: {}, meals: [], takeout: null }, tab = "fridge", only = null, onlyReady = false, prep = false, useUp = false, fast = "", cheap = false;
+let S = { items: [], basics: DEFAULT_BASICS.slice(), shop: [], uid: 1, made: {}, seen: {}, usual: {}, out: [], had: null, noFood: [], noDish: [], price: {}, meals: [] }, tab = "fridge", only = null, onlyReady = false, prep = false, useUp = false, fast = "", cheap = false;
 try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && Array.isArray(s.items)) S = Object.assign(S, s); } catch (e) {}
 // ===== MONEY =====
 const usd = n => "$" + n.toFixed(2);
@@ -75,15 +75,15 @@ function setPrice(food, paid, meals) {
   if (!food || !PRICE[food]) return; const my = S.price[food];
   if (paid > 0) S.price[food] = { p: paid, n: meals || (my ? my.n : PRICE[food][1]) }; else if (my && meals) my.n = meals;
 }
-const month = () => { const m = today().slice(0, 7), l = S.meals.filter(x => x.d.startsWith(m)), n = l.reduce((a, x) => a + x.n, 0), c = l.reduce((a, x) => a + x.n * x.c, 0); return { l, n, c, saved: S.takeout ? n * S.takeout - c : null }; };
+const month = () => { const m = today().slice(0, 7), l = S.meals.filter(x => x.d.startsWith(m)), n = l.reduce((a, x) => a + x.n, 0), c = l.reduce((a, x) => a + x.n * x.c, 0); return { l, n, c }; };
+// A general idea only: takeout varies too much by restaurant to compare exactly
+const TAKEOUT = [10, 20];
 function moneySheet() {
   const m = month();
   sheet(`<div class="top"><h2>💵 What cooking costs you</h2><button class="x" data-close>Done</button></div>
-    ${m.n ? `<div class="box"><b>This month: ${m.n} meal${m.n > 1 ? "s" : ""}, about ${usd(m.c / m.n)} each</b>${m.saved !== null ? `<p class="hint">${m.saved >= 0 ? `About ${usd(m.saved)} less than takeout` : `About ${usd(-m.saved)} more than takeout`}, if you'd have ordered out every time.</p>` : ""}</div>` : `<p class="hint">Tap "I made this" on a recipe and it gets counted here.</p>`}
-    <h3><label for="tk">What does takeout usually cost you?</label></h3><div class="when"><label class="pay">$<input type="number" id="tk" step="0.5" min="0" inputmode="decimal" placeholder="one meal, with fees and tip" value="${S.takeout ?? ""}"></label></div>
+    ${m.n ? `<div class="box"><b>This month: ${m.n} meal${m.n > 1 ? "s" : ""}, about ${usd(m.c / m.n)} each</b>${m.c > 0 ? `<p class="hint">For a general idea, takeout often runs $${TAKEOUT[0]} to $${TAKEOUT[1]} a person. That would cover roughly ${Math.max(1, Math.round(TAKEOUT[0] / (m.c / m.n)))} to ${Math.max(1, Math.round(TAKEOUT[1] / (m.c / m.n)))} of these meals.</p>` : ""}</div>` : `<p class="hint">Tap "I made this" on a recipe and it gets counted here.</p>`}
     ${m.l.length ? `<h3>Meals</h3><ul class="ings">${m.l.slice().reverse().map(x => { const q = RECIPES.find(z => z.id === x.id); return `<li>${q ? q.icon + " " + q.name : "Meal"} × ${x.n}<small>${usd(x.c)} each</small></li>`; }).join("")}</ul>` : ""}
     <p class="hint">Costs cover the main ingredients, not oil, sauces or spices. Anything marked "about" uses average prices until you enter yours. Tap a food in your fridge to set its price.</p>`);
-  $("#tk").onchange = e => { S.takeout = +e.target.value > 0 ? +e.target.value : null; save(); render(); moneySheet(); };
 }
 // ===== NOT FOR ME =====
 const skip = () => ({ foods: S.noFood, dishes: S.noDish });
@@ -279,7 +279,7 @@ function cook() {
   if (cheap) m = m.slice().sort((a, b) => a.miss.filter(y => !y.swap.length).length - b.miss.filter(y => !y.swap.length).length || costOf(a).cost - costOf(b).cost);
   const ready = m.filter(x => x.miss.every(y => y.swap.length)).length;
   if (onlyReady) m = m.filter(x => x.miss.every(y => y.swap.length));
-  let h = `<button class="btn wide" id="money" style="margin:0 0 14px">💵 ${month().n ? `${month().n} meal${month().n > 1 ? "s" : ""} this month, about ${usd(month().c / month().n)} each${month().saved > 0 ? ` · ${usd(month().saved)} less than takeout` : ""}` : "See what your meals cost"}</button>`;
+  let h = `<button class="btn wide" id="money" style="margin:0 0 14px">💵 ${month().n ? `${month().n} meal${month().n > 1 ? "s" : ""} this month, about ${usd(month().c / month().n)} each` : "See what your meals cost"}</button>`;
   h += have.length ? `<h2 style="margin-top:4px">What do you want to use?</h2><div class="chips"><button class="chip ${only || useUp ? "" : "on"}" data-o="">Anything</button>${hot.size ? `<button class="chip ${useUp ? "on" : ""}" id="hu">⏰ Going bad soon</button>` : ""}${have.slice(0, 14).map(f => `<button class="chip ${only === f ? "on" : ""}" data-o="${f}">${FOODS[f][1]} ${foodName(f)}</button>`).join("")}</div>` : "";
   if (!S.items.length) h += `<p class="empty">Add some food first and I'll tell you what it can turn into.</p>`;
   else {
