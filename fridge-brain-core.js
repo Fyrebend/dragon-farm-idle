@@ -138,6 +138,18 @@ const RECIPES = [
   R("Smoothie","🥤",5,"berries|banana milk|yogurt","spinach pbutter oats honey",["Put the fruit and milk or yogurt in a blender.","Add a handful of ice and any extras.","Blend until smooth."]),
 ];
 
+// ===== FREEZER ===== months until quality drops. Frozen food stays safe, it just gets worse.
+const FREEZE = { chicken: 9, rotisserie: 4, gbeef: 4, gturkey: 4, steak: 6, pork: 6, sausage: 2, smoked: 2, bacon: 1, ham: 2, fish: 3, shrimp: 6, meat: 4, leftovers: 3, crice: 3, bread: 3, tortillas: 3, cheese: 6, butter: 9, berries: 8, banana: 3, peppers: 8, broccoli: 8, spinach: 8, greenbeans: 8, peas: 8, corn: 8, icecream: 2, tofu: 3 };
+// These come out mushy, split or watery
+const NOFREEZE = ["lettuce", "cucumber", "sourcream", "eggs", "potatoes", "celery", "mayo", "cabbage", "hummus"];
+
+// ===== MEAL PREP ===== recipes worth making double. true = the portions also freeze well
+const PREP = { "chili": true, "chicken-and-rice-soup": true, "black-bean-soup": true, "spaghetti-with-meat-sauce": true, "bbq-chicken-sandwiches": true, "bean-and-cheese-burritos": true, "breakfast-burritos": true, "stuffed-pepper-skillet": true, "beef-and-rice-bowl": true, "banana-oat-pancakes": true, "sausage-and-peppers": true, "tacos": true, "sheet-pan-chicken-and-veggies": false, "frittata": false, "chicken-stir-fry": false, "smoked-sausage-skillet": false };
+const PREPTIP = { "tacos": "Freeze just the cooked meat. Add the fresh stuff later.", "bbq-chicken-sandwiches": "Freeze just the chicken, not the bread.", "chicken-and-rice-soup": "The rice soaks up broth, so add a splash when you reheat.", "breakfast-burritos": "Leave out the salsa, wrap each one and freeze. Then grab one at a time.", "bean-and-cheese-burritos": "Leave out the salsa, wrap each one and freeze. Then grab one at a time.", "spaghetti-with-meat-sauce": "Freeze the sauce alone and boil fresh pasta." };
+
+// ===== FOODS THAT LAST ===== good to always have around
+const LASTS = ["eggs", "carrots", "cabbage", "potatoes", "onion", "apples", "cheese", "peas", "rice", "pasta", "beans", "tuna", "ctomato", "oats"];
+
 // ===== DATES ===== (stored as "YYYY-MM-DD" in local time)
 function dayStr(d = new Date()) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
 function dayNum(s) { const [y, m, d] = s.split("-").map(Number); return Math.round(Date.UTC(y, m - 1, d) / 864e5); }
@@ -209,8 +221,10 @@ function daysLeft(it, today) {
   if (it.mode === "date" && it.until) return dayNum(it.until) - dayNum(today);
   return it.days ? dayNum(it.on) + it.days - dayNum(today) : null;
 }
+// Frozen food: days until it's past its best (not unsafe). null if we don't know
+function freezerLeft(it, today) { const m = FREEZE[it.food] || 3; return it.place === "z" ? dayNum(it.frozenOn || it.on) + m * 30 - dayNum(today) : null; }
 // Thawed food goes on a short clock: 1 day for raw chicken, ground meat and fish
-function thaw(it, today) { const d = guessDays(it.food, it.strict); Object.assign(it, { place: "f", on: today, mode: "guess", until: null, days: it.strict ? Math.max(1, Math.min(3, d - 1)) : Math.min(d || 5, 5) }); }
+function thaw(it, today) { const d = guessDays(it.food, it.strict); Object.assign(it, { place: "f", frozenOn: null, on: today, mode: "guess", until: null, days: it.strict ? Math.max(1, Math.min(3, d - 1)) : Math.min(d || 5, 5) }); }
 function state(it, today) {
   const d = daysLeft(it, today);
   if (d === null) return it.place === "z" ? "frozen" : "pantry";
@@ -255,4 +269,4 @@ function bestBuys(items, basics, today, n = 3) {
   return Object.entries(count).sort((a, b) => b[1].length - a[1].length).slice(0, n).map(([id, names]) => ({ id, names }));
 }
 
-if (typeof module !== "undefined") module.exports = { FOODS, RECIPES, SWAPS, DEFAULT_BASICS, ALIAS, parseFoods, parseReceipt, makeItem, guessDays, thaw, daysLeft, state, matchRecipes, bestBuys, dayStr, dayNum };
+if (typeof module !== "undefined") module.exports = { FOODS, RECIPES, SWAPS, DEFAULT_BASICS, ALIAS, parseFoods, parseReceipt, makeItem, guessDays, thaw, freezerLeft, FREEZE, NOFREEZE, PREP, PREPTIP, LASTS, daysLeft, state, matchRecipes, bestBuys, dayStr, dayNum };
