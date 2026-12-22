@@ -57,6 +57,7 @@ ol.steps{padding-left:22px;margin:6px 0}ol.steps li{margin-bottom:9px}ul.ings{li
 <nav id="nav"><button data-t="fridge"><span>🧊</span>Fridge</button><button data-t="cook"><span>🍳</span>Cook</button><button data-t="shop"><span>🛒</span>Shop</button></nav>
 <dialog id="dlg"><div class="sheet" id="sheet"></div></dialog>
 <div id="toast" role="status"></div>
+<script src="fridge-brain-library.js"></script>
 <script src="fridge-brain-core.js"></script>
 <script>
 const KEY = "fridge-brain-v1", $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -140,7 +141,7 @@ function fridge() {
   const go = () => { if (!update($("#what").value)) toast("Type a food first"); };
   if ($("#din")) $("#din").onclick = () => dinner(0);
   if ($("#qc")) $("#qc").onclick = () => check(S.items.map(it => ({ it, how: it.some ? "some" : "keep" })), "Quick check");
-  $("#addb").onclick = go; $("#what").onkeydown = e => { if (e.key === "Enter") go(); };
+  $("#addb").onclick = go; $("#what").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); go(); } };
   if ($("#mic")) $("#mic").onclick = listen;
   $("#snap").onclick = () => $("#file").click();
   $("#file").onchange = e => { const f = e.target.files[0]; if (f) readReceipt(f); };

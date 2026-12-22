@@ -18,7 +18,7 @@ const FOODS = {
   ham: ["Deli meat","🥪","f",5,1,"ham|deli meat|lunch meat|turkey|sliced turkey|salami|pepperoni|deli turkey|deli ham|pastrami|bologna|prosciutto|spam|sliced ham|roast beef|corned beef","Deli section"],
   fish: ["Fish","🐟","f",2,1,"fish|salmon|tilapia|cod|fish fillets|trout|catfish|halibut|mahi|swai|frozen fish","Frozen fillets are the easy option"],
   shrimp: ["Shrimp","🍤","f",2,1,"shrimp|prawns","Freezer aisle, thaws fast in cold water"],
-  leftovers: ["Leftovers","🍱","f",3,1,"leftovers|leftover food|takeout|pulled pork",""],
+  leftovers: ["Leftovers","🍱","f",3,1,"lasagna|leftovers|leftover food|takeout|pulled pork",""],
   crice: ["Cooked rice","🍚","f",3,1,"cooked rice|leftover rice|day old rice","Cook a pot, or grab a microwave pouch"],
   meat: ["Other meat or seafood","🥩","f",2,1,"meat|lamb|veal|duck|crab|lobster|scallops|clams|mussels|liver|beef stew meat|stew meat","Meat aisle"],
   tofu: ["Tofu","⬜","f",5,1,"tofu","Produce section"],
@@ -59,12 +59,12 @@ const FOODS = {
   salsa: ["Salsa","🥫","f",14,0,"salsa|pico de gallo|pico","Chip aisle"],
   hummus: ["Hummus","🥣","f",7,0,"hummus","Deli section"],
   rice: ["Rice","🍚","p",0,0,"rice|white rice|brown rice|jasmine rice","Dry goods, a big bag lasts ages"],
-  pasta: ["Pasta","🍝","p",0,0,"pasta|spaghetti|noodles|penne|macaroni|egg noodles|rotini|lasagna noodles|lasagna|fettuccine|fettuccini|linguine|bowtie pasta|elbow macaroni|angel hair|orzo|rice noodles|udon|soba|lo mein noodles","Pasta aisle"],
+  pasta: ["Pasta","🍝","p",0,0,"pasta|spaghetti|noodles|penne|macaroni|egg noodles|rotini|lasagna noodles|lasagna noodles|lasagna sheets|fettuccine|fettuccini|linguine|bowtie pasta|elbow macaroni|angel hair|orzo|rice noodles|udon|soba|lo mein noodles","Pasta aisle"],
   ramen: ["Ramen","🍜","p",0,0,"ramen|instant ramen|instant noodles|ramen noodles|cup noodles|top ramen|instant noodle","Soup aisle, one of the cheapest things there"],
   psauce: ["Pasta sauce","🥫","p",0,0,"pasta sauce|spaghetti sauce|marinara|marinara sauce|tomato sauce","Pasta aisle"],
   ctomato: ["Canned tomatoes","🥫","p",0,0,"canned tomatoes|diced tomatoes|crushed tomatoes|can of tomatoes|tomato paste|stewed tomatoes|rotel","Canned aisle"],
   beans: ["Canned beans","🥫","p",0,0,"beans|black beans|kidney beans|pinto beans|canned beans|refried beans|chickpeas|garbanzo beans|chili beans|baked beans|white beans|great northern beans|black eyed peas","Canned aisle"],
-  corn: ["Corn","🌽","p",0,0,"corn|canned corn|frozen corn","Canned or frozen"],
+  corn: ["Corn","🌽","p",0,0,"corn|corn on the cob|canned corn|frozen corn","Canned or frozen"],
   peas: ["Frozen peas","🫛","z",0,0,"peas|frozen peas|frozen veggies|frozen vegetables|mixed vegetables|frozen mixed vegetables|edamame|stir fry vegetables|frozen stir fry","Freezer aisle, keeps for months"],
   icecream: ["Ice cream","🍨","z",0,0,"ice cream|popsicles|popsicle|ice cream sandwiches",""],
   tuna: ["Canned tuna","🐟","p",0,0,"tuna|canned tuna|tuna fish|canned chicken|canned salmon|sardines|canned crab","Canned aisle"],
@@ -85,7 +85,7 @@ const FOODS = {
   nuggets: ["Frozen nuggets or fish sticks","🍗","z",0,1,"nuggets|chicken nuggets|fish sticks|chicken strips|popcorn chicken|corn dogs|frozen chicken patties|chicken patties","Freezer aisle"],
   pizza: ["Pizza","🍕","z",0,1,"pizza|frozen pizza|hot pockets|pizza rolls|frozen dinner|frozen dinners|tv dinner|tv dinners|frozen burritos","Freezer aisle"],
   cauliflower: ["Cauliflower","🥦","f",6,0,"cauliflower|cauliflower rice|romanesco","Produce, or a frozen bag"],
-  asparagus: ["Asparagus","🌱","f",4,0,"asparagus|brussels sprouts|brussel sprouts|bok choy|eggplant|beets|leeks|snap peas|snow peas|bean sprouts|radishes|turnips|okra|artichokes","Produce"],
+  asparagus: ["Other vegetables","🌱","f",4,0,"asparagus|brussels sprouts|brussel sprouts|bok choy|eggplant|beets|leeks|snap peas|snow peas|bean sprouts|radishes|turnips|okra|artichokes","Produce"],
   jalapeno: ["Hot peppers","🌶️","f",10,0,"jalapeno|jalapenos|serrano|serranos|hot peppers|poblano|poblanos","Produce"],
   ginger: ["Ginger","🫚","f",21,0,"ginger|fresh ginger|ginger root","Produce"],
   cottage: ["Cottage cheese or ricotta","🥣","f",7,0,"cottage cheese|ricotta|ricotta cheese","Dairy aisle"],
@@ -102,6 +102,8 @@ const FOODS = {
   snack: ["Snacks","🍿","p",0,0,"chips|potato chips|crackers|pretzels|popcorn|cookies|candy|chocolate|chocolate chips|snacks|pudding|jello|brownie mix|cake mix|cornbread mix|baking mix","Snack aisle"],
   drink: ["Drinks","🥤","f",10,0,"juice|orange juice|apple juice|cranberry juice|grape juice|lemonade|iced tea","Drinks aisle"],
   shelf: ["Drinks","🥤","p",0,0,"soda|water|bottled water|sparkling water|coffee|tea|beer|wine|energy drinks|gatorade|sports drinks","Drinks aisle"],
+  spice: ["Spices and seasoning","🌿","p",0,0,"spices|seasoning|paprika|smoked paprika|cinnamon|thyme|rosemary|turmeric|curry powder|garam masala|cayenne|red pepper flakes|onion powder|nutmeg|bay leaves|ranch seasoning|everything bagel seasoning|lemon pepper|old bay|steak seasoning|cajun seasoning|sesame seeds|bouillon powder","Spice aisle"],
+  baking: ["Baking supplies","🧁","p",0,0,"baking powder|baking soda|yeast|vanilla|vanilla extract|cornstarch|corn starch|cocoa powder|cornmeal|almond flour|powdered sugar|sprinkles|frosting|food coloring|gelatin|condensed milk|evaporated milk|powdered milk|pie crust|masa|bisquick","Baking aisle"],
   // Basics: switched on or off in the Basics list
   oil: ["Cooking oil","🫒","b",0,0,"oil|olive oil|vegetable oil|canola oil|cooking spray|sesame oil|avocado oil|coconut oil","Baking aisle"],
   salt: ["Salt and pepper","🧂","b",0,0,"salt|black pepper|salt and pepper","Spice aisle"],
@@ -210,7 +212,7 @@ function guessFromCategories(name, products) {
     n++;
     // categories run from broad to exact, so start at the exact end
     for (const c of [].concat(p.categories_tags || []).filter(t => /^en:/.test(t)).map(t => t.slice(3).replace(/-/g, " ")).reverse()) {
-      const f = Object.hasOwn(CATS, c) ? CATS[c] : Object.hasOwn(ALIAS, c) && FOODS[ALIAS[c]][2] !== "b" ? ALIAS[c] : null;
+      const f = Object.hasOwn(CATS, c) ? CATS[c] : KNOWN.has(sameWord(c)) && KNOWN.get(sameWord(c)) !== "other" && FOODS[KNOWN.get(sameWord(c))][2] !== "b" ? KNOWN.get(sameWord(c)) : null;
       if (f) { votes[f] = (votes[f] || 0) + 1; break; }
     }
   }
@@ -284,9 +286,41 @@ function dayNum(s) { const [y, m, d] = s.split("-").map(Number); return Math.rou
 // ===== UNDERSTAND "bought chicken, two peppers and some rice" =====
 const ALIAS = {}; let LONGEST = 1;
 for (const id in FOODS) for (const a of FOODS[id][5].split("|")) { ALIAS[a] = id; LONGEST = Math.max(LONGEST, a.split(" ").length); }
+// Compare words without plurals, so "tomato", "tomatoes" and "Tomatoes" are the same
+function sameWord(k) {
+  return k.toLowerCase().replace(/[-]/g, " ").replace(/'/g, "").split(/\s+/).filter(Boolean).map(w => w.length <= 3 ? w : /ies$/.test(w) && w.length > 4 ? w.slice(0, -3) + "y" : /(sh|ch|x|ss|o)es$/.test(w) ? w.slice(0, -2) : /s$/.test(w) && !/(ss|us|is)$/.test(w) ? w.slice(0, -1) : w).join(" ");
+}
+const KNOWN = new Map();
+for (const a in ALIAS) if (!KNOWN.has(sameWord(a))) KNOWN.set(sameWord(a), ALIAS[a]);
+const OURS = [...KNOWN.keys()].filter(k => !k.includes(" ") && k.length >= 5);
+// The big library fills in everything we didn't list ourselves ("other" = not a food we cook with)
+const LIB = typeof LIBRARY !== "undefined" ? LIBRARY : typeof require !== "undefined" ? require("./fridge-brain-library.js").LIBRARY : {};
+for (const f in LIB) for (const k of LIB[f].split("|")) if (!KNOWN.has(k)) KNOWN.set(k, f);
+for (const k of KNOWN.keys()) LONGEST = Math.max(LONGEST, k.split(" ").length);
+// Small typos: "brocolli", "letuce", "mozarella"
+function edits(a, b, max) {
+  if (Math.abs(a.length - b.length) > max) return 9;
+  let two = [], one = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j++) {
+      row[j] = Math.min(one[j] + 1, row[j - 1] + 1, one[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) row[j] = Math.min(row[j], two[j - 2] + 1);
+    }
+    two = one; one = row;
+  }
+  return one[b.length];
+}
+function fixTypo(word) {
+  const w = sameWord(word); if (w.length < 5 || KNOWN.has(w)) return null;
+  const max = w.length >= 8 ? 2 : 1; let best = null, d = max + 1;
+  for (const k of OURS) if (k[0] === w[0]) { const e = edits(w, k, max); if (e < d) { d = e; best = k; } }
+  return best;
+}
 const FILLER = new Set("i we just bought got get grabbed picked up have had a an the some of few couple bag bags pack packs package box boxes can cans jar jars bottle bunch head heads pound pounds lb lbs oz dozen half gallon carton container loaf also then plus more fresh organic large small big medium one two three four five six seven eight nine ten twelve and then with today yesterday from store my our um uh like".split(" "));
+const FORM = new Set("hearts heart chunks chunk crumbles crumble slices slice pieces piece cubes strips wedges florets fillets fillet filets filet halves bits spears shreds rings root roots stalks leaves patties patty tenders shredded sliced diced chopped minced crushed cooked raw boneless skinless".split(" "));
 // These words change what the food before them is ("apple juice" isn't apples)
-const TWIST = new Set("juice soda chips cookies cookie cake pie soup crackers cereal candy jerky nuggets dip dressing bars bar muffins fries tots pizza salad sandwich sandwiches".split(" "));
+const TWIST = new Set("juice soda chips cookies cookie cake pie soup crackers cereal candy jerky nuggets dip dressing bars bar muffins fries tots pizza salad sandwich sandwiches syrup creamer sauce seasoning powder spread marinade mix".split(" "));
 
 // Keep your own word when it's different from ours ("kale" counts as spinach, but still says Kale)
 function ownName(food, phrase) {
@@ -304,13 +338,21 @@ function parseFoods(text, plain = false) {
     const flush = () => { if (spare.length) add({ food: null, name: cap(spare.join(" ")), frozen, risky }); spare = []; frozen = risky = false; };
     while (i < w.length) {
       let hit = null, n = Math.min(LONGEST, w.length - i);
-      for (; n > 0; n--) { const k = w.slice(i, i + n).join(" "); if (Object.hasOwn(ALIAS, k)) { hit = ALIAS[k]; break; } }
+      for (; n > 0; n--) { const k = sameWord(w.slice(i, i + n).join(" ")); if (KNOWN.has(k)) { hit = KNOWN.get(k); break; } }
+      if (!hit && !FILLER.has(w[i]) && !spare.length) { const fixed = fixTypo(w[i]); if (fixed) { w[i] = fixed; hit = KNOWN.get(fixed); n = 1; } }
       if (hit) {
         const phrase = w.slice(i, i + n).join(" ");
         i += n;
-        if (TWIST.has(w[i])) { risky = !!FOODS[hit][4] || w[i] === "salad"; spare.push(phrase, w[i++]); flush(); left = false; continue; }
+        if (hit === "other") { spare.push(phrase); const nm = cap(spare.join(" ")); spare = []; add({ food: null, name: nm, other: true }); frozen = left = false; continue; }
+        if (TWIST.has(w[i])) {
+          const t = w[i++], nm = cap([...spare, phrase, t].join(" ")), f = /^(salad|sandwich)/.test(t) ? "leftovers" : t === "mix" || t === "powder" ? "spice" : KNOWN.get(sameWord(t));
+          spare = []; if (f && f !== "other") add({ food: f, name: FOODS[f][2] === "b" ? undefined : nm, frozen: frozen && !"pz".includes(FOODS[f][2]) }); else add({ food: null, name: nm, frozen });
+          frozen = left = false; continue;
+        }
+        // "mango chunks", "romaine hearts": part of the name, not another food
+        const tail = []; while (FORM.has(w[i])) tail.push(w[i++]);
         // "kraft singles" or "teriyaki chicken": keep the words you used as the name
-        const own = !plain && spare.length && spare.length <= 3 && FOODS[hit][2] !== "b" ? cap([...spare, phrase].join(" ")) : null;
+        const own = !plain && spare.length && spare.length <= 3 && FOODS[hit][2] !== "b" ? cap([...spare, phrase, ...tail].join(" ")) : !plain && tail.length && FOODS[hit][2] !== "b" ? cap([phrase, ...tail].join(" ")) : null;
         spare = [];
         if (left && hit !== "crice" && hit !== "leftovers") add({ food: hit === "rice" ? "crice" : "leftovers", name: hit === "rice" ? undefined : "Leftover " + phrase, frozen });
         else add({ food: hit, name: own || ownName(hit, phrase), frozen: frozen && FOODS[hit][2] !== "z" && FOODS[hit][2] !== "p" });
