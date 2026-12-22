@@ -184,11 +184,26 @@ async function readReceipt(file) {
 // ===== SHEETS =====
 function sheet(html) { $("#sheet").innerHTML = html; if (!$("#dlg").open) $("#dlg").showModal(); $("#dlg").scrollTop = 0; $$("#sheet [data-close]").forEach(b => b.onclick = () => $("#dlg").close()); }
 $("#dlg").onclick = e => { if (e.target === $("#dlg")) $("#dlg").close(); };
-$("#dlg").onclose = () => { readReceipt.n = (readReceipt.n || 0) + 1; };
+$("#dlg").onclose = () => { review.n = (review.n || 0) + 1; readReceipt.n = (readReceipt.n || 0) + 1; };
 
 // For a food we don't know: pick what it's most like, and it's remembered
-function likeHTML(k) {
-  return `<div class="when"><select data-like="${k}" aria-label="What is it most like?"><option value="">What's it most like?</option>${Object.keys(FOODS).filter(f => FOODS[f][2] !== "b").sort((a, b) => foodName(a).localeCompare(foodName(b))).map(f => `<option value="${f}">${FOODS[f][1]} ${foodName(f)}</option>`).join("")}</select></div>`;
+function likeHTML(k, on = "") {
+  return `<div class="when"><select data-like="${k}" aria-label="What is it most like?"><option value="">What's it most like?</option>${Object.keys(FOODS).filter(f => FOODS[f][2] !== "b").sort((a, b) => foodName(a).localeCompare(foodName(b))).map(f => `<option value="${f}" ${f === on ? "selected" : ""}>${FOODS[f][1]} ${foodName(f)}</option>`).join("")}</select></div>`;
+}
+// Look a food up in Open Food Facts, a free public database. Only the food's name is sent.
+const LOOK = "https://world.openfoodfacts.org/cgi/search.pl?action=process&json=1&page_size=24&fields=product_name,categories_tags&search_terms=";
+const looked = {};
+async function lookUp(name) {
+  const key = name.toLowerCase();
+  if (S.learn[key]) return S.learn[key];
+  if (key in looked) return looked[key];
+  if (navigator.onLine === false) return null;
+  const stop = new AbortController(), t = setTimeout(() => stop.abort(), 12000);
+  try {
+    const q = await fetch(LOOK + encodeURIComponent(key), { signal: stop.signal });
+    if (!q.ok) return null;                       // busy or down: try again next time
+    const d = await q.json(); return looked[key] = guessFromCategories(name, d.products || d.hits);
+  } catch (e) { return null; } finally { clearTimeout(t); }
 }
 // Three ways to say how long something lasts
 function whenHTML(p, k) {
@@ -236,21 +251,32 @@ function review(found, note = "") {
   const draw = () => {
     if (!list.length && !basics.length) return $("#dlg").close();
     sheet(`<div class="top"><h2>Look right?</h2><button class="x" data-close>Cancel</button></div>${note ? `<p class="warn">${note}</p>` : ""}
-      ${list.map((p, k) => `<div class="box"><div class="hd"><span>${p.food ? FOODS[p.food][1] : "🛒"}</span><span>${esc(p.name || foodName(p.food))}${p.frozen ? " (frozen)" : ""}</span><button class="x" data-rm="${k}">Remove</button></div>${p.frozen || (p.food && FOODS[p.food][2] === "z") ? "" : whenHTML(p, k)}${priceHTML(p.food, k, p)}${p.food && S.items.some(i => i.food === p.food && state(i, today()) !== "toss") ? `<p class="hint">⚠️ You already have this. Add it if you got more.</p>` : ""}${p.food ? "" : `<p class="hint">New one to me. Pick what it's most like, and I'll use it in recipes the same way and remember it next time.</p>${likeHTML(k)}`}</div>`).join("")}
+      ${list.map((p, k) => `<div class="box"><div class="hd"><span>${p.food ? FOODS[p.food][1] : "🛒"}</span><span>${esc(p.name || foodName(p.food))}${p.frozen ? " (frozen)" : ""}</span><button class="x" data-rm="${k}">Remove</button></div>${p.frozen || (p.food && FOODS[p.food][2] === "z") ? "" : whenHTML(p, k)}${priceHTML(p.food, k, p)}${p.food && S.items.some(i => i.food === p.food && state(i, today()) !== "toss") ? `<p class="hint">⚠️ You already have this. Add it if you got more.</p>` : ""}${p.auto ? `<p class="hint">🔎 Looked it up. I'll treat it like the one below. Change it if that's wrong.</p>${likeHTML(k, p.food)}` : p.food ? "" : p.looking ? `<p class="hint">🔎 New one to me. Looking it up…</p>${likeHTML(k)}` : `<p class="hint">I don't know this one. Pick what it's most like, and I'll remember it next time.</p>${likeHTML(k)}`}</div>`).join("")}
       ${basics.length ? `<p class="hint">Also adding to your basics: ${basics.map(p => foodName(p.food).toLowerCase()).join(", ")}.</p>` : ""}
       <button class="btn pri wide" id="ok">Add ${list.length ? list.length + " item" + (list.length > 1 ? "s" : "") : "basics"}</button>`);
     $$("[data-rm]").forEach(b => b.onclick = () => { list.splice(+b.dataset.rm, 1); draw(); });
     bindWhen(list, draw); bindPrice(list);
-    $$("[data-like]").forEach(e => e.onchange = () => { const p = list[+e.dataset.like]; if (!e.value) return; p.food = e.value; S.learn[p.name.toLowerCase()] = e.value; save(); draw(); });
+    $$("[data-like]").forEach(e => e.onchange = () => { const p = list[+e.dataset.like]; if (!e.value) return; p.food = e.value; p.auto = p.looking = false; S.learn[p.name.toLowerCase()] = e.value; save(); draw(); });
     $("#ok").onclick = () => {
       if (list.some(p => p.mode === "date" && !p.until)) return toast("Pick the package date, or switch to best guess");
-      for (const p of list) { S.items.push(makeItem(p, today(), S.uid++)); setPrice(p.food, p.paid, p.meals); if (p.food) S.seen[p.food] = (S.seen[p.food] || 0) + 1; }
+      for (const p of list) { S.items.push(makeItem(p, today(), S.uid++)); if (p.auto) S.learn[p.name.toLowerCase()] = p.food; setPrice(p.food, p.paid, p.meals); if (p.food) S.seen[p.food] = (S.seen[p.food] || 0) + 1; }
       for (const p of basics) if (!S.basics.includes(p.food)) S.basics.push(p.food);
       S.shop = S.shop.filter(id => !found.some(p => p.food === id));
       save(); $("#dlg").close(); render(); toast("Added");
     };
   };
+  const ask = list.filter(p => !p.food).slice(0, 5); ask.forEach(p => p.looking = true);
   draw();
+  const mine = $("#sheet").firstElementChild && (review.n = (review.n || 0) + 1);
+  (async () => {
+    for (const p of ask) {
+      const f = await lookUp(p.name);
+      while (review.n === mine && $("#dlg").open && $("#ok") && document.activeElement && ["INPUT", "SELECT"].includes(document.activeElement.tagName) && $("#dlg").contains(document.activeElement)) await new Promise(z => setTimeout(z, 400));   // don't redraw while you're typing
+      if (review.n !== mine || !$("#dlg").open || !$("#ok")) return;
+      p.looking = false; if (f && !p.food) { p.food = f; p.auto = true; }
+      const y = $("#dlg").scrollTop; draw(); $("#dlg").scrollTop = y;
+    }
+  })();
 }
 function itemSheet(id) {
   const it = byId(id); if (!it) return;
@@ -258,13 +284,14 @@ function itemSheet(id) {
   sheet(`<div class="top"><h2>${it.icon} ${esc(it.name)}</h2><button class="x" data-close>Done</button></div>
     ${s === "toss" ? `<p class="warn">This is past the time it's considered safe, even if it looks fine. I leave it out of recipes.</p>` : ""}
     ${it.food && s !== "toss" && RECIPES.some(r => r.need.some(g => g.includes(it.food)) || r.extra.includes(it.food)) ? `<button class="btn pri wide" id="mk">What can I make with this?</button>` : ""}
-    ${it.food ? "" : `<p class="hint">Pick what this is most like, so it can show up in recipes.</p>${likeHTML(0)}`}
+    ${it.food ? "" : `<p class="hint" id="lk">Pick what this is most like, so it can show up in recipes.</p>${likeHTML(0)}<button class="btn wide" id="look">🔎 Look it up for me</button>`}
     ${it.place === "z" ? "" : `<h3>How long does it keep?</h3>${whenHTML(it, 0)}<h3><label for="on">When did you get it?</label></h3><div class="when"><input type="date" id="on" max="${today()}" value="${it.on}"></div>`}
     ${it.food && it.food !== "leftovers" ? `<button class="btn wide" id="star" aria-pressed="${isUsual(it.food)}">${isUsual(it.food) ? "⭐ A usual: goes on your list when it runs out" : "☆ Make this a usual"}</button>` : ""}
     ${it.food && PRICE[it.food] && it.unit === undefined ? `${priceHTML(it.food, 0, { paid: S.price[it.food]?.p })}` : ""}
     <h3>Update it</h3><div class="acts"><button class="btn" id="some">${it.some ? "It's full again" : "Some left"}</button>${it.food && FOODS[it.food][2] === "z" ? "" : it.place === "z" ? `<button class="btn" id="thaw">Thawing it</button>` : s === "toss" || it.place === "p" ? "" : `<button class="btn" id="frz">❄️ Freeze it</button>`}</div>${it.place !== "z" && NOFREEZE.includes(it.food) ? `<p class="hint">This one doesn't freeze well. It turns mushy or watery.</p>` : it.place !== "z" && FREEZE[it.food] && s !== "toss" ? `<p class="hint">In the freezer it stays good for about ${FREEZE[it.food]} month${FREEZE[it.food] > 1 ? "s" : ""}. Freeze it before its last day.</p>` : ""}
     <div class="acts"><button class="btn" id="used">Used it all</button><button class="btn" id="gone">Threw it out</button></div>`);
   if ($("#mk")) $("#mk").onclick = () => { only = it.food; onlyReady = useUp = prep = false; fast = ""; tab = "cook"; $("#dlg").close(); render(); };
+  if ($("#look")) $("#look").onclick = async () => { $("#look").textContent = "Looking it up…"; $("#look").disabled = true; const f = await lookUp(it.name); if (!$("#look")) return; if (f) { S.learn[it.name.toLowerCase()] = f; become(it, f); save(); render(); draw(); toast(`Looks like ${foodName(f).toLowerCase()}`); } else { $("#look").textContent = "Couldn't find it. Pick one instead."; } };
   $$("[data-like]").forEach(e => e.onchange = () => { if (!e.value) return; S.learn[it.name.toLowerCase()] = e.value; become(it, e.value); save(); render(); draw(); });
   bindWhen([it], () => { save(); render(); draw(); });
   $$("[data-w] input").forEach(i => i.addEventListener("change", () => { save(); render(); draw(); }));
@@ -403,7 +430,7 @@ function shop() {
   if (last.length) h += `<h2>Good stuff that lasts</h2><p class="hint" style="margin:0 0 9px">Hard to waste, and they turn into real meals. Tap to add to your list.</p><div class="chips">${last.map(f => `<button class="chip" data-ls="${f}">${FOODS[f][1]} ${foodName(f)} <small style="color:var(--mut)">${FOODS[f][3] ? Math.round(FOODS[f][3] / 7) + " wks" : FOODS[f][2] === "z" ? "months" : "ages"}</small></button>`).join("")}</div>`;
   h += `<h2>Basics I always have</h2><p class="hint" style="margin:0 0 9px">Tap the ones in your kitchen. Recipes count on them.</p><div class="chips">${Object.keys(FOODS).filter(f => FOODS[f][2] === "b").map(f => `<button class="chip ${S.basics.includes(f) ? "on" : ""}" aria-pressed="${S.basics.includes(f)}" data-bs="${f}">${FOODS[f][1]} ${foodName(f)}</button>`).join("")}</div>
   <h2>Not for me</h2><p class="hint" style="margin:0 0 9px">${S.noFood.length + S.noDish.length ? "Tap one to bring it back." : ""} To add a food, type or say "I don't like mushrooms" on the Fridge tab.</p><div class="chips">${S.noFood.map(f => `<button class="chip" data-yf="${f}">${FOODS[f][1]} ${foodName(f)} ✕</button>`).join("")}${S.noDish.map(d => RECIPES.find(q => q.id === d)).filter(Boolean).map(q => `<button class="chip" data-yd="${q.id}">${q.icon} ${q.name} ✕</button>`).join("")}</div>
-  <p class="hint" style="margin-top:22px">Meat, fish and leftover times follow the FoodSafety.gov chart, for a fridge at 40°F or colder. Freezer times are about taste, since food kept frozen at 0°F stays safe. Other times are rough guides. When in doubt, throw it out. Everything here is saved only in this browser.</p>`;
+  <p class="hint" style="margin-top:22px">Meat, fish and leftover times follow the FoodSafety.gov chart, for a fridge at 40°F or colder. Freezer times are about taste, since food kept frozen at 0°F stays safe. Other times are rough guides. When in doubt, throw it out. Your list is saved only in this browser. When I don't know a food, its name is looked up in <a href="https://world.openfoodfacts.org" style="color:inherit">Open Food Facts</a>, a free public database.</p>`;
   $("#view").innerHTML = h;
   $$("[data-b]").forEach(b => b.onclick = () => { S.shop.push(b.dataset.b); save(); render(); });
   $$("[data-ag]").forEach(b => b.onclick = () => { S.shop.push(b.dataset.ag); save(); render(); });

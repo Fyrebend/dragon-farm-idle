@@ -198,6 +198,25 @@ const RECIPES = [
   R("Smoothie","🥤",5,"berries|banana milk|yogurt","spinach pbutter oats honey",["Put the fruit and milk or yogurt in a blender.","Add a handful of ice and any extras.","Blend until smooth."]),
 ];
 
+// ===== LOOKED-UP FOODS ===== turn Open Food Facts categories into one of our foods
+const CATS = { sauces: "sauce", condiments: "sauce", "hot sauces": "sauce", dips: "dip", spreads: "jam", "sweet spreads": "jam", cheeses: "cheese", yogurts: "yogurt", milks: "milk", creams: "cream", butters: "butter", breads: "bread", "flatbreads": "bread", tortillas: "tortillas", pastas: "pasta", "stuffed pastas": "ravioli", noodles: "pasta", "instant noodles": "ramen", rices: "rice", cereals: "quinoa", "cereal grains": "quinoa", "breakfast cereals": "cereal", legumes: "lentils", "canned legumes": "beans", "common beans": "beans", soups: "csoup", broths: "broth", nuts: "nuts", seeds: "nuts", fruits: "fruit", "fresh fruits": "fruit", "dried fruits": "nuts", "fresh vegetables": "asparagus", vegetables: "asparagus", "leaf vegetables": "spinach", mushrooms: "mushrooms", "pickled vegetables": "pickled", olives: "pickled", pickles: "pickled", meats: "meat", "fresh meats": "meat", "prepared meats": "ham", hams: "ham", "cured sausages": "ham", sausages: "sausage", poultries: "chicken", chickens: "chicken", beef: "steak", pork: "pork", fishes: "fish", seafood: "meat", "canned fishes": "tuna", "salad dressings": "dressing", dressings: "dressing", pizzas: "pizza", "frozen ready made meals": "pizza", desserts: "snack", snacks: "snack", "sweet snacks": "snack", "salty snacks": "snack", confectioneries: "snack", "ice creams": "icecream", juices: "drink", beverages: "shelf", sodas: "shelf", waters: "shelf", teas: "shelf", coffees: "shelf", tofu: "tofu", "meat alternatives": "tofu", "plant based milks": "milk", eggs: "eggs", "chicken eggs": "eggs", pestos: "pesto", "tomato sauces": "psauce", "pasta sauces": "psauce" };
+function guessFromCategories(name, products) {
+  const stem = w => w.toLowerCase().replace(/[^a-z]/g, "").replace(/(ies|es|s)$/, ""), want = name.split(/\s+/).map(stem).filter(w => w.length > 2), votes = {};
+  let n = 0;
+  for (const p of products || []) {
+    const title = String(p.product_name || p.product_name_en || "").split(/[\s,/-]+/).map(stem);
+    if (!want.length || !want.every(w => title.includes(w))) continue;   // only products really called that
+    n++;
+    // categories run from broad to exact, so start at the exact end
+    for (const c of [].concat(p.categories_tags || []).filter(t => /^en:/.test(t)).map(t => t.slice(3).replace(/-/g, " ")).reverse()) {
+      const f = Object.hasOwn(CATS, c) ? CATS[c] : Object.hasOwn(ALIAS, c) && FOODS[ALIAS[c]][2] !== "b" ? ALIAS[c] : null;
+      if (f) { votes[f] = (votes[f] || 0) + 1; break; }
+    }
+  }
+  const best = Object.entries(votes).sort((a, b) => b[1] - a[1])[0];
+  return best && best[1] >= Math.max(1, n * 0.3) ? best[0] : null;
+}
+
 // ===== OPENED ===== cupboard food that has to go in the fridge once it's open: [days it keeps]
 const OPENED = { alfredo: 5, psauce: 6, pesto: 7, broth: 4, csoup: 3, beans: 3, corn: 3, tuna: 3, ctomato: 5, cmilk: 4 };
 function setSome(it, some, today) {
@@ -408,4 +427,4 @@ function bestBuys(items, basics, today, n = 3, skip = {}) {
   return Object.entries(count).sort((a, b) => b[1].length - a[1].length).slice(0, n).map(([id, names]) => ({ id, names }));
 }
 
-if (typeof module !== "undefined") module.exports = { FOODS, RECIPES, SWAPS, DEFAULT_BASICS, ALIAS, parseFoods, parseUpdate, parseDislike, parseReceipt, makeItem, OPENED, setSome, relearn, become, guessDays, thaw, freezerLeft, FREEZE, NOFREEZE, PREP, PREPTIP, LASTS, PRICE, mealCost, work, MAKES, daysLeft, state, matchRecipes, bestBuys, dayStr, dayNum };
+if (typeof module !== "undefined") module.exports = { FOODS, RECIPES, SWAPS, DEFAULT_BASICS, ALIAS, parseFoods, parseUpdate, parseDislike, parseReceipt, makeItem, guessFromCategories, OPENED, setSome, relearn, become, guessDays, thaw, freezerLeft, FREEZE, NOFREEZE, PREP, PREPTIP, LASTS, PRICE, mealCost, work, MAKES, daysLeft, state, matchRecipes, bestBuys, dayStr, dayNum };
