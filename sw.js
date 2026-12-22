@@ -1,6 +1,6 @@
 // Service worker: lets the game install as an app and open offline.
 // Strategy: try the network first (so updates show up right away), fall back to the saved copy offline.
-const CACHE = "dragon-farm-idle-v44";
+const CACHE = "dragon-farm-idle-v45";
 const FILES = [
   "./",
   "./index.html",
@@ -37,6 +37,7 @@ self.addEventListener("activate", event => {
 // Fetch: network first, update the saved copy, use the saved copy if offline
 self.addEventListener("fetch", event => {
   if (event.request.method !== "GET") return;
+  if (new URL(event.request.url).hostname.endsWith("openfoodfacts.org")) return; // food lookups are never saved or replayed
   event.respondWith(
     fetch(event.request)
       .then(response => {
