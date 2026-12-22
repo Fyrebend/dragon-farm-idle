@@ -238,6 +238,12 @@ function parseUpdate(text) {
   return { used, added };
 }
 
+// "I don't like salsa" -> the foods in it, or null if that's not what was said
+function parseDislike(text) {
+  const m = text.toLowerCase().replace(/\u2019/g, "'").match(/\b(?:don'?t (?:really |even )?like|do not like|dislike|hate|can'?t stand|not a (?:big |huge )?fan of|not into)\b(.*)/);
+  return m ? [...new Set(parseFoods(m[1]).filter(p => p.food).map(p => p.food))] : null;
+}
+
 // ===== READ A RECEIPT =====
 const SHORT = { chkn: "chicken", chk: "chicken", chick: "chicken", ckn: "chicken", brst: "breast", brsts: "breasts", thgh: "thighs", grnd: "ground", grd: "ground", gr: "ground", bf: "beef", trky: "turkey", tky: "turkey", saus: "sausage", sausg: "sausage", bcn: "bacon", slmn: "salmon", shrmp: "shrimp", chs: "cheese", chse: "cheese", ched: "cheddar", chdr: "cheddar", mozz: "mozzarella", shrd: "shredded", shred: "shredded", mlk: "milk", btr: "butter", bttr: "butter", crm: "cream", sr: "sour", yog: "yogurt", ygrt: "yogurt", yogrt: "yogurt", brd: "bread", tort: "tortillas", tortilla: "tortillas", pnut: "peanut", tom: "tomatoes", toms: "tomatoes", tomato: "tomatoes", pot: "potatoes", pots: "potatoes", ptato: "potatoes", broc: "broccoli", brocc: "broccoli", spin: "spinach", spnch: "spinach", lett: "lettuce", carr: "carrots", cuke: "cucumber", cucmbr: "cucumber", avo: "avocado", avoc: "avocado", ppr: "pepper", pprs: "peppers", peprs: "peppers", onio: "onion", grn: "green", bns: "beans", bn: "beans", blk: "black", strawb: "strawberries", strwb: "strawberries", blueb: "blueberries", bana: "banana", mush: "mushrooms", mushrm: "mushrooms", sce: "sauce", sauc: "sauce", spag: "spaghetti", brth: "broth", frzn: "frozen", frz: "frozen", eggs: "eggs", egg: "eggs", slcd: "sliced" };
 const NOTFOOD = /\b(total|subtotal|tax|balance|cash|change|visa|mastercard|debit|credit|card|savings?|saved|coupon|member|cashier|store|thank|phone|tel|receipt|points|rewards|items? sold|auth|approved|ref|soap|shampoo|detergent|dog|cat|pet|litter|paper|towels?|tissue)\b/;
@@ -287,9 +293,15 @@ function haveMap(items, basics, today) {
   return h;
 }
 const urgency = d => d === null ? 0 : d <= 1 ? 6 : d <= 3 ? 3 : d <= 6 ? 1 : 0.3;
-function matchRecipes(items, basics, today, only = null) {
-  const h = haveMap(items, basics, today), out = [];
-  for (const r of RECIPES) {
+// skip = { foods: [...], dishes: [...] } you don't like
+function matchRecipes(items, basics, today, only = null, skip = {}) {
+  const h = haveMap(items, basics, today), out = [], no = new Set(skip.foods || []);
+  for (const f of no) delete h[f];
+  for (const full of RECIPES) {
+    if ((skip.dishes || []).includes(full.id)) continue;
+    // Drop disliked choices. If a dish can't work without one, drop the dish.
+    const r = no.size ? { ...full, need: full.need.map(g => g.filter(f => !no.has(f))), extra: full.extra.filter(f => !no.has(f)) } : full;
+    if (r.need.some(g => !g.length)) continue;
     if (only && !r.need.some(g => g.includes(only)) && !r.extra.includes(only)) continue;
     const use = [], miss = [];
     for (const g of r.need) {
@@ -306,10 +318,10 @@ function matchRecipes(items, basics, today, only = null) {
   return out.sort((a, b) => b.score - a.score);
 }
 // Which single item would finish the most recipes?
-function bestBuys(items, basics, today, n = 3) {
+function bestBuys(items, basics, today, n = 3, skip = {}) {
   const count = {};
-  for (const m of matchRecipes(items, basics, today)) if (m.miss.length === 1) for (const id of [m.miss[0].id, ...m.miss[0].or]) (count[id] = count[id] || []).push(m.r.name);
+  for (const m of matchRecipes(items, basics, today, null, skip)) if (m.miss.length === 1) for (const id of [m.miss[0].id, ...m.miss[0].or]) (count[id] = count[id] || []).push(m.r.name);
   return Object.entries(count).sort((a, b) => b[1].length - a[1].length).slice(0, n).map(([id, names]) => ({ id, names }));
 }
 
-if (typeof module !== "undefined") module.exports = { FOODS, RECIPES, SWAPS, DEFAULT_BASICS, ALIAS, parseFoods, parseUpdate, parseReceipt, makeItem, guessDays, thaw, freezerLeft, FREEZE, NOFREEZE, PREP, PREPTIP, LASTS, work, MAKES, daysLeft, state, matchRecipes, bestBuys, dayStr, dayNum };
+if (typeof module !== "undefined") module.exports = { FOODS, RECIPES, SWAPS, DEFAULT_BASICS, ALIAS, parseFoods, parseUpdate, parseDislike, parseReceipt, makeItem, guessDays, thaw, freezerLeft, FREEZE, NOFREEZE, PREP, PREPTIP, LASTS, work, MAKES, daysLeft, state, matchRecipes, bestBuys, dayStr, dayNum };
