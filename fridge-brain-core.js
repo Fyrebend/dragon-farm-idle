@@ -7,12 +7,12 @@
 // Meat, fish and leftover times follow the FoodSafety.gov cold storage chart. The rest are rough guides.
 const FOODS = {
   chicken: ["Chicken","🍗","f",2,1,"chicken|chicken breast|chicken breasts|chicken thigh|chicken thighs|chicken tenders|chicken legs|drumsticks|chicken wings","Meat aisle, or a frozen bag that keeps for months"],
-  rotisserie: ["Cooked chicken","🍗","f",3,1,"rotisserie chicken|cooked chicken|grilled chicken","Rotisserie chicken by the deli"],
+  rotisserie: ["Cooked chicken","🍗","f",3,1,"rotisserie chicken|cooked chicken|shredded chicken|grilled chicken","Rotisserie chicken by the deli"],
   gbeef: ["Ground beef","🥩","f",2,1,"ground beef|hamburger|hamburger meat|beef mince|ground meat","Meat aisle, and it freezes well"],
   gturkey: ["Ground turkey","🦃","f",2,1,"ground turkey|ground chicken|ground pork|turkey mince","Meat aisle, next to ground beef"],
   steak: ["Steak","🥩","f",4,1,"steak|steaks|beef|stir fry beef|roast beef cut|chuck roast","Meat aisle"],
   pork: ["Pork chops","🥓","f",4,1,"pork|pork chop|pork chops|pork loin|pork tenderloin","Meat aisle, often cheaper than beef"],
-  sausage: ["Raw sausage","🌭","f",2,1,"sausage|sausages|italian sausage|raw sausage|chorizo|bratwurst|brats","Meat aisle"],
+  sausage: ["Raw sausage","🌭","f",2,1,"sausage|sausages|breakfast sausage|sausage patties|sausage links|italian sausage|raw sausage|chorizo|bratwurst|brats","Meat aisle"],
   smoked: ["Smoked sausage","🌭","f",7,1,"smoked sausage|kielbasa|cooked sausage|andouille|hot dogs|hot dog|hotdogs","Near the hot dogs, already cooked"],
   bacon: ["Bacon","🥓","f",7,1,"bacon|turkey bacon","Near the hot dogs"],
   ham: ["Deli meat","🥪","f",5,1,"ham|deli meat|lunch meat|turkey|sliced turkey|salami|pepperoni|deli turkey|deli ham","Deli section"],
@@ -96,6 +96,26 @@ const SWAPS = { sourcream: ["yogurt"], parm: ["cheese"], cream: ["milk","crchees
 // need: every line is required; "a|b" means either one works.  extra: nice if you have it.
 const R = (name, icon, mins, need, extra, steps) => ({ id: name.toLowerCase().replace(/[^a-z]+/g, "-"), name, icon, mins, need: need.split(" ").map(s => s.split("|")), extra: extra ? extra.split(" ") : [], steps });
 const RECIPES = [
+  // Cook once: plain batches that turn later meals into 5-minute ones
+  R("Batch of shredded chicken","🍗",30,"chicken salt","gpowder onion broth",["Put the chicken in a pot, cover with water and add salt.","Bring to a boil, then simmer 15 to 20 minutes, until 165°F inside. Go do something else.","Shred it with two forks and split into single portions.","Keep 3 days' worth in the fridge and freeze the rest flat in bags."]),
+  R("Batch of taco meat","🌮",20,"gbeef|gturkey chili","onion beans garlic",["Brown the meat in a pan until no pink is left (160°F beef, 165°F turkey). Drain it.","Stir in the seasoning and a splash of water. A can of beans stretches it further.","Split into single portions and freeze what you won't eat in 3 days."]),
+  R("Batch of rice","🍚",25,"rice","salt butter",["Cook a big pot: 1 part rice to 2 parts water, covered on low for about 18 minutes.","Spread it out to cool, then get it in the fridge or freezer within an hour.","Portion into bags or bowls. Reheat with a splash of water until steaming hot."]),
+  // 5 to 10 minutes from basic ingredients
+  R("Microwave scramble","🍳",5,"eggs cheese|ham|spinach|salsa|rotisserie","milk peppers onion bread tortillas hot",["Beat 2 eggs in a mug or bowl with a splash of milk and any fillings.","Microwave 45 seconds, stir, then 30 seconds at a time until fully set with no liquid left.","Eat it as is, on toast or in a tortilla."]),
+  R("Bean and rice bowl","🍚",5,"beans crice salsa|cheese|hot","corn avocado sourcream lettuce chili rotisserie",["Drain the beans and put them in a bowl with the cooked rice.","Microwave 2 minutes, stirring once, until steaming hot.","Top with salsa, cheese or whatever you have."]),
+  R("Egg rice bowl","🍳",8,"eggs crice soy","gonion hot butter spinach peas",["Microwave the rice until steaming hot.","Fry or scramble 2 eggs until set.","Put them on the rice with soy sauce and hot sauce."]),
+  R("Chicken rice bowl","🍗",5,"rotisserie crice salsa|soy|bbq|hot","beans corn cheese broccoli peppers avocado",["Put the cooked chicken and rice in a bowl. Both can go in straight from frozen.","Microwave 2 to 4 minutes, stirring halfway, until 165°F and steaming.","Add the sauce and any toppings."]),
+  R("Tuna rice bowl","🐟",5,"tuna crice mayo|soy","hot corn cucumber avocado gonion",["Microwave the rice until steaming hot.","Mix the drained tuna with mayo and hot sauce.","Spoon it on the rice with soy sauce."]),
+  R("Bean quesadilla","🫓",8,"beans tortillas cheese","salsa peppers corn sourcream",["Mash some drained beans onto half of a tortilla and add cheese.","Fold it and cook in a dry pan 2 to 3 minutes a side, until crisp and hot inside."]),
+  R("Egg tacos","🌮",8,"eggs tortillas","cheese salsa hot beans avocado potatoes",["Scramble the eggs until set.","Warm the tortillas in the same pan or microwave.","Fill and top with salsa and cheese."]),
+  R("Garlic butter noodles","🍜",10,"ramen|pasta butter garlic|gpowder","eggs parm soy hot peas spinach",["Boil the noodles and drain. Frozen peas can go in for the last minute.","Stir in butter, garlic and a little of the seasoning packet or salt.","Top with a fully cooked egg to make it a meal."]),
+  R("Cabbage and egg stir fry","🥬",10,"cabbage eggs soy oil","carrots ramen gonion hot ham",["Cook a few handfuls of shredded cabbage in hot oil for 5 minutes. A bag of slaw mix skips the chopping.","Push it aside and scramble 2 eggs in the same pan until set.","Mix with soy sauce."]),
+  R("Bean salad","🥗",8,"beans cucumber|tomatoes|peppers|corn|onion lemon|mustard|salsa","oil cheese tuna cilantro",["Rinse the beans.","Chop the veggies and mix it all with oil, salt and lemon or mustard.","No cooking, and it's still good tomorrow."]),
+  // Step-ups from everyday food: tuna sandwich, instant ramen, ham and cheese, breakfast burritos
+  R("Crispy tuna patties","🐟",20,"tuna eggs bread|oats|flour oil","onion mayo lemon mustard gonion lettuce",["Drain 2 cans of tuna really well.","Mix with 1 egg, a handful of torn-up bread or oats, salt, pepper and chopped onion if you have it.","Shape into 4 patties, pressing firmly so they hold together.","Fry in oil on medium 3 to 4 minutes a side, until browned and 160°F inside. Leave them alone until it's time to flip."]),
+  R("Ramen stir fry","🍜",20,"ramen eggs|chicken|gbeef|gturkey|pork|shrimp|steak carrots|cabbage|peppers|broccoli|peas|mushrooms soy oil","garlic gonion honey hot",["Boil the noodles 1 minute less than the packet says, then drain. Save the seasoning.","Cook the egg or meat in a hot oiled pan until done (165°F chicken or turkey, 160°F ground beef or egg, 145°F the rest). Take it out.","Cook the chopped veggies on high for 3 to 4 minutes.","Add the noodles, 2 spoons of soy sauce and half the packet. Toss for a minute, then put the meat back in."]),
+  R("Ham and cheese breakfast bake","🥧",55,"ham bread eggs milk cheese","mustard onion spinach peppers mushrooms butter",["Heat the oven to 350°F and grease a baking dish.","Tear up 6 slices of bread and mix with the chopped ham and cheese in the dish.","Beat 6 eggs with 2 cups of milk, salt and pepper. Pour it over and press the bread down to soak.","Bake 40 to 45 minutes, until puffed, golden and 160°F in the middle."]),
+  R("Sausage and egg hash bake","🍳",50,"sausage potatoes eggs","cheese onion peppers hot spinach",["Heat the oven to 400°F.","Dice the potatoes small, toss with oil and salt, and roast 25 minutes.","Meanwhile brown the sausage in a pan until cooked through (160°F, or 165°F if it's chicken or turkey).","Mix the sausage into the potatoes, crack 4 eggs on top and bake about 10 more minutes, until the whites and yolks are firm."]),
   R("Chicken stir fry","🥘",25,"chicken peppers|broccoli|carrots|zucchini|cabbage|greenbeans|mushrooms rice|crice|ramen soy oil","garlic onion honey gonion",["Start the rice or noodles.","Cut the chicken into bite-size pieces. Cook in a hot oiled pan 6 to 8 minutes, until 165°F inside.","Take the chicken out. Cook the chopped veggies 4 to 5 minutes, until they soften but still have some bite.","Put the chicken back with 3 tablespoons of soy sauce and a spoon of honey if you have it. Stir 1 minute and serve."]),
   R("Sheet pan chicken and veggies","🍗",35,"chicken potatoes|broccoli|carrots|peppers|zucchini|greenbeans oil salt","gpowder onion italian lemon",["Heat the oven to 425°F.","Cut the chicken and veggies into even chunks. Cut potatoes and carrots smaller, since they take longer.","Toss everything with oil, salt, pepper and any seasoning. Spread out on one pan.","Bake 25 to 30 minutes, until the chicken is 165°F inside."]),
   R("Chicken quesadillas","🫓",20,"chicken|rotisserie tortillas cheese","peppers onion salsa sourcream chili",["If the chicken is raw, slice it thin and cook in an oiled pan until 165°F inside.","Put cheese and chicken on half of a tortilla and fold it over.","Cook in a dry pan on medium, 2 to 3 minutes a side, until crisp and melted."]),
@@ -144,8 +164,14 @@ const FREEZE = { chicken: 9, rotisserie: 4, gbeef: 4, gturkey: 4, steak: 6, pork
 const NOFREEZE = ["lettuce", "cucumber", "sourcream", "eggs", "potatoes", "celery", "mayo", "cabbage", "hummus"];
 
 // ===== MEAL PREP ===== recipes worth making double. true = the portions also freeze well
-const PREP = { "chili": true, "chicken-and-rice-soup": true, "black-bean-soup": true, "spaghetti-with-meat-sauce": true, "bbq-chicken-sandwiches": true, "bean-and-cheese-burritos": true, "breakfast-burritos": true, "stuffed-pepper-skillet": true, "beef-and-rice-bowl": true, "banana-oat-pancakes": true, "sausage-and-peppers": true, "tacos": true, "sheet-pan-chicken-and-veggies": false, "frittata": false, "chicken-stir-fry": false, "smoked-sausage-skillet": false };
+const PREP = { "batch-of-shredded-chicken": true, "batch-of-taco-meat": true, "batch-of-rice": true, "chili": true, "chicken-and-rice-soup": true, "black-bean-soup": true, "spaghetti-with-meat-sauce": true, "bbq-chicken-sandwiches": true, "bean-and-cheese-burritos": true, "breakfast-burritos": true, "sausage-and-egg-hash-bake": false, "ham-and-cheese-breakfast-bake": true, "crispy-tuna-patties": true, "stuffed-pepper-skillet": true, "beef-and-rice-bowl": true, "banana-oat-pancakes": true, "sausage-and-peppers": true, "tacos": true, "sheet-pan-chicken-and-veggies": false, "frittata": false, "chicken-stir-fry": false, "smoked-sausage-skillet": false };
 const PREPTIP = { "tacos": "Freeze just the cooked meat. Add the fresh stuff later.", "bbq-chicken-sandwiches": "Freeze just the chicken, not the bread.", "chicken-and-rice-soup": "The rice soaks up broth, so add a splash when you reheat.", "breakfast-burritos": "Leave out the salsa, wrap each one and freeze. Then grab one at a time.", "bean-and-cheese-burritos": "Leave out the salsa, wrap each one and freeze. Then grab one at a time.", "spaghetti-with-meat-sauce": "Freeze the sauce alone and boil fresh pasta." };
+
+// ===== EFFORT ===== minutes you're actually doing something. The rest is oven, pot or microwave time.
+const WORK = { "batch-of-shredded-chicken": 10, "batch-of-taco-meat": 15, "batch-of-rice": 5, "chicken-stir-fry": 25, "sheet-pan-chicken-and-veggies": 10, "chicken-and-rice-soup": 15, "chili": 15, "spaghetti-with-meat-sauce": 15, "stuffed-pepper-skillet": 15, "steak-and-potatoes": 20, "smoked-sausage-skillet": 15, "baked-fish": 5, "frittata": 12, "black-bean-soup": 10, "loaded-baked-potatoes": 5, "ham-and-cheese-breakfast-bake": 10, "sausage-and-egg-hash-bake": 20, "nachos": 7, "tuna-pasta": 10, "sausage-and-peppers": 15, "beef-and-rice-bowl": 15 };
+const work = r => WORK[r.id] || r.mins;
+// What a finished batch becomes, so quick recipes can use it
+const MAKES = { "batch-of-shredded-chicken": ["rotisserie", "Shredded chicken"], "batch-of-rice": ["crice", "Cooked rice"], "batch-of-taco-meat": ["leftovers", "Taco meat"] };
 
 // ===== FOODS THAT LAST ===== good to always have around
 const LASTS = ["eggs", "carrots", "cabbage", "potatoes", "onion", "apples", "cheese", "peas", "rice", "pasta", "beans", "tuna", "ctomato", "oats"];
@@ -258,7 +284,7 @@ function matchRecipes(items, basics, today, only = null) {
     const extras = r.extra.filter(x => h[x]), real = [...use, ...extras].filter(x => FOODS[x][2] !== "b");
     if (!real.length) continue;
     const fresh = real.reduce((s, x) => s + urgency(h[x].days), 0), hard = miss.filter(m => !m.swap.length).length;
-    out.push({ r, use, extras, miss, score: fresh * 1.2 + real.length - hard * 7 - (miss.length - hard) * 3 - r.mins / 60 + (only && use.includes(only) ? 4 : 0) });
+    out.push({ r, use, extras, miss, score: fresh * 1.2 + real.length - hard * 7 - (miss.length - hard) * 3 - work(r) / 6 + (only && use.includes(only) ? 4 : 0) });
   }
   return out.sort((a, b) => b.score - a.score);
 }
@@ -269,4 +295,4 @@ function bestBuys(items, basics, today, n = 3) {
   return Object.entries(count).sort((a, b) => b[1].length - a[1].length).slice(0, n).map(([id, names]) => ({ id, names }));
 }
 
-if (typeof module !== "undefined") module.exports = { FOODS, RECIPES, SWAPS, DEFAULT_BASICS, ALIAS, parseFoods, parseReceipt, makeItem, guessDays, thaw, freezerLeft, FREEZE, NOFREEZE, PREP, PREPTIP, LASTS, daysLeft, state, matchRecipes, bestBuys, dayStr, dayNum };
+if (typeof module !== "undefined") module.exports = { FOODS, RECIPES, SWAPS, DEFAULT_BASICS, ALIAS, parseFoods, parseReceipt, makeItem, guessDays, thaw, freezerLeft, FREEZE, NOFREEZE, PREP, PREPTIP, LASTS, work, MAKES, daysLeft, state, matchRecipes, bestBuys, dayStr, dayNum };
