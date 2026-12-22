@@ -25,7 +25,8 @@ const FOODS = {
   eggs: ["Eggs","🥚","f",28,0,"egg|eggs|carton of eggs|dozen eggs|egg whites|liquid eggs","Any grocery or corner store"],
   milk: ["Milk","🥛","f",7,0,"milk|oat milk|almond milk|soy milk|gallon of milk","Any grocery or corner store"],
   butter: ["Butter","🧈","f",60,0,"butter|margarine","Any grocery or corner store"],
-  cheese: ["Shredded cheese","🧀","f",14,0,"cheese|shredded cheese|cheddar|mozzarella|mexican cheese|cheddar cheese|mozzarella cheese|sliced cheese|american cheese|cheese slices|provolone|swiss|swiss cheese|string cheese|feta|feta cheese|pepper jack|monterey jack|colby jack|gouda|goat cheese|cotija|parmesan blend","Dairy aisle, and it freezes fine"],
+  cheese: ["Cheese","🧀","f",14,0,"cheese|shredded cheese|cheddar|mozzarella|mexican cheese|cheddar cheese|mozzarella cheese|string cheese|feta|feta cheese|pepper jack|monterey jack|colby jack|gouda|goat cheese|cotija|parmesan blend","Dairy aisle, and it freezes fine"],
+  slices: ["Sliced cheese","🧀","f",21,0,"sliced cheese|cheese slices|cheese singles|singles|singles cheese|kraft singles|kraft singles cheese|kraft cheese singles|kraft slices|kraft cheese|kraft american cheese|american cheese|american cheese slices|american slices|american singles|velveeta|velveeta slices|provolone|provolone cheese|swiss|swiss cheese","Deli or dairy aisle"],
   parm: ["Parmesan","🧀","f",45,0,"parmesan|parmesan cheese|parm","Pasta aisle or dairy"],
   crcheese: ["Cream cheese","🧀","f",14,0,"cream cheese","Dairy aisle"],
   sourcream: ["Sour cream","🥣","f",14,0,"sour cream","Dairy aisle"],
@@ -91,7 +92,7 @@ const FOODS = {
   fruit: ["Fruit","🍇","f",6,0,"fruit|oranges|orange|grapes|pineapple|mango|mangos|mangoes|peaches|peach|pears|pear|watermelon|melon|cantaloupe|kiwi|kiwis|cherries|plums|tangerines|mandarins|clementines|grapefruit|pomegranate","Produce"],
   pickled: ["Pickles or olives","🥒","f",60,0,"pickles|pickle|olives|relish|sauerkraut|kimchi|capers|banana peppers|pickled jalapenos","Condiment aisle"],
   dressing: ["Salad dressing","🥗","f",60,0,"ranch|ranch dressing|salad dressing|dressing|italian dressing|caesar dressing|blue cheese dressing|vinaigrette|thousand island","Salad dressing aisle"],
-  sauce: ["Sauce","🥫","f",30,0,"teriyaki sauce|teriyaki|enchilada sauce|worcestershire|worcestershire sauce|steak sauce|sweet-sour sauce|sweet chili sauce|hoisin|hoisin sauce|oyster sauce|fish sauce|stir fry sauce|curry sauce|curry paste|cranberry sauce|tartar sauce|gravy|sauce|vinegar|apple cider vinegar|balsamic vinegar","Condiment aisle"],
+  sauce: ["Sauce","🥫","f",30,0,"teriyaki sauce|enchilada sauce|worcestershire|worcestershire sauce|steak sauce|sweet-sour sauce|sweet chili sauce|hoisin|hoisin sauce|oyster sauce|fish sauce|stir fry sauce|curry sauce|curry paste|cranberry sauce|tartar sauce|gravy|sauce|vinegar|apple cider vinegar|balsamic vinegar","Condiment aisle"],
   dip: ["Dip","🥣","f",7,0,"queso|guacamole|guac|tzatziki|dip|french onion dip|spinach dip|bean dip","Deli or chip aisle"],
   jam: ["Jam or spread","🍓","f",90,0,"jam|jelly|preserves|nutella|marmalade|grape jelly|strawberry jam","Bread aisle"],
   nuts: ["Nuts","🥜","p",0,0,"nuts|almonds|walnuts|peanuts|cashews|pecans|mixed nuts|trail mix|sunflower seeds","Snack or baking aisle"],
@@ -227,14 +228,15 @@ function setSome(it, some, today) {
 function relearn(items, learn = {}) {
   let n = 0;
   for (const it of items) if (!it.food) {
+    if (it.other) continue;
     const hits = parseFoods(it.name).filter(p => p.food), food = learn[it.name.toLowerCase()] || (hits.length === 1 && FOODS[hits[0].food][2] !== "b" ? hits[0].food : null);
     if (food) { become(it, food); n++; }
   }
   return n;
 }
 function become(it, food) {
-  const f = FOODS[food]; Object.assign(it, { food, icon: f[1], strict: f[4], unsure: false });
-  if (it.place !== "z") { it.place = f[2]; if (it.mode === "guess") it.days = f[3]; }
+  it.other = false; const f = FOODS[food], shelved = it.place !== "z" || (FOODS[it.food] || [])[2] === "z"; Object.assign(it, { food, icon: f[1], strict: f[4], unsure: false });
+  if (shelved) { it.opened = false; it.place = f[2]; if (it.mode === "guess") it.days = f[3]; }
 }
 
 // ===== FREEZER ===== months until quality drops. Frozen food stays safe, it just gets worse.
@@ -255,7 +257,7 @@ const MAKES = { "batch-of-shredded-chicken": ["rotisserie", "Shredded chicken"],
 // ===== COST PER MEAL ===== food: [typical price of one pack, how many one-person meals it covers]
 // Chicken, ground beef, steak, eggs, milk, bacon, cheese, bread, rice, pasta, potatoes and tomatoes start from the
 // November 2026 US average prices (Bureau of Labor Statistics). The rest are rough guesses. Your own prices replace these.
-const PRICE = { alfredo: [2.75, 4], pesto: [3.5, 5], ravioli: [4.5, 3], mac: [1.25, 2], csoup: [1.75, 1], lentils: [1.8, 8], quinoa: [4, 8], fries: [3.5, 6], meatballs: [6, 6], nuggets: [6, 5], pizza: [5, 3], cauliflower: [3, 4], asparagus: [3, 3], jalapeno: [0.7, 6], cottage: [3, 5], chicken: [6, 5], rotisserie: [7, 5], gbeef: [6.75, 4], gturkey: [5.5, 4], steak: [13, 2], pork: [5, 2], sausage: [5, 5], smoked: [5, 5], bacon: [4.8, 6], ham: [5, 5], fish: [8, 3], shrimp: [8, 4], meat: [10, 4], tofu: [2.5, 3], eggs: [2.3, 6], milk: [4.2, 16], butter: [4.2, 32], cheese: [2.9, 8], parm: [4.5, 15], crcheese: [2.5, 8], sourcream: [2, 8], yogurt: [4, 6], cream: [3, 6], peppers: [4, 6], broccoli: [2, 3], spinach: [2.5, 4], lettuce: [3, 4], carrots: [1.3, 8], celery: [2, 8], mushrooms: [2.5, 3], zucchini: [1.5, 3], cabbage: [2.5, 8], greenbeans: [2.5, 4], cucumber: [0.9, 3], gonion: [1, 6], cilantro: [1, 6], tomatoes: [2.5, 4], avocado: [1.2, 2], banana: [1.6, 6], apples: [4, 8], berries: [3, 3], lemon: [0.6, 4], onion: [3, 9], potatoes: [4.8, 10], garlic: [0.7, 10], bread: [2.35, 10], tortillas: [3, 5], salsa: [3, 8], hummus: [4, 6], crice: [1.1, 5], rice: [2.25, 10], pasta: [1.4, 5], ramen: [0.4, 1], psauce: [2.5, 5], ctomato: [1.2, 3], beans: [1.1, 2], corn: [1, 3], peas: [1.5, 5], tuna: [1.1, 1], broth: [2, 3], oats: [3, 15], pbutter: [2.5, 14], chips: [3.5, 7], gnocchi: [2.5, 3] };
+const PRICE = { alfredo: [2.75, 4], pesto: [3.5, 5], ravioli: [4.5, 3], mac: [1.25, 2], csoup: [1.75, 1], lentils: [1.8, 8], quinoa: [4, 8], fries: [3.5, 6], meatballs: [6, 6], nuggets: [6, 5], pizza: [5, 3], cauliflower: [3, 4], asparagus: [3, 3], jalapeno: [0.7, 6], cottage: [3, 5], chicken: [6, 5], rotisserie: [7, 5], gbeef: [6.75, 4], gturkey: [5.5, 4], steak: [13, 2], pork: [5, 2], sausage: [5, 5], smoked: [5, 5], bacon: [4.8, 6], ham: [5, 5], fish: [8, 3], shrimp: [8, 4], meat: [10, 4], tofu: [2.5, 3], eggs: [2.3, 6], milk: [4.2, 16], butter: [4.2, 32], cheese: [2.9, 8], slices: [3.5, 12], parm: [4.5, 15], crcheese: [2.5, 8], sourcream: [2, 8], yogurt: [4, 6], cream: [3, 6], peppers: [4, 6], broccoli: [2, 3], spinach: [2.5, 4], lettuce: [3, 4], carrots: [1.3, 8], celery: [2, 8], mushrooms: [2.5, 3], zucchini: [1.5, 3], cabbage: [2.5, 8], greenbeans: [2.5, 4], cucumber: [0.9, 3], gonion: [1, 6], cilantro: [1, 6], tomatoes: [2.5, 4], avocado: [1.2, 2], banana: [1.6, 6], apples: [4, 8], berries: [3, 3], lemon: [0.6, 4], onion: [3, 9], potatoes: [4.8, 10], garlic: [0.7, 10], bread: [2.35, 10], tortillas: [3, 5], salsa: [3, 8], hummus: [4, 6], crice: [1.1, 5], rice: [2.25, 10], pasta: [1.4, 5], ramen: [0.4, 1], psauce: [2.5, 5], ctomato: [1.2, 3], beans: [1.1, 2], corn: [1, 3], peas: [1.5, 5], tuna: [1.1, 1], broth: [2, 3], oats: [3, 15], pbutter: [2.5, 14], chips: [3.5, 7], gnocchi: [2.5, 3] };
 // What one serving of a recipe costs. mine = { food: { p: price paid, n: meals it covers } }, items = what's in the fridge
 // known = share of that cost that comes from your own prices
 function mealCost(m, mine = {}, items = []) {
@@ -272,6 +274,9 @@ function mealCost(m, mine = {}, items = []) {
 // ===== FOODS THAT LAST ===== good to always have around
 const LASTS = ["eggs", "carrots", "cabbage", "potatoes", "onion", "apples", "cheese", "peas", "rice", "pasta", "beans", "tuna", "ctomato", "oats"];
 
+// Sliced cheese works anywhere cheese does
+for (const q of RECIPES) { for (const g of q.need) if (g.includes("cheese") && !g.includes("slices")) g.push("slices"); if (q.extra.includes("cheese")) q.extra.push("slices"); }
+
 // ===== DATES ===== (stored as "YYYY-MM-DD" in local time)
 function dayStr(d = new Date()) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
 function dayNum(s) { const [y, m, d] = s.split("-").map(Number); return Math.round(Date.UTC(y, m - 1, d) / 864e5); }
@@ -279,7 +284,7 @@ function dayNum(s) { const [y, m, d] = s.split("-").map(Number); return Math.rou
 // ===== UNDERSTAND "bought chicken, two peppers and some rice" =====
 const ALIAS = {}; let LONGEST = 1;
 for (const id in FOODS) for (const a of FOODS[id][5].split("|")) { ALIAS[a] = id; LONGEST = Math.max(LONGEST, a.split(" ").length); }
-const FILLER = new Set("i we just bought got get grabbed picked up have had a an the some of few couple bag bags pack packs package box boxes can cans jar jars bottle bunch head heads pound pounds lb lbs oz dozen half gallon carton container loaf also then plus more fresh organic large small big medium one two three four five six seven eight nine ten twelve and with today yesterday from store my our um uh like".split(" "));
+const FILLER = new Set("i we just bought got get grabbed picked up have had a an the some of few couple bag bags pack packs package box boxes can cans jar jars bottle bunch head heads pound pounds lb lbs oz dozen half gallon carton container loaf also then plus more fresh organic large small big medium one two three four five six seven eight nine ten twelve and then with today yesterday from store my our um uh like".split(" "));
 // These words change what the food before them is ("apple juice" isn't apples)
 const TWIST = new Set("juice soda chips cookies cookie cake pie soup crackers cereal candy jerky nuggets dip dressing bars bar muffins fries tots pizza salad sandwich sandwiches".split(" "));
 
@@ -287,9 +292,9 @@ const TWIST = new Set("juice soda chips cookies cookie cake pie soup crackers ce
 function ownName(food, phrase) {
   if (food === "mac" || FOODS[food][2] === "b" || phrase === "meat") return undefined;
   const stem = w => w.replace(/(oes|es|s)$/, ""), ours = FOODS[food][0].toLowerCase().split(/[^a-z]+/).map(stem);
-  return phrase.split(" ").some(w => w.length > 2 && ours.includes(stem(w))) && !["snack", "fruit", "sauce", "dressing", "csoup", "ravioli", "asparagus"].includes(food) ? undefined : phrase === FOODS[food][0].toLowerCase() ? undefined : cap(phrase);
+  return phrase.split(" ").some(w => w.length > 2 && ours.includes(stem(w))) && !["snack", "fruit", "sauce", "dressing", "csoup", "ravioli", "asparagus", "cheese", "slices"].includes(food) ? undefined : phrase === FOODS[food][0].toLowerCase() ? undefined : cap(phrase);
 }
-function parseFoods(text) {
+function parseFoods(text, plain = false) {
   const out = [];
   const add = o => { if (!out.some(x => x.food === o.food && x.name === o.name && !!x.frozen === !!o.frozen)) out.push(o); };
   const clean = text.toLowerCase().replace(/salt (and|&) pepper/g, "black pepper").replace(/half (and|&) half/g, "cream").replace(/\b(mac|macaroni) ?(and|&|n|'n'?) ?cheese\b/g, "macncheese").replace(/sweet (and|&) sour( sauce)?/g, "sweet-sour sauce").replace(/jalape\u00f1o/g, "jalapeno");
@@ -304,11 +309,11 @@ function parseFoods(text) {
         const phrase = w.slice(i, i + n).join(" ");
         i += n;
         if (TWIST.has(w[i])) { risky = !!FOODS[hit][4] || w[i] === "salad"; spare.push(phrase, w[i++]); flush(); left = false; continue; }
-        if (spare.length) { // "teriyaki chicken": the unknown words just describe it
-          spare = [];
-        }
+        // "kraft singles" or "teriyaki chicken": keep the words you used as the name
+        const own = !plain && spare.length && spare.length <= 3 && FOODS[hit][2] !== "b" ? cap([...spare, phrase].join(" ")) : null;
+        spare = [];
         if (left && hit !== "crice" && hit !== "leftovers") add({ food: hit === "rice" ? "crice" : "leftovers", name: hit === "rice" ? undefined : "Leftover " + phrase, frozen });
-        else add({ food: hit, name: ownName(hit, phrase), frozen: frozen && FOODS[hit][2] !== "z" && FOODS[hit][2] !== "p" });
+        else add({ food: hit, name: own || ownName(hit, phrase), frozen: frozen && FOODS[hit][2] !== "z" && FOODS[hit][2] !== "p" });
         frozen = left = false; continue;
       }
       if (w[i] === "frozen") frozen = true;
@@ -355,7 +360,7 @@ function parseReceipt(text) {
     const paid = line.match(/(\d{1,3})[.,]\s?(\d{2})\s*[a-z*]{0,2}\s*$/);
     if (NOTFOOD.test(line)) continue;
     const words = line.replace(/[^a-z\s]/g, " ").split(/\s+/).filter(w => w.length > 1).map(w => Object.hasOwn(SHORT, w) ? SHORT[w] : w).join(" ");
-    for (const p of parseFoods(words)) if ((p.food || p.risky) && !out.some(x => x.food === p.food && x.name === p.name)) out.push(paid ? { ...p, paid: +(paid[1] + "." + paid[2]) } : p);
+    for (const p of parseFoods(words, true)) if ((p.food || p.risky) && !out.some(x => x.food === p.food && x.name === p.name)) out.push(paid ? { ...p, paid: +(paid[1] + "." + paid[2]) } : p);
   }
   return out;
 }
@@ -365,7 +370,7 @@ function parseReceipt(text) {
 function guessDays(food, risky) { return food && FOODS[food] ? FOODS[food][3] : risky ? 3 : 7; }
 function makeItem(p, today, uid) {
   const f = p.food && FOODS[p.food];
-  return { id: uid, food: p.food || null, name: p.name || (f ? f[0] : "Food"), icon: f ? f[1] : "🛒", on: today, mode: p.mode || "guess", days: p.mode === "days" ? p.days : guessDays(p.food, p.risky), until: p.mode === "date" ? p.until : null, place: p.frozen ? "z" : f ? f[2] : "f", strict: f ? f[4] : p.risky ? 1 : 0, unsure: !f };
+  return { id: uid, food: p.food || null, name: p.name || (f ? f[0] : "Food"), icon: f ? f[1] : "🛒", on: today, mode: p.mode || "guess", days: p.mode === "days" ? p.days : guessDays(p.food, p.risky), until: p.mode === "date" ? p.until : null, place: p.frozen ? "z" : f ? f[2] : "f", strict: f ? f[4] : p.risky ? 1 : 0, other: !!p.other, unsure: !f && !p.other };
 }
 // Days left: null means no countdown. 0 = last day. Negative = past it.
 function daysLeft(it, today) {
