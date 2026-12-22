@@ -173,6 +173,23 @@ const work = r => WORK[r.id] || r.mins;
 // What a finished batch becomes, so quick recipes can use it
 const MAKES = { "batch-of-shredded-chicken": ["rotisserie", "Shredded chicken"], "batch-of-rice": ["crice", "Cooked rice"], "batch-of-taco-meat": ["leftovers", "Taco meat"] };
 
+// ===== COST PER MEAL ===== food: [typical price of one pack, how many one-person meals it covers]
+// Chicken, ground beef, steak, eggs, milk, bacon, cheese, bread, rice, pasta, potatoes and tomatoes start from the
+// November 2026 US average prices (Bureau of Labor Statistics). The rest are rough guesses. Your own prices replace these.
+const PRICE = { chicken: [6, 5], rotisserie: [7, 5], gbeef: [6.75, 4], gturkey: [5.5, 4], steak: [13, 2], pork: [5, 2], sausage: [5, 5], smoked: [5, 5], bacon: [4.8, 6], ham: [5, 5], fish: [8, 3], shrimp: [8, 4], meat: [10, 4], tofu: [2.5, 3], eggs: [2.3, 6], milk: [4.2, 16], butter: [4.2, 32], cheese: [2.9, 8], parm: [4.5, 15], crcheese: [2.5, 8], sourcream: [2, 8], yogurt: [4, 6], cream: [3, 6], peppers: [4, 6], broccoli: [2, 3], spinach: [2.5, 4], lettuce: [3, 4], carrots: [1.3, 8], celery: [2, 8], mushrooms: [2.5, 3], zucchini: [1.5, 3], cabbage: [2.5, 8], greenbeans: [2.5, 4], cucumber: [0.9, 3], gonion: [1, 6], cilantro: [1, 6], tomatoes: [2.5, 4], avocado: [1.2, 2], banana: [1.6, 6], apples: [4, 8], berries: [3, 3], lemon: [0.6, 4], onion: [3, 9], potatoes: [4.8, 10], garlic: [0.7, 10], bread: [2.35, 10], tortillas: [3, 5], salsa: [3, 8], hummus: [4, 6], crice: [1.1, 5], rice: [2.25, 10], pasta: [1.4, 5], ramen: [0.4, 1], psauce: [2.5, 5], ctomato: [1.2, 3], beans: [1.1, 2], corn: [1, 3], peas: [1.5, 5], tuna: [1.1, 1], broth: [2, 3], oats: [3, 15], pbutter: [2.5, 14], chips: [3.5, 7], gnocchi: [2.5, 3] };
+// What one serving of a recipe costs. mine = { food: { p: price paid, n: meals it covers } }, items = what's in the fridge
+// known = share of that cost that comes from your own prices
+function mealCost(m, mine = {}, items = []) {
+  let total = 0, known = 0;
+  for (const f of [...m.use, ...m.miss.map(x => x.swap[0] || x.id)]) {
+    if (FOODS[f][2] === "b") continue;
+    const made = items.find(i => i.food === f && i.unit !== undefined), my = mine[f], d = PRICE[f] || [0, 1];
+    const c = made ? made.unit : my ? my.p / my.n : d[0] / d[1];
+    total += c; if (my || (made && made.sure)) known += c;
+  }
+  return { cost: total, sure: total > 0 && known / total > 0.7 };
+}
+
 // ===== FOODS THAT LAST ===== good to always have around
 const LASTS = ["eggs", "carrots", "cabbage", "potatoes", "onion", "apples", "cheese", "peas", "rice", "pasta", "beans", "tuna", "ctomato", "oats"];
 
@@ -250,9 +267,10 @@ const NOTFOOD = /\b(total|subtotal|tax|balance|cash|change|visa|mastercard|debit
 function parseReceipt(text) {
   const out = [];
   for (const line of text.toLowerCase().split(/\n+/)) {
+    const paid = line.match(/(\d{1,3})[.,]\s?(\d{2})\s*[a-z*]{0,2}\s*$/);
     if (NOTFOOD.test(line)) continue;
     const words = line.replace(/[^a-z\s]/g, " ").split(/\s+/).filter(w => w.length > 1).map(w => Object.hasOwn(SHORT, w) ? SHORT[w] : w).join(" ");
-    for (const p of parseFoods(words)) if ((p.food || p.risky) && !out.some(x => x.food === p.food && x.name === p.name)) out.push(p);
+    for (const p of parseFoods(words)) if ((p.food || p.risky) && !out.some(x => x.food === p.food && x.name === p.name)) out.push(paid ? { ...p, paid: +(paid[1] + "." + paid[2]) } : p);
   }
   return out;
 }
@@ -324,4 +342,4 @@ function bestBuys(items, basics, today, n = 3, skip = {}) {
   return Object.entries(count).sort((a, b) => b[1].length - a[1].length).slice(0, n).map(([id, names]) => ({ id, names }));
 }
 
-if (typeof module !== "undefined") module.exports = { FOODS, RECIPES, SWAPS, DEFAULT_BASICS, ALIAS, parseFoods, parseUpdate, parseDislike, parseReceipt, makeItem, guessDays, thaw, freezerLeft, FREEZE, NOFREEZE, PREP, PREPTIP, LASTS, work, MAKES, daysLeft, state, matchRecipes, bestBuys, dayStr, dayNum };
+if (typeof module !== "undefined") module.exports = { FOODS, RECIPES, SWAPS, DEFAULT_BASICS, ALIAS, parseFoods, parseUpdate, parseDislike, parseReceipt, makeItem, guessDays, thaw, freezerLeft, FREEZE, NOFREEZE, PREP, PREPTIP, LASTS, PRICE, mealCost, work, MAKES, daysLeft, state, matchRecipes, bestBuys, dayStr, dayNum };
