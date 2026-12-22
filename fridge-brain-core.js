@@ -7,30 +7,30 @@
 // Meat, fish and leftover times follow the FoodSafety.gov cold storage chart. The rest are rough guides.
 const FOODS = {
   chicken: ["Chicken","🍗","f",2,1,"chicken|chicken breast|chicken breasts|chicken thigh|chicken thighs|chicken tenders|chicken legs|drumsticks|chicken wings","Meat aisle, or a frozen bag that keeps for months"],
-  rotisserie: ["Cooked chicken","🍗","f",3,1,"rotisserie chicken|cooked chicken|shredded chicken|grilled chicken","Rotisserie chicken by the deli"],
+  rotisserie: ["Cooked chicken","🍗","f",3,1,"rotisserie chicken|cooked chicken|shredded chicken|grilled chicken|pulled chicken|leftover chicken","Rotisserie chicken by the deli"],
   gbeef: ["Ground beef","🥩","f",2,1,"ground beef|hamburger|hamburger meat|beef mince|ground meat","Meat aisle, and it freezes well"],
   gturkey: ["Ground turkey","🦃","f",2,1,"ground turkey|ground chicken|ground pork|turkey mince","Meat aisle, next to ground beef"],
   steak: ["Steak","🥩","f",4,1,"steak|steaks|beef|stir fry beef|roast beef cut|chuck roast","Meat aisle"],
-  pork: ["Pork chops","🥓","f",4,1,"pork|pork chop|pork chops|pork loin|pork tenderloin","Meat aisle, often cheaper than beef"],
+  pork: ["Pork chops","🥓","f",4,1,"pork|pork chop|pork chops|pork loin|pork tenderloin|ribs|pork ribs|pork shoulder|pork roast","Meat aisle, often cheaper than beef"],
   sausage: ["Raw sausage","🌭","f",2,1,"sausage|sausages|breakfast sausage|sausage patties|sausage links|italian sausage|raw sausage|chorizo|bratwurst|brats","Meat aisle"],
-  smoked: ["Smoked sausage","🌭","f",7,1,"smoked sausage|kielbasa|cooked sausage|andouille|hot dogs|hot dog|hotdogs","Near the hot dogs, already cooked"],
+  smoked: ["Smoked sausage","🌭","f",7,1,"smoked sausage|kielbasa|cooked sausage|andouille|hot dogs|hot dog|hotdogs|hot links|cocktail sausages|little smokies","Near the hot dogs, already cooked"],
   bacon: ["Bacon","🥓","f",7,1,"bacon|turkey bacon","Near the hot dogs"],
-  ham: ["Deli meat","🥪","f",5,1,"ham|deli meat|lunch meat|turkey|sliced turkey|salami|pepperoni|deli turkey|deli ham","Deli section"],
-  fish: ["Fish","🐟","f",2,1,"fish|salmon|tilapia|cod|fish fillets","Frozen fillets are the easy option"],
+  ham: ["Deli meat","🥪","f",5,1,"ham|deli meat|lunch meat|turkey|sliced turkey|salami|pepperoni|deli turkey|deli ham|pastrami|bologna|prosciutto|spam|sliced ham|roast beef|corned beef","Deli section"],
+  fish: ["Fish","🐟","f",2,1,"fish|salmon|tilapia|cod|fish fillets|trout|catfish|halibut|mahi|swai|frozen fish","Frozen fillets are the easy option"],
   shrimp: ["Shrimp","🍤","f",2,1,"shrimp|prawns","Freezer aisle, thaws fast in cold water"],
-  leftovers: ["Leftovers","🍱","f",3,1,"leftovers|leftover food|takeout",""],
+  leftovers: ["Leftovers","🍱","f",3,1,"leftovers|leftover food|takeout|pulled pork",""],
   crice: ["Cooked rice","🍚","f",3,1,"cooked rice|leftover rice|day old rice","Cook a pot, or grab a microwave pouch"],
   meat: ["Other meat or seafood","🥩","f",2,1,"meat|lamb|veal|duck|crab|lobster|scallops|clams|mussels|liver|beef stew meat|stew meat","Meat aisle"],
   tofu: ["Tofu","⬜","f",5,1,"tofu","Produce section"],
-  eggs: ["Eggs","🥚","f",28,0,"egg|eggs|carton of eggs|dozen eggs","Any grocery or corner store"],
+  eggs: ["Eggs","🥚","f",28,0,"egg|eggs|carton of eggs|dozen eggs|egg whites|liquid eggs","Any grocery or corner store"],
   milk: ["Milk","🥛","f",7,0,"milk|oat milk|almond milk|soy milk|gallon of milk","Any grocery or corner store"],
   butter: ["Butter","🧈","f",60,0,"butter|margarine","Any grocery or corner store"],
-  cheese: ["Shredded cheese","🧀","f",14,0,"cheese|shredded cheese|cheddar|mozzarella|mexican cheese|cheddar cheese|mozzarella cheese|sliced cheese|american cheese|cheese slices","Dairy aisle, and it freezes fine"],
+  cheese: ["Shredded cheese","🧀","f",14,0,"cheese|shredded cheese|cheddar|mozzarella|mexican cheese|cheddar cheese|mozzarella cheese|sliced cheese|american cheese|cheese slices|provolone|swiss|swiss cheese|string cheese|feta|feta cheese|pepper jack|monterey jack|colby jack|gouda|goat cheese|cotija|parmesan blend","Dairy aisle, and it freezes fine"],
   parm: ["Parmesan","🧀","f",45,0,"parmesan|parmesan cheese|parm","Pasta aisle or dairy"],
   crcheese: ["Cream cheese","🧀","f",14,0,"cream cheese","Dairy aisle"],
   sourcream: ["Sour cream","🥣","f",14,0,"sour cream","Dairy aisle"],
   yogurt: ["Yogurt","🥣","f",10,0,"yogurt|greek yogurt|yogurts","Dairy aisle"],
-  cream: ["Heavy cream","🥛","f",7,0,"cream|heavy cream|half and half|whipping cream","Dairy aisle"],
+  cream: ["Heavy cream","🥛","f",7,0,"cream|heavy cream|half and half|whipping cream|whipped cream|coffee creamer|creamer","Dairy aisle"],
   peppers: ["Bell peppers","🫑","f",8,0,"pepper|peppers|bell pepper|bell peppers|red pepper|green pepper|red peppers|green peppers","Produce, or a frozen sliced bag"],
   broccoli: ["Broccoli","🥦","f",5,0,"broccoli","Produce, or a frozen bag"],
   spinach: ["Spinach","🥬","f",5,0,"spinach|baby spinach|kale","Produce, or a frozen block"],
@@ -51,29 +51,58 @@ const FOODS = {
   berries: ["Berries","🍓","f",4,0,"berries|strawberries|blueberries|raspberries|strawberry|blueberry","Produce, or a frozen bag"],
   lemon: ["Lemon or lime","🍋","f",21,0,"lemon|lemons|lime|limes|lemon juice|lime juice","Produce, or a squeeze bottle"],
   onion: ["Onion","🧅","c",30,0,"onion|onions|red onion|yellow onion","Produce, cheap and keeps for weeks"],
-  potatoes: ["Potatoes","🥔","c",21,0,"potato|potatoes|sweet potato|sweet potatoes","Produce, cheap and keeps for weeks"],
+  potatoes: ["Potatoes","🥔","c",21,0,"potato|potatoes|sweet potato|sweet potatoes|mashed potatoes|instant mashed potatoes|red potatoes|russet potatoes|baby potatoes","Produce, cheap and keeps for weeks"],
   garlic: ["Garlic","🧄","c",45,0,"garlic|minced garlic|garlic cloves","Produce, or a jar of minced"],
-  bread: ["Bread","🍞","c",6,0,"bread|loaf of bread|toast|sandwich bread|buns|hamburger buns|rolls","Any grocery or corner store"],
+  bread: ["Bread","🍞","c",6,0,"bread|loaf of bread|pizza dough|pizza crust|toast|sandwich bread|buns|hamburger buns|rolls|bagels|bagel|english muffins|english muffin|naan|pita|pita bread|croissants|biscuits|waffles|hoagie rolls|baguette|french bread|sourdough|hot dog buns|texas toast","Any grocery or corner store"],
   tortillas: ["Tortillas","🫓","c",10,0,"tortilla|tortillas|flour tortillas|corn tortillas|wraps","Bread aisle or by the salsa"],
   salsa: ["Salsa","🥫","f",14,0,"salsa|pico de gallo|pico","Chip aisle"],
   hummus: ["Hummus","🥣","f",7,0,"hummus","Deli section"],
   rice: ["Rice","🍚","p",0,0,"rice|white rice|brown rice|jasmine rice","Dry goods, a big bag lasts ages"],
-  pasta: ["Pasta","🍝","p",0,0,"pasta|spaghetti|noodles|penne|macaroni|egg noodles|rotini","Pasta aisle"],
-  ramen: ["Ramen","🍜","p",0,0,"ramen|instant ramen|instant noodles","Soup aisle, one of the cheapest things there"],
+  pasta: ["Pasta","🍝","p",0,0,"pasta|spaghetti|noodles|penne|macaroni|egg noodles|rotini|lasagna noodles|lasagna|fettuccine|fettuccini|linguine|bowtie pasta|elbow macaroni|angel hair|orzo|rice noodles|udon|soba|lo mein noodles","Pasta aisle"],
+  ramen: ["Ramen","🍜","p",0,0,"ramen|instant ramen|instant noodles|ramen noodles|cup noodles|top ramen|instant noodle","Soup aisle, one of the cheapest things there"],
   psauce: ["Pasta sauce","🥫","p",0,0,"pasta sauce|spaghetti sauce|marinara|marinara sauce|tomato sauce","Pasta aisle"],
-  ctomato: ["Canned tomatoes","🥫","p",0,0,"canned tomatoes|diced tomatoes|crushed tomatoes|can of tomatoes","Canned aisle"],
-  beans: ["Canned beans","🥫","p",0,0,"beans|black beans|kidney beans|pinto beans|canned beans|refried beans|chickpeas|garbanzo beans","Canned aisle"],
+  ctomato: ["Canned tomatoes","🥫","p",0,0,"canned tomatoes|diced tomatoes|crushed tomatoes|can of tomatoes|tomato paste|stewed tomatoes|rotel","Canned aisle"],
+  beans: ["Canned beans","🥫","p",0,0,"beans|black beans|kidney beans|pinto beans|canned beans|refried beans|chickpeas|garbanzo beans|chili beans|baked beans|white beans|great northern beans|black eyed peas","Canned aisle"],
   corn: ["Corn","🌽","p",0,0,"corn|canned corn|frozen corn","Canned or frozen"],
-  peas: ["Frozen peas","🫛","z",0,0,"peas|frozen peas|frozen veggies|frozen vegetables|mixed vegetables|frozen mixed vegetables","Freezer aisle, keeps for months"],
-  icecream: ["Ice cream","🍨","z",0,0,"ice cream|popsicles",""],
-  tuna: ["Canned tuna","🐟","p",0,0,"tuna|canned tuna|tuna fish|canned chicken","Canned aisle"],
+  peas: ["Frozen peas","🫛","z",0,0,"peas|frozen peas|frozen veggies|frozen vegetables|mixed vegetables|frozen mixed vegetables|edamame|stir fry vegetables|frozen stir fry","Freezer aisle, keeps for months"],
+  icecream: ["Ice cream","🍨","z",0,0,"ice cream|popsicles|popsicle|ice cream sandwiches",""],
+  tuna: ["Canned tuna","🐟","p",0,0,"tuna|canned tuna|tuna fish|canned chicken|canned salmon|sardines|canned crab","Canned aisle"],
   broth: ["Broth","🥣","p",0,0,"broth|chicken broth|beef broth|vegetable broth|stock|chicken stock|bouillon|bouillon cubes","Soup aisle, bouillon cubes last longest"],
   oats: ["Oats","🌾","p",0,0,"oats|oatmeal","Cereal aisle"],
   pbutter: ["Peanut butter","🥜","p",0,0,"peanut butter","Bread aisle"],
   chips: ["Tortilla chips","🔺","p",0,0,"tortilla chips|corn chips","Chip aisle"],
   gnocchi: ["Gnocchi","🥟","p",0,0,"gnocchi","Pasta aisle, cooks in minutes"],
+  alfredo: ["Alfredo sauce","🥣","p",0,0,"alfredo sauce|alfredo|jar of alfredo|white sauce|white pasta sauce","Next to the pasta sauce"],
+  pesto: ["Pesto","🌿","p",0,0,"pesto|pesto sauce|basil pesto","Pasta aisle"],
+  ravioli: ["Ravioli or tortellini","🥟","f",5,0,"ravioli|tortellini|stuffed pasta|raviolis","Fridge case by the pasta, or frozen"],
+  mac: ["Boxed mac and cheese","🧀","p",0,0,"macncheese|boxed mac|velveeta shells","Pasta aisle"],
+  csoup: ["Canned soup","🥫","p",0,0,"soup|canned soup|can of soup|tomato soup|vegetable soup|chicken noodle soup|chicken soup|cream of mushroom soup|cream of chicken soup|cream of mushroom|cream of chicken|clam chowder","Soup aisle"],
+  lentils: ["Lentils","🟤","p",0,0,"lentils|dried lentils|split peas","By the dry beans, very cheap"],
+  quinoa: ["Quinoa or couscous","🌾","p",0,0,"quinoa|couscous|farro|barley","By the rice"],
+  fries: ["Frozen fries or tots","🍟","z",0,0,"fries|french fries|tater tots|tots|hash browns|hashbrowns|frozen potatoes|frozen fries","Freezer aisle"],
+  meatballs: ["Frozen meatballs","🧆","z",0,0,"meatballs|frozen meatballs|meatball","Freezer aisle, already cooked"],
+  nuggets: ["Frozen nuggets or fish sticks","🍗","z",0,1,"nuggets|chicken nuggets|fish sticks|chicken strips|popcorn chicken|corn dogs|frozen chicken patties|chicken patties","Freezer aisle"],
+  pizza: ["Pizza","🍕","z",0,1,"pizza|frozen pizza|hot pockets|pizza rolls|frozen dinner|frozen dinners|tv dinner|tv dinners|frozen burritos","Freezer aisle"],
+  cauliflower: ["Cauliflower","🥦","f",6,0,"cauliflower|cauliflower rice|romanesco","Produce, or a frozen bag"],
+  asparagus: ["Asparagus","🌱","f",4,0,"asparagus|brussels sprouts|brussel sprouts|bok choy|eggplant|beets|leeks|snap peas|snow peas|bean sprouts|radishes|turnips|okra|artichokes","Produce"],
+  jalapeno: ["Hot peppers","🌶️","f",10,0,"jalapeno|jalapenos|serrano|serranos|hot peppers|poblano|poblanos","Produce"],
+  ginger: ["Ginger","🫚","f",21,0,"ginger|fresh ginger|ginger root","Produce"],
+  cottage: ["Cottage cheese or ricotta","🥣","f",7,0,"cottage cheese|ricotta|ricotta cheese","Dairy aisle"],
+  fruit: ["Fruit","🍇","f",6,0,"fruit|oranges|orange|grapes|pineapple|mango|mangos|mangoes|peaches|peach|pears|pear|watermelon|melon|cantaloupe|kiwi|kiwis|cherries|plums|tangerines|mandarins|clementines|grapefruit|pomegranate","Produce"],
+  pickled: ["Pickles or olives","🥒","f",60,0,"pickles|pickle|olives|relish|sauerkraut|kimchi|capers|banana peppers|pickled jalapenos","Condiment aisle"],
+  dressing: ["Salad dressing","🥗","f",60,0,"ranch|ranch dressing|salad dressing|dressing|italian dressing|caesar dressing|blue cheese dressing|vinaigrette|thousand island","Salad dressing aisle"],
+  sauce: ["Sauce","🥫","f",30,0,"teriyaki sauce|teriyaki|enchilada sauce|worcestershire|worcestershire sauce|steak sauce|sweet-sour sauce|sweet chili sauce|hoisin|hoisin sauce|oyster sauce|fish sauce|stir fry sauce|curry sauce|curry paste|cranberry sauce|tartar sauce|gravy|sauce|vinegar|apple cider vinegar|balsamic vinegar","Condiment aisle"],
+  dip: ["Dip","🥣","f",7,0,"queso|guacamole|guac|tzatziki|dip|french onion dip|spinach dip|bean dip","Deli or chip aisle"],
+  jam: ["Jam or spread","🍓","f",90,0,"jam|jelly|preserves|nutella|marmalade|grape jelly|strawberry jam","Bread aisle"],
+  nuts: ["Nuts","🥜","p",0,0,"nuts|almonds|walnuts|peanuts|cashews|pecans|mixed nuts|trail mix|sunflower seeds","Snack or baking aisle"],
+  cmilk: ["Coconut milk","🥥","p",0,0,"coconut milk|coconut cream|can of coconut milk","Asian foods aisle"],
+  crumbs: ["Breadcrumbs or stuffing","🍞","p",0,0,"breadcrumbs|bread crumbs|panko|croutons|stuffing|stuffing mix","Baking aisle"],
+  cereal: ["Cereal or granola","🥣","p",0,0,"cereal|granola|granola bars|protein bars|pop tarts","Cereal aisle"],
+  snack: ["Snacks","🍿","p",0,0,"chips|potato chips|crackers|pretzels|popcorn|cookies|candy|chocolate|chocolate chips|snacks|pudding|jello|brownie mix|cake mix|cornbread mix|baking mix","Snack aisle"],
+  drink: ["Drinks","🥤","f",10,0,"juice|orange juice|apple juice|cranberry juice|grape juice|lemonade|iced tea","Drinks aisle"],
+  shelf: ["Drinks","🥤","p",0,0,"soda|water|bottled water|sparkling water|coffee|tea|beer|wine|energy drinks|gatorade|sports drinks","Drinks aisle"],
   // Basics: switched on or off in the Basics list
-  oil: ["Cooking oil","🫒","b",0,0,"oil|olive oil|vegetable oil|canola oil|cooking spray","Baking aisle"],
+  oil: ["Cooking oil","🫒","b",0,0,"oil|olive oil|vegetable oil|canola oil|cooking spray|sesame oil|avocado oil|coconut oil","Baking aisle"],
   salt: ["Salt and pepper","🧂","b",0,0,"salt|black pepper|salt and pepper","Spice aisle"],
   gpowder: ["Garlic powder","🧄","b",0,0,"garlic powder|garlic salt","Spice aisle"],
   chili: ["Chili powder or taco seasoning","🌶️","b",0,0,"chili powder|taco seasoning|cumin|chili seasoning","Spice aisle, a packet is cheap"],
@@ -90,12 +119,23 @@ const FOODS = {
 const DEFAULT_BASICS = ["oil", "salt"];
 
 // If you're missing the first thing, one of these works instead
-const SWAPS = { sourcream: ["yogurt"], parm: ["cheese"], cream: ["milk","crcheese"], broth: ["ramen"], garlic: ["gpowder"], gpowder: ["garlic"], gonion: ["onion"], tortillas: ["bread"], butter: ["oil"], lettuce: ["cabbage","spinach"], salsa: ["tomatoes","ctomato"], bread: ["tortillas"], mayo: ["yogurt"], psauce: ["ctomato"], crice: ["rice"], tomatoes: ["salsa"] };
+const SWAPS = { ravioli: ["pasta", "gnocchi"], gnocchi: ["ravioli"], sourcream: ["yogurt"], parm: ["cheese"], cream: ["milk","crcheese"], broth: ["ramen"], garlic: ["gpowder"], gpowder: ["garlic"], gonion: ["onion"], tortillas: ["bread"], butter: ["oil"], lettuce: ["cabbage","spinach"], salsa: ["tomatoes","ctomato"], bread: ["tortillas"], mayo: ["yogurt"], psauce: ["ctomato"], crice: ["rice"], tomatoes: ["salsa"] };
 
 // ===== RECIPES =====
 // need: every line is required; "a|b" means either one works.  extra: nice if you have it.
 const R = (name, icon, mins, need, extra, steps) => ({ id: name.toLowerCase().replace(/[^a-z]+/g, "-"), name, icon, mins, need: need.split(" ").map(s => s.split("|")), extra: extra ? extra.split(" ") : [], steps });
 const RECIPES = [
+  // Jars, boxes and freezer food turned into real meals
+  R("Chicken alfredo","🍝",25,"alfredo pasta|ravioli chicken|rotisserie|shrimp","broccoli spinach peas mushrooms parm garlic bacon",["Boil the pasta and save half a cup of the water. Broccoli can go in for the last 3 minutes.","Cut up the raw chicken and cook in an oiled pan 6 to 8 minutes, until 165°F inside (shrimp needs 145°F). Already-cooked chicken just needs warming.","Turn the heat to low and stir in the Alfredo sauce with a splash of pasta water.","Add the pasta, toss and heat until steaming."]),
+  R("Veggie alfredo pasta","🥦",15,"alfredo pasta|gnocchi|ravioli broccoli|spinach|peas|mushrooms|cauliflower|asparagus|zucchini","garlic parm ham bacon rotisserie",["Boil the pasta. Chopped broccoli or frozen peas can go in the same pot for the last 3 minutes.","Drain it all together.","Stir in the Alfredo sauce on low until steaming."]),
+  R("White pizza","🍕",15,"alfredo tortillas|bread cheese","rotisserie bacon spinach mushrooms garlic tomatoes",["Heat the oven to 425°F.","Spread a thin layer of Alfredo on tortillas or bread and add the cheese. Any chicken or bacon should already be cooked.","Bake 6 to 8 minutes, until bubbly and crisp at the edges."]),
+  R("Ravioli night","🥟",10,"ravioli psauce|alfredo|pesto|butter","parm spinach mushrooms garlic sausage",["Boil the ravioli until they float and are hot in the middle, about 4 to 7 minutes. Check the package.","Warm the sauce in a pan, or melt the butter with garlic.","Toss gently and top with cheese."]),
+  R("Pesto pasta","🌿",20,"pesto pasta|gnocchi|ravioli chicken|rotisserie|tomatoes|shrimp|spinach|peas","parm lemon mushrooms",["Boil the pasta and save a little water.","Cook any raw chicken to 165°F or shrimp to 145°F.","Off the heat, toss everything with the pesto and a splash of pasta water."]),
+  R("Loaded mac and cheese","🧀",15,"mac broccoli|peas|ham|tuna|bacon|smoked|gbeef|rotisserie","cheese hot onion milk butter",["Make the mac and cheese like the box says. Broccoli or peas can boil with the noodles for the last 3 minutes.","Cook any bacon or ground beef first (160°F for beef).","Stir it all in and heat until steaming."]),
+  R("Meatball subs","🥖",15,"meatballs bread psauce|alfredo|bbq","cheese peppers onion parm",["Simmer the frozen meatballs in the sauce about 12 minutes, until 165°F in the middle.","Toast the bread.","Load it up and add cheese while it's hot."]),
+  R("Loaded fries","🍟",25,"fries cheese bacon|gbeef|gturkey|beans|smoked|rotisserie","sourcream gonion hot jalapeno dressing",["Bake the fries like the bag says, until crisp.","Meanwhile cook the meat (160°F ground beef, 165°F turkey) or warm the beans.","Top the fries with the meat and cheese and bake 3 more minutes."]),
+  R("Soup and grilled cheese","🍲",10,"csoup bread cheese butter|mayo|oil","ham tomatoes",["Heat the soup until it's steaming.","Butter the outsides of the bread and fill it with cheese.","Cook on medium-low 3 to 4 minutes a side, then dip."]),
+  R("Lentil soup","🥣",35,"lentils broth onion|carrots|celery|garlic","ctomato potatoes spinach smoked italian",["Cook the chopped veggies in a little oil for 5 minutes.","Add 1 cup of rinsed lentils and 4 cups of broth.","Simmer 25 minutes, until soft. Spinach can go in at the end."]),
   // Cook once: plain batches that turn later meals into 5-minute ones
   R("Batch of shredded chicken","🍗",30,"chicken salt","gpowder onion broth",["Put the chicken in a pot, cover with water and add salt.","Bring to a boil, then simmer 15 to 20 minutes, until 165°F inside. Go do something else.","Shred it with two forks and split into single portions.","Keep 3 days' worth in the fridge and freeze the rest flat in bags."]),
   R("Batch of taco meat","🌮",20,"gbeef|gturkey chili","onion beans garlic",["Brown the meat in a pan until no pink is left (160°F beef, 165°F turkey). Drain it.","Stir in the seasoning and a splash of water. A can of beans stretches it further.","Split into single portions and freeze what you won't eat in 3 days."]),
@@ -117,7 +157,7 @@ const RECIPES = [
   R("Ham and cheese breakfast bake","🥧",55,"ham bread eggs milk cheese","mustard onion spinach peppers mushrooms butter",["Heat the oven to 350°F and grease a baking dish.","Tear up 6 slices of bread and mix with the chopped ham and cheese in the dish.","Beat 6 eggs with 2 cups of milk, salt and pepper. Pour it over and press the bread down to soak.","Bake 40 to 45 minutes, until puffed, golden and 160°F in the middle."]),
   R("Sausage and egg hash bake","🍳",50,"sausage potatoes eggs","cheese onion peppers hot spinach",["Heat the oven to 400°F.","Dice the potatoes small, toss with oil and salt, and roast 25 minutes.","Meanwhile brown the sausage in a pan until cooked through (160°F, or 165°F if it's chicken or turkey).","Mix the sausage into the potatoes, crack 4 eggs on top and bake about 10 more minutes, until the whites and yolks are firm."]),
   R("Chicken stir fry","🥘",25,"chicken peppers|broccoli|carrots|zucchini|cabbage|greenbeans|mushrooms rice|crice|ramen soy oil","garlic onion honey gonion",["Start the rice or noodles.","Cut the chicken into bite-size pieces. Cook in a hot oiled pan 6 to 8 minutes, until 165°F inside.","Take the chicken out. Cook the chopped veggies 4 to 5 minutes, until they soften but still have some bite.","Put the chicken back with 3 tablespoons of soy sauce and a spoon of honey if you have it. Stir 1 minute and serve."]),
-  R("Sheet pan chicken and veggies","🍗",35,"chicken potatoes|broccoli|carrots|peppers|zucchini|greenbeans oil salt","gpowder onion italian lemon",["Heat the oven to 425°F.","Cut the chicken and veggies into even chunks. Cut potatoes and carrots smaller, since they take longer.","Toss everything with oil, salt, pepper and any seasoning. Spread out on one pan.","Bake 25 to 30 minutes, until the chicken is 165°F inside."]),
+  R("Sheet pan chicken and veggies","🍗",35,"chicken potatoes|broccoli|carrots|peppers|zucchini|greenbeans|cauliflower|asparagus oil salt","gpowder onion italian lemon",["Heat the oven to 425°F.","Cut the chicken and veggies into even chunks. Cut potatoes and carrots smaller, since they take longer.","Toss everything with oil, salt, pepper and any seasoning. Spread out on one pan.","Bake 25 to 30 minutes, until the chicken is 165°F inside."]),
   R("Chicken quesadillas","🫓",20,"chicken|rotisserie tortillas cheese","peppers onion salsa sourcream chili",["If the chicken is raw, slice it thin and cook in an oiled pan until 165°F inside.","Put cheese and chicken on half of a tortilla and fold it over.","Cook in a dry pan on medium, 2 to 3 minutes a side, until crisp and melted."]),
   R("Creamy chicken pasta","🍝",30,"chicken|rotisserie pasta cream|crcheese|milk parm|cheese","garlic spinach broccoli mushrooms butter",["Boil the pasta. Save a cup of the water before draining.","If the chicken is raw, cut it up and cook in an oiled pan until 165°F inside.","Turn the heat to low. Stir in the cream or cream cheese, then the cheese, thinning with pasta water.","Add the pasta and any veggies, and stir until coated."]),
   R("Chicken and rice soup","🍲",35,"chicken|rotisserie broth rice|crice|pasta carrots|celery|onion|peas","garlic lemon spinach",["Cook the chopped veggies in a little oil for 5 minutes.","Add about 6 cups of broth and the chicken. Simmer raw chicken 15 minutes, until 165°F inside, then shred it.","Add half a cup of dry rice and simmer 15 more minutes. Already-cooked rice only needs a few."]),
@@ -158,17 +198,37 @@ const RECIPES = [
   R("Smoothie","🥤",5,"berries|banana milk|yogurt","spinach pbutter oats honey",["Put the fruit and milk or yogurt in a blender.","Add a handful of ice and any extras.","Blend until smooth."]),
 ];
 
+// ===== OPENED ===== cupboard food that has to go in the fridge once it's open: [days it keeps]
+const OPENED = { alfredo: 5, psauce: 6, pesto: 7, broth: 4, csoup: 3, beans: 3, corn: 3, tuna: 3, ctomato: 5, cmilk: 4 };
+function setSome(it, some, today) {
+  it.some = some;
+  if (some && it.place === "p" && OPENED[it.food]) Object.assign(it, { place: "f", on: today, mode: "guess", until: null, days: OPENED[it.food], opened: true });
+}
+// Foods saved before we knew them: look them up again
+function relearn(items, learn = {}) {
+  let n = 0;
+  for (const it of items) if (!it.food) {
+    const hits = parseFoods(it.name).filter(p => p.food), food = learn[it.name.toLowerCase()] || (hits.length === 1 && FOODS[hits[0].food][2] !== "b" ? hits[0].food : null);
+    if (food) { become(it, food); n++; }
+  }
+  return n;
+}
+function become(it, food) {
+  const f = FOODS[food]; Object.assign(it, { food, icon: f[1], strict: f[4], unsure: false });
+  if (it.place !== "z") { it.place = f[2]; if (it.mode === "guess") it.days = f[3]; }
+}
+
 // ===== FREEZER ===== months until quality drops. Frozen food stays safe, it just gets worse.
 const FREEZE = { chicken: 9, rotisserie: 4, gbeef: 4, gturkey: 4, steak: 6, pork: 6, sausage: 2, smoked: 2, bacon: 1, ham: 2, fish: 3, shrimp: 6, meat: 4, leftovers: 3, crice: 3, bread: 3, tortillas: 3, cheese: 6, butter: 9, berries: 8, banana: 3, peppers: 8, broccoli: 8, spinach: 8, greenbeans: 8, peas: 8, corn: 8, icecream: 2, tofu: 3 };
 // These come out mushy, split or watery
 const NOFREEZE = ["lettuce", "cucumber", "sourcream", "eggs", "potatoes", "celery", "mayo", "cabbage", "hummus"];
 
 // ===== MEAL PREP ===== recipes worth making double. true = the portions also freeze well
-const PREP = { "batch-of-shredded-chicken": true, "batch-of-taco-meat": true, "batch-of-rice": true, "chili": true, "chicken-and-rice-soup": true, "black-bean-soup": true, "spaghetti-with-meat-sauce": true, "bbq-chicken-sandwiches": true, "bean-and-cheese-burritos": true, "breakfast-burritos": true, "sausage-and-egg-hash-bake": false, "ham-and-cheese-breakfast-bake": true, "crispy-tuna-patties": true, "stuffed-pepper-skillet": true, "beef-and-rice-bowl": true, "banana-oat-pancakes": true, "sausage-and-peppers": true, "tacos": true, "sheet-pan-chicken-and-veggies": false, "frittata": false, "chicken-stir-fry": false, "smoked-sausage-skillet": false };
+const PREP = { "lentil-soup": true, "chicken-alfredo": false, "batch-of-shredded-chicken": true, "batch-of-taco-meat": true, "batch-of-rice": true, "chili": true, "chicken-and-rice-soup": true, "black-bean-soup": true, "spaghetti-with-meat-sauce": true, "bbq-chicken-sandwiches": true, "bean-and-cheese-burritos": true, "breakfast-burritos": true, "sausage-and-egg-hash-bake": false, "ham-and-cheese-breakfast-bake": true, "crispy-tuna-patties": true, "stuffed-pepper-skillet": true, "beef-and-rice-bowl": true, "banana-oat-pancakes": true, "sausage-and-peppers": true, "tacos": true, "sheet-pan-chicken-and-veggies": false, "frittata": false, "chicken-stir-fry": false, "smoked-sausage-skillet": false };
 const PREPTIP = { "tacos": "Freeze just the cooked meat. Add the fresh stuff later.", "bbq-chicken-sandwiches": "Freeze just the chicken, not the bread.", "chicken-and-rice-soup": "The rice soaks up broth, so add a splash when you reheat.", "breakfast-burritos": "Leave out the salsa, wrap each one and freeze. Then grab one at a time.", "bean-and-cheese-burritos": "Leave out the salsa, wrap each one and freeze. Then grab one at a time.", "spaghetti-with-meat-sauce": "Freeze the sauce alone and boil fresh pasta." };
 
 // ===== EFFORT ===== minutes you're actually doing something. The rest is oven, pot or microwave time.
-const WORK = { "batch-of-shredded-chicken": 10, "batch-of-taco-meat": 15, "batch-of-rice": 5, "chicken-stir-fry": 25, "sheet-pan-chicken-and-veggies": 10, "chicken-and-rice-soup": 15, "chili": 15, "spaghetti-with-meat-sauce": 15, "stuffed-pepper-skillet": 15, "steak-and-potatoes": 20, "smoked-sausage-skillet": 15, "baked-fish": 5, "frittata": 12, "black-bean-soup": 10, "loaded-baked-potatoes": 5, "ham-and-cheese-breakfast-bake": 10, "sausage-and-egg-hash-bake": 20, "nachos": 7, "tuna-pasta": 10, "sausage-and-peppers": 15, "beef-and-rice-bowl": 15 };
+const WORK = { "loaded-fries": 10, "meatball-subs": 6, "white-pizza": 6, "lentil-soup": 8, "veggie-alfredo-pasta": 8, "batch-of-shredded-chicken": 10, "batch-of-taco-meat": 15, "batch-of-rice": 5, "chicken-stir-fry": 25, "sheet-pan-chicken-and-veggies": 10, "chicken-and-rice-soup": 15, "chili": 15, "spaghetti-with-meat-sauce": 15, "stuffed-pepper-skillet": 15, "steak-and-potatoes": 20, "smoked-sausage-skillet": 15, "baked-fish": 5, "frittata": 12, "black-bean-soup": 10, "loaded-baked-potatoes": 5, "ham-and-cheese-breakfast-bake": 10, "sausage-and-egg-hash-bake": 20, "nachos": 7, "tuna-pasta": 10, "sausage-and-peppers": 15, "beef-and-rice-bowl": 15 };
 const work = r => WORK[r.id] || r.mins;
 // What a finished batch becomes, so quick recipes can use it
 const MAKES = { "batch-of-shredded-chicken": ["rotisserie", "Shredded chicken"], "batch-of-rice": ["crice", "Cooked rice"], "batch-of-taco-meat": ["leftovers", "Taco meat"] };
@@ -176,7 +236,7 @@ const MAKES = { "batch-of-shredded-chicken": ["rotisserie", "Shredded chicken"],
 // ===== COST PER MEAL ===== food: [typical price of one pack, how many one-person meals it covers]
 // Chicken, ground beef, steak, eggs, milk, bacon, cheese, bread, rice, pasta, potatoes and tomatoes start from the
 // November 2026 US average prices (Bureau of Labor Statistics). The rest are rough guesses. Your own prices replace these.
-const PRICE = { chicken: [6, 5], rotisserie: [7, 5], gbeef: [6.75, 4], gturkey: [5.5, 4], steak: [13, 2], pork: [5, 2], sausage: [5, 5], smoked: [5, 5], bacon: [4.8, 6], ham: [5, 5], fish: [8, 3], shrimp: [8, 4], meat: [10, 4], tofu: [2.5, 3], eggs: [2.3, 6], milk: [4.2, 16], butter: [4.2, 32], cheese: [2.9, 8], parm: [4.5, 15], crcheese: [2.5, 8], sourcream: [2, 8], yogurt: [4, 6], cream: [3, 6], peppers: [4, 6], broccoli: [2, 3], spinach: [2.5, 4], lettuce: [3, 4], carrots: [1.3, 8], celery: [2, 8], mushrooms: [2.5, 3], zucchini: [1.5, 3], cabbage: [2.5, 8], greenbeans: [2.5, 4], cucumber: [0.9, 3], gonion: [1, 6], cilantro: [1, 6], tomatoes: [2.5, 4], avocado: [1.2, 2], banana: [1.6, 6], apples: [4, 8], berries: [3, 3], lemon: [0.6, 4], onion: [3, 9], potatoes: [4.8, 10], garlic: [0.7, 10], bread: [2.35, 10], tortillas: [3, 5], salsa: [3, 8], hummus: [4, 6], crice: [1.1, 5], rice: [2.25, 10], pasta: [1.4, 5], ramen: [0.4, 1], psauce: [2.5, 5], ctomato: [1.2, 3], beans: [1.1, 2], corn: [1, 3], peas: [1.5, 5], tuna: [1.1, 1], broth: [2, 3], oats: [3, 15], pbutter: [2.5, 14], chips: [3.5, 7], gnocchi: [2.5, 3] };
+const PRICE = { alfredo: [2.75, 4], pesto: [3.5, 5], ravioli: [4.5, 3], mac: [1.25, 2], csoup: [1.75, 1], lentils: [1.8, 8], quinoa: [4, 8], fries: [3.5, 6], meatballs: [6, 6], nuggets: [6, 5], pizza: [5, 3], cauliflower: [3, 4], asparagus: [3, 3], jalapeno: [0.7, 6], cottage: [3, 5], chicken: [6, 5], rotisserie: [7, 5], gbeef: [6.75, 4], gturkey: [5.5, 4], steak: [13, 2], pork: [5, 2], sausage: [5, 5], smoked: [5, 5], bacon: [4.8, 6], ham: [5, 5], fish: [8, 3], shrimp: [8, 4], meat: [10, 4], tofu: [2.5, 3], eggs: [2.3, 6], milk: [4.2, 16], butter: [4.2, 32], cheese: [2.9, 8], parm: [4.5, 15], crcheese: [2.5, 8], sourcream: [2, 8], yogurt: [4, 6], cream: [3, 6], peppers: [4, 6], broccoli: [2, 3], spinach: [2.5, 4], lettuce: [3, 4], carrots: [1.3, 8], celery: [2, 8], mushrooms: [2.5, 3], zucchini: [1.5, 3], cabbage: [2.5, 8], greenbeans: [2.5, 4], cucumber: [0.9, 3], gonion: [1, 6], cilantro: [1, 6], tomatoes: [2.5, 4], avocado: [1.2, 2], banana: [1.6, 6], apples: [4, 8], berries: [3, 3], lemon: [0.6, 4], onion: [3, 9], potatoes: [4.8, 10], garlic: [0.7, 10], bread: [2.35, 10], tortillas: [3, 5], salsa: [3, 8], hummus: [4, 6], crice: [1.1, 5], rice: [2.25, 10], pasta: [1.4, 5], ramen: [0.4, 1], psauce: [2.5, 5], ctomato: [1.2, 3], beans: [1.1, 2], corn: [1, 3], peas: [1.5, 5], tuna: [1.1, 1], broth: [2, 3], oats: [3, 15], pbutter: [2.5, 14], chips: [3.5, 7], gnocchi: [2.5, 3] };
 // What one serving of a recipe costs. mine = { food: { p: price paid, n: meals it covers } }, items = what's in the fridge
 // known = share of that cost that comes from your own prices
 function mealCost(m, mine = {}, items = []) {
@@ -204,10 +264,16 @@ const FILLER = new Set("i we just bought got get grabbed picked up have had a an
 // These words change what the food before them is ("apple juice" isn't apples)
 const TWIST = new Set("juice soda chips cookies cookie cake pie soup crackers cereal candy jerky nuggets dip dressing bars bar muffins fries tots pizza salad sandwich sandwiches".split(" "));
 
+// Keep your own word when it's different from ours ("kale" counts as spinach, but still says Kale)
+function ownName(food, phrase) {
+  if (food === "mac" || FOODS[food][2] === "b" || phrase === "meat") return undefined;
+  const stem = w => w.replace(/(oes|es|s)$/, ""), ours = FOODS[food][0].toLowerCase().split(/[^a-z]+/).map(stem);
+  return phrase.split(" ").some(w => w.length > 2 && ours.includes(stem(w))) && !["snack", "fruit", "sauce", "dressing", "csoup", "ravioli", "asparagus"].includes(food) ? undefined : phrase === FOODS[food][0].toLowerCase() ? undefined : cap(phrase);
+}
 function parseFoods(text) {
   const out = [];
   const add = o => { if (!out.some(x => x.food === o.food && x.name === o.name && !!x.frozen === !!o.frozen)) out.push(o); };
-  const clean = text.toLowerCase().replace(/salt (and|&) pepper/g, "black pepper").replace(/half (and|&) half/g, "cream");
+  const clean = text.toLowerCase().replace(/salt (and|&) pepper/g, "black pepper").replace(/half (and|&) half/g, "cream").replace(/\b(mac|macaroni) ?(and|&|n|'n'?) ?cheese\b/g, "macncheese").replace(/sweet (and|&) sour( sauce)?/g, "sweet-sour sauce").replace(/jalape\u00f1o/g, "jalapeno");
   for (const seg of clean.split(/[,;\n.]+|\band\b|&|\bplus\b/)) {
     const w = seg.replace(/[^a-z\s'-]/g, " ").split(/\s+/).filter(Boolean);
     let i = 0, frozen = false, left = false, risky = false, spare = [];
@@ -223,7 +289,7 @@ function parseFoods(text) {
           spare = [];
         }
         if (left && hit !== "crice" && hit !== "leftovers") add({ food: hit === "rice" ? "crice" : "leftovers", name: hit === "rice" ? undefined : "Leftover " + phrase, frozen });
-        else add({ food: hit, name: undefined, frozen: frozen && FOODS[hit][2] !== "z" && FOODS[hit][2] !== "p" });
+        else add({ food: hit, name: ownName(hit, phrase), frozen: frozen && FOODS[hit][2] !== "z" && FOODS[hit][2] !== "p" });
         frozen = left = false; continue;
       }
       if (w[i] === "frozen") frozen = true;
@@ -249,7 +315,7 @@ function parseUpdate(text) {
     if (mode === "add") { added.push(...parseFoods(part.replace(/\b(we're|we|somebody|someone|she|he|they|roommate)\b/g, " "))); continue; }
     for (const seg of part.split(/,|;|\band\b/)) {
       some = /\b(some|half|a little|a few|part|most)\b/.test(seg) || (maybe && !/\b(all|last|rest)\b/.test(seg)); // plain "used" doesn't mean it's gone
-      for (const p of parseFoods(seg.replace(/\b(half|most|part|all|rest|last|we're|we|she|he|they|somebody|someone)\b/g, " "))) if (p.food) used.push({ food: p.food, how: some ? "some" : "all" });
+      for (const p of parseFoods(seg.replace(/\b(half|most|part|all|rest|last|we're|we|she|he|they|somebody|someone)\b/g, " "))) if (p.food) used.push({ food: p.food, name: p.name, how: some ? "some" : "all" });
     }
   }
   return { used, added };
@@ -342,4 +408,4 @@ function bestBuys(items, basics, today, n = 3, skip = {}) {
   return Object.entries(count).sort((a, b) => b[1].length - a[1].length).slice(0, n).map(([id, names]) => ({ id, names }));
 }
 
-if (typeof module !== "undefined") module.exports = { FOODS, RECIPES, SWAPS, DEFAULT_BASICS, ALIAS, parseFoods, parseUpdate, parseDislike, parseReceipt, makeItem, guessDays, thaw, freezerLeft, FREEZE, NOFREEZE, PREP, PREPTIP, LASTS, PRICE, mealCost, work, MAKES, daysLeft, state, matchRecipes, bestBuys, dayStr, dayNum };
+if (typeof module !== "undefined") module.exports = { FOODS, RECIPES, SWAPS, DEFAULT_BASICS, ALIAS, parseFoods, parseUpdate, parseDislike, parseReceipt, makeItem, OPENED, setSome, relearn, become, guessDays, thaw, freezerLeft, FREEZE, NOFREEZE, PREP, PREPTIP, LASTS, PRICE, mealCost, work, MAKES, daysLeft, state, matchRecipes, bestBuys, dayStr, dayNum };

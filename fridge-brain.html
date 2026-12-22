@@ -61,8 +61,9 @@ ol.steps{padding-left:22px;margin:6px 0}ol.steps li{margin-bottom:9px}ul.ings{li
 const KEY = "fridge-brain-v1", $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const today = () => dayStr();
-let S = { items: [], basics: DEFAULT_BASICS.slice(), shop: [], uid: 1, made: {}, seen: {}, usual: {}, out: [], had: null, noFood: [], noDish: [], price: {}, meals: [] }, tab = "fridge", only = null, onlyReady = false, prep = false, useUp = false, fast = "", cheap = false;
+let S = { items: [], basics: DEFAULT_BASICS.slice(), shop: [], uid: 1, made: {}, seen: {}, usual: {}, out: [], had: null, learn: {}, noFood: [], noDish: [], price: {}, meals: [] }, tab = "fridge", only = null, onlyReady = false, prep = false, useUp = false, fast = "", cheap = false;
 try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && Array.isArray(s.items)) S = Object.assign(S, s); } catch (e) {}
+if (relearn(S.items, S.learn)) setTimeout(() => { save(); render(); }, 0);   // foods it didn't know before
 // ===== MONEY =====
 const usd = n => "$" + n.toFixed(2);
 const costOf = x => mealCost(x, S.price, S.items);
@@ -185,15 +186,19 @@ function sheet(html) { $("#sheet").innerHTML = html; if (!$("#dlg").open) $("#dl
 $("#dlg").onclick = e => { if (e.target === $("#dlg")) $("#dlg").close(); };
 $("#dlg").onclose = () => { readReceipt.n = (readReceipt.n || 0) + 1; };
 
+// For a food we don't know: pick what it's most like, and it's remembered
+function likeHTML(k) {
+  return `<div class="when"><select data-like="${k}" aria-label="What is it most like?"><option value="">What's it most like?</option>${Object.keys(FOODS).filter(f => FOODS[f][2] !== "b").sort((a, b) => foodName(a).localeCompare(foodName(b))).map(f => `<option value="${f}">${FOODS[f][1]} ${foodName(f)}</option>`).join("")}</select></div>`;
+}
 // Three ways to say how long something lasts
 function whenHTML(p, k) {
-  const g = guessDays(p.food, p.risky || p.strict), m = p.mode || "guess";
+  const g = p.opened ? OPENED[p.food] : guessDays(p.food, p.risky || p.strict), m = p.mode || "guess";
   return `<div class="when" data-w="${k}"><select aria-label="How long it keeps"><option value="guess" ${m === "guess" ? "selected" : ""}>Best guess: ${g ? plural(g) : "keeps for ages"}</option><option value="days" ${m === "days" ? "selected" : ""}>Lasts this many days</option><option value="date" ${m === "date" ? "selected" : ""}>Date on the package</option></select>
-  ${m === "days" ? `<input type="number" min="1" max="999" inputmode="numeric" aria-label="Days" value="${p.days || g || 7}">` : m === "date" ? `<input type="date" aria-label="Date on the package" value="${p.until || ""}">` : ""}</div>${m !== "guess" && p.food && FOODS[p.food][4] ? `<p class="hint">Food safety advice for this is about ${plural(FOODS[p.food][3])} in the fridge, even if the package says longer. Freeze it if you need more time.</p>` : ""}`;
+  ${m === "days" ? `<input type="number" min="1" max="999" inputmode="numeric" aria-label="Days" value="${p.days || g || 7}">` : m === "date" ? `<input type="date" aria-label="Date on the package" value="${p.until || ""}">` : ""}</div>${m !== "guess" && p.food && FOODS[p.food][4] && FOODS[p.food][3] ? `<p class="hint">Food safety advice for this is about ${plural(FOODS[p.food][3])} in the fridge, even if the package says longer. Freeze it if you need more time.</p>` : ""}`;
 }
 function bindWhen(list, redraw) {
   $$("[data-w]").forEach(d => { const p = list[+d.dataset.w], inp = d.querySelector("input");
-    d.querySelector("select").onchange = e => { p.mode = e.target.value; if (p.mode === "days") p.days = p.days || guessDays(p.food, p.risky || p.strict) || 7; redraw(); };
+    d.querySelector("select").onchange = e => { p.mode = e.target.value; if (p.mode === "days") p.days = p.days || guessDays(p.food, p.risky || p.strict) || 7; else if (p.mode === "guess" && p.id) p.days = p.opened ? OPENED[p.food] : guessDays(p.food, p.strict); redraw(); };
     if (inp) inp.onchange = () => { if (p.mode === "days") p.days = Math.min(999, Math.max(1, Math.round(+inp.value) || 1)); else p.until = inp.value || null; }; });
 }
 // Sort out what was used from what was bought
@@ -202,7 +207,7 @@ function update(text) {
   if (nope) { if (!nope.length) return false; dislike(nope); return true; }
   const u = parseUpdate(text), rows = [], none = [], basic = [];
   for (const x of u.used) {
-    const l = S.items.filter(i => i.food === x.food && !rows.some(r => r.it === i)).sort((a, b) => (daysLeft(a, today()) ?? 999) - (daysLeft(b, today()) ?? 999));
+    const l = S.items.filter(i => i.food === x.food && !rows.some(r => r.it === i)).sort((a, b) => (x.name ? (b.name === x.name) - (a.name === x.name) : 0) || (daysLeft(a, today()) ?? 999) - (daysLeft(b, today()) ?? 999));
     if (l.length) rows.push({ it: l[0], how: x.how }); else if (S.basics.includes(x.food)) { if (x.how === "all") { S.basics = S.basics.filter(f => f !== x.food); basic.push(foodName(x.food).toLowerCase()); } else basic.push(""); } else none.push(foodName(x.food).toLowerCase());
   }
   if (basic.some(Boolean)) { save(); render(); toast(`Out of ${basic.filter(Boolean).join(", ")}`); }
@@ -220,21 +225,23 @@ function check(rows, title, then) {
     sheet(`<div class="top"><h2>${title}</h2><button class="x" data-close>Cancel</button></div><p class="hint">Only change what's different.</p>${rows.map((r, k) => `<div class="box"><div class="hd"><span>${r.it.icon}</span><span>${esc(r.it.name)}</span><small class="hint" style="margin:0">${tagText(r.it)}</small></div><div class="seg">${opt.map(([v, t]) => `<button data-k="${k}" data-v="${v}" class="${r.how === v ? "on" : ""}" aria-pressed="${r.how === v}">${t}</button>`).join("")}</div></div>`).join("")}<button class="btn pri wide" id="ckok">${gone ? `Save and remove ${gone}` : "Save"}</button>`);
     $("#dlg").scrollTop = y;
     $$("[data-k]").forEach(b => b.onclick = () => { rows[+b.dataset.k].how = b.dataset.v; draw(); });
-    $("#ckok").onclick = () => { for (const r of rows) if (r.how === "all") S.items = S.items.filter(i => i !== r.it); else r.it.some = r.how === "some"; save(); $("#dlg").close(); render(); if (then) then(); };
+    $("#ckok").onclick = () => { for (const r of rows) if (r.how === "all") S.items = S.items.filter(i => i !== r.it); else setSome(r.it, r.how === "some", today()); save(); $("#dlg").close(); render(); if (then) then(); };
   };
   draw();
 }
 // Check the list before it goes in
 function review(found, note = "") {
   const basics = found.filter(p => p.food && FOODS[p.food][2] === "b"), list = found.filter(p => !basics.includes(p));
+  for (const p of list) if (!p.food && S.learn[p.name.toLowerCase()]) p.food = S.learn[p.name.toLowerCase()];
   const draw = () => {
     if (!list.length && !basics.length) return $("#dlg").close();
     sheet(`<div class="top"><h2>Look right?</h2><button class="x" data-close>Cancel</button></div>${note ? `<p class="warn">${note}</p>` : ""}
-      ${list.map((p, k) => `<div class="box"><div class="hd"><span>${p.food ? FOODS[p.food][1] : "🛒"}</span><span>${esc(p.name || foodName(p.food))}${p.frozen ? " (frozen)" : ""}</span><button class="x" data-rm="${k}">Remove</button></div>${p.frozen || (p.food && FOODS[p.food][2] === "z") ? "" : whenHTML(p, k)}${priceHTML(p.food, k, p)}${p.food && S.items.some(i => i.food === p.food && state(i, today()) !== "toss") ? `<p class="hint">⚠️ You already have this. Add it if you got more.</p>` : ""}${p.food ? "" : `<p class="hint">I don't know this one, so it won't show up in recipes. Set your own time if you can.</p>`}</div>`).join("")}
+      ${list.map((p, k) => `<div class="box"><div class="hd"><span>${p.food ? FOODS[p.food][1] : "🛒"}</span><span>${esc(p.name || foodName(p.food))}${p.frozen ? " (frozen)" : ""}</span><button class="x" data-rm="${k}">Remove</button></div>${p.frozen || (p.food && FOODS[p.food][2] === "z") ? "" : whenHTML(p, k)}${priceHTML(p.food, k, p)}${p.food && S.items.some(i => i.food === p.food && state(i, today()) !== "toss") ? `<p class="hint">⚠️ You already have this. Add it if you got more.</p>` : ""}${p.food ? "" : `<p class="hint">New one to me. Pick what it's most like, and I'll use it in recipes the same way and remember it next time.</p>${likeHTML(k)}`}</div>`).join("")}
       ${basics.length ? `<p class="hint">Also adding to your basics: ${basics.map(p => foodName(p.food).toLowerCase()).join(", ")}.</p>` : ""}
       <button class="btn pri wide" id="ok">Add ${list.length ? list.length + " item" + (list.length > 1 ? "s" : "") : "basics"}</button>`);
     $$("[data-rm]").forEach(b => b.onclick = () => { list.splice(+b.dataset.rm, 1); draw(); });
     bindWhen(list, draw); bindPrice(list);
+    $$("[data-like]").forEach(e => e.onchange = () => { const p = list[+e.dataset.like]; if (!e.value) return; p.food = e.value; S.learn[p.name.toLowerCase()] = e.value; save(); draw(); });
     $("#ok").onclick = () => {
       if (list.some(p => p.mode === "date" && !p.until)) return toast("Pick the package date, or switch to best guess");
       for (const p of list) { S.items.push(makeItem(p, today(), S.uid++)); setPrice(p.food, p.paid, p.meals); if (p.food) S.seen[p.food] = (S.seen[p.food] || 0) + 1; }
@@ -251,18 +258,20 @@ function itemSheet(id) {
   sheet(`<div class="top"><h2>${it.icon} ${esc(it.name)}</h2><button class="x" data-close>Done</button></div>
     ${s === "toss" ? `<p class="warn">This is past the time it's considered safe, even if it looks fine. I leave it out of recipes.</p>` : ""}
     ${it.food && s !== "toss" && RECIPES.some(r => r.need.some(g => g.includes(it.food)) || r.extra.includes(it.food)) ? `<button class="btn pri wide" id="mk">What can I make with this?</button>` : ""}
+    ${it.food ? "" : `<p class="hint">Pick what this is most like, so it can show up in recipes.</p>${likeHTML(0)}`}
     ${it.place === "z" ? "" : `<h3>How long does it keep?</h3>${whenHTML(it, 0)}<h3><label for="on">When did you get it?</label></h3><div class="when"><input type="date" id="on" max="${today()}" value="${it.on}"></div>`}
     ${it.food && it.food !== "leftovers" ? `<button class="btn wide" id="star" aria-pressed="${isUsual(it.food)}">${isUsual(it.food) ? "⭐ A usual: goes on your list when it runs out" : "☆ Make this a usual"}</button>` : ""}
     ${it.food && PRICE[it.food] && it.unit === undefined ? `${priceHTML(it.food, 0, { paid: S.price[it.food]?.p })}` : ""}
     <h3>Update it</h3><div class="acts"><button class="btn" id="some">${it.some ? "It's full again" : "Some left"}</button>${it.food && FOODS[it.food][2] === "z" ? "" : it.place === "z" ? `<button class="btn" id="thaw">Thawing it</button>` : s === "toss" || it.place === "p" ? "" : `<button class="btn" id="frz">❄️ Freeze it</button>`}</div>${it.place !== "z" && NOFREEZE.includes(it.food) ? `<p class="hint">This one doesn't freeze well. It turns mushy or watery.</p>` : it.place !== "z" && FREEZE[it.food] && s !== "toss" ? `<p class="hint">In the freezer it stays good for about ${FREEZE[it.food]} month${FREEZE[it.food] > 1 ? "s" : ""}. Freeze it before its last day.</p>` : ""}
     <div class="acts"><button class="btn" id="used">Used it all</button><button class="btn" id="gone">Threw it out</button></div>`);
   if ($("#mk")) $("#mk").onclick = () => { only = it.food; onlyReady = useUp = prep = false; fast = ""; tab = "cook"; $("#dlg").close(); render(); };
+  $$("[data-like]").forEach(e => e.onchange = () => { if (!e.value) return; S.learn[it.name.toLowerCase()] = e.value; become(it, e.value); save(); render(); draw(); });
   bindWhen([it], () => { save(); render(); draw(); });
   $$("[data-w] input").forEach(i => i.addEventListener("change", () => { save(); render(); draw(); }));
   $$('[data-p] input').forEach(i => i.onchange = () => { const [a, b] = $$('[data-p] input'); if (a.value === '') delete S.price[it.food]; setPrice(it.food, +a.value, Math.min(99, Math.max(1, Math.round(+b.value) || 1))); save(); render(); draw(); });
   if ($("#on")) $("#on").onchange = e => { if (e.target.value) { it.on = e.target.value; save(); render(); draw(); } };
   if ($("#star")) $("#star").onclick = () => { S.usual[it.food] = !isUsual(it.food); save(); draw(); };
-  $("#some").onclick = () => { it.some = !it.some; save(); render(); draw(); };
+  $("#some").onclick = () => { setSome(it, !it.some, today()); save(); render(); draw(); if (it.some && it.opened) toast(`Opened, so it's in the fridge for about ${plural(OPENED[it.food])}`); };
   if ($("#frz")) $("#frz").onclick = () => { it.place = "z"; it.frozenOn = today(); save(); render(); $("#dlg").close(); toast("Frozen. That buys you months."); };
   if ($("#thaw")) $("#thaw").onclick = () => { thaw(it, today()); save(); render(); $("#dlg").close(); toast("Thawing. Plan to use it soon."); };
   const drop = m => { S.items = S.items.filter(i => i !== it); save(); render(); $("#dlg").close(); toast(m); };
@@ -372,7 +381,7 @@ function made(x) {
     $$("[data-n]").forEach(b => b.onclick = () => { meals = +b.dataset.n; const y = $("#dlg").scrollTop; draw(); $("#dlg").scrollTop = y; });
     $$("[data-l]").forEach(b => b.onclick = () => { left = b.dataset.l; const y = $("#dlg").scrollTop; draw(); $("#dlg").scrollTop = y; });
     $("#fin").onclick = () => {
-      for (const r of rows) if (r.how === "all") S.items = S.items.filter(i => i !== r.it); else if (r.how === "some") r.it.some = true;
+      for (const r of rows) if (r.how === "all") S.items = S.items.filter(i => i !== r.it); else if (r.how === "some") setSome(r.it, true, today());
       if (!mk) S.meals.push({ d: today(), id: x.r.id, c: Math.round(cost.cost * 100) / 100, n: meals });
       for (const pl of left) S.items.push(Object.assign(makeItem({ food: mk ? mk[0] : "leftovers", name: mk ? mk[1] : "Leftover " + x.r.name.toLowerCase(), frozen: pl === "z" }, today(), S.uid++), mk && mk[0] !== "leftovers" ? { unit: cost.cost, sure: cost.sure } : {}));
       S.made[x.r.id] = (S.made[x.r.id] || 0) + 1; save(); tab = "fridge"; $("#dlg").close(); render(); toast(mk ? "Saved. Now it's ready for quick meals." : `Fridge updated. That was ${cost.sure ? "" : "about "}${usd(cost.cost)} a meal.`);
